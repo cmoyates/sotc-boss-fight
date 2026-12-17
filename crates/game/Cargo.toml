@@ -1,0 +1,19 @@
+[package]
+name = "game"
+description = "Bevy host: input, presentation and UI adapters around the encounter simulation."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy.workspace = true
+encounter.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+needless_pass_by_value = "allow" # Bevy system parameters are passed by value.
+type_complexity = "allow"        # Query types; Bevy's own workspace allows this.
+too_many_arguments = "allow"     # Systems take many parameters.
