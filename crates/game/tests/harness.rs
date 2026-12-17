@@ -1,0 +1,276 @@
+//! M00 harness evidence through the real Bevy schedule, at several display rates.
+
+use std::time::Duration;
+
+use bevy::{
+    input::{
+        ButtonState, InputPlugin,
+        gamepad::{GamepadButtonStateChangedEvent, GamepadConnection, GamepadConnectionEvent},
+    },
+    prelude::*,
+    time::TimeUpdateStrategy,
+};
+use encounter::{Action, InputAccumulator, MovementBasis, Preset, Take, Tick, rescale_stick};
+use game::{
+    ControlsPlugin, DiscardedTime, EncounterSimulation, HarnessRequest, MAX_CATCH_UP_TICKS,
+    PlayState, SimulationPlugin, TakeRecorder, TickSource,
+};
+
+/// Display rates the same input must give identical results at, in frames per second.
+const DISPLAY_RATES: [u32; 4] = [30, 60, 120, 144];
+
+/// Upper bound on frames any test runs, so a stalled clock fails instead of hanging.
+const FRAME_LIMIT: usize = 10_000;
+
+fn headless_app(frames_per_second: u32) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        InputPlugin,
+        SimulationPlugin,
+        ControlsPlugin,
+    ))
+    .insert_resource(TimeUpdateStrategy::ManualDuration(
+        Duration::from_secs(1) / frames_per_second,
+    ))
+    .insert_resource(PlayState::Running);
+    // The first update only initializes the clocks.
+    app.update();
+    app
+}
+
+fn current_tick(app: &App) -> u64 {
+    app.world()
+        .resource::<EncounterSimulation>()
+        .0
+        .current()
+        .tick()
+        .count()
+}
+
+fn jump_presses(app: &App) -> u32 {
+    app.world()
+        .resource::<EncounterSimulation>()
+        .0
+        .current()
+        .jump_presses()
+}
+
+fn run_until_tick(app: &mut App, tick: u64) {
+    for _ in 0..FRAME_LIMIT {
+        if current_tick(app) >= tick {
+            return;
+        }
+        app.update();
+    }
+    panic!("never reached tick {tick}; stuck at {}", current_tick(app));
+}
+
+fn run_more_ticks(app: &mut App, ticks: u64) {
+    let target = current_tick(app) + ticks;
+    run_until_tick(app, target);
+}
+
+fn spawn_pad(app: &mut App) -> Entity {
+    app.world_mut().spawn_empty().id()
+}
+
+fn pad_button(app: &mut App, pad: Entity, button: GamepadButton, state: ButtonState) {
+    app.world_mut()
+        .write_message(GamepadButtonStateChangedEvent::new(pad, button, state));
+}
+
+fn tap(app: &mut App, pad: Entity, button: GamepadButton) {
+    pad_button(app, pad, button, ButtonState::Pressed);
+    pad_button(app, pad, button, ButtonState::Released);
+    app.update();
+}
+
+fn sample_take() -> Take {
+    let mut input = InputAccumulator::new();
+    let mut take = Take::new(Preset::Runway);
+    for tick in 1..=360_u64 {
+        #[expect(clippy::cast_precision_loss, reason = "small tick counts")]
+        let phase = tick as f32 * 0.03;
+        input.set_movement(rescale_stick(Vec2::new(phase.sin(), phase.cos())));
+        input.set_basis(MovementBasis::new(Vec2::new(phase.cos(), -1.0)));
+        match tick % 90 {
+            10 => input.press(Action::Jump),
+            25 => input.release(Action::Jump),
+            _ => {}
+        }
+        take.push(input.latch(Tick::new(tick)));
+    }
+    take
+}
+
+#[test]
+fn replayed_take_gives_identical_results_at_four_display_rates() {
+    let take = sample_take();
+    let expected = take.replay(take.len());
+
+    for rate in DISPLAY_RATES {
+        let mut app = headless_app(rate);
+        app.insert_resource(TickSource::Replay(take.clone()));
+
+        run_until_tick(&mut app, take.len() as u64);
+
+        let simulation = &app.world().resource::<EncounterSimulation>().0;
+        assert_eq!(*simulation, expected, "{rate} FPS");
+        assert_eq!(app.world().resource::<TakeRecorder>().0, take, "{rate} FPS");
+    }
+}
+
+#[test]
+fn live_press_reaches_exactly_one_tick_at_every_rate_and_frame_phase() {
+    for rate in DISPLAY_RATES {
+        for frames_before_press in 0..6 {
+            let mut app = headless_app(rate);
+            let pad = spawn_pad(&mut app);
+            for _ in 0..frames_before_press {
+                app.update();
+            }
+
+            pad_button(&mut app, pad, GamepadButton::South, ButtonState::Pressed);
+            app.update();
+            app.update();
+            pad_button(&mut app, pad, GamepadButton::South, ButtonState::Released);
+            let release_tick = current_tick(&app) + 60;
+            run_until_tick(&mut app, release_tick);
+
+            assert_eq!(
+                jump_presses(&app),
+                1,
+                "{rate} FPS, press after {frames_before_press} frames"
+            );
+        }
+    }
+}
+
+#[test]
+fn press_and_release_inside_one_frame_still_reaches_the_simulation() {
+    let mut app = headless_app(30);
+    let pad = spawn_pad(&mut app);
+
+    tap(&mut app, pad, GamepadButton::South);
+    run_more_ticks(&mut app, 10);
+
+    assert_eq!(jump_presses(&app), 1);
+}
+
+#[test]
+fn long_frame_runs_at_most_the_catch_up_cap_and_records_discarded_time() {
+    let mut app = headless_app(60);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        200,
+    )));
+    let before = current_tick(&app);
+
+    app.update();
+
+    let ran = current_tick(&app) - before;
+    assert_eq!(ran, u64::from(MAX_CATCH_UP_TICKS));
+    let discarded = *app.world().resource::<DiscardedTime>();
+    assert_eq!(discarded.capped_frames, 1);
+    assert!(
+        discarded.total > Duration::from_millis(130),
+        "{discarded:?}"
+    );
+}
+
+#[test]
+fn menu_presses_never_reach_the_simulation() {
+    let mut app = headless_app(120);
+    let pad = spawn_pad(&mut app);
+
+    tap(&mut app, pad, GamepadButton::Start);
+    assert_eq!(
+        *app.world().resource::<PlayState>(),
+        PlayState::Paused { selected: 0 }
+    );
+    let paused_at = current_tick(&app);
+    for _ in 0..30 {
+        app.update();
+    }
+    assert!(
+        current_tick(&app) <= paused_at + 1,
+        "clock froze while paused"
+    );
+
+    // South confirms Resume; neither it nor its release may become a jump.
+    tap(&mut app, pad, GamepadButton::South);
+    assert_eq!(*app.world().resource::<PlayState>(), PlayState::Running);
+    run_more_ticks(&mut app, 60);
+
+    assert_eq!(jump_presses(&app), 0);
+}
+
+#[test]
+fn disconnect_pauses_clears_held_input_and_reconnect_resumes_from_the_pad() {
+    let mut app = headless_app(60);
+    let pad = spawn_pad(&mut app);
+    pad_button(
+        &mut app,
+        pad,
+        GamepadButton::RightTrigger2,
+        ButtonState::Pressed,
+    );
+    app.update();
+
+    app.world_mut().write_message(GamepadConnectionEvent::new(
+        pad,
+        GamepadConnection::Disconnected,
+    ));
+    app.update();
+
+    assert_eq!(
+        *app.world().resource::<PlayState>(),
+        PlayState::Disconnected
+    );
+    let frozen_at = current_tick(&app);
+    for _ in 0..30 {
+        app.update();
+    }
+    assert!(
+        current_tick(&app) <= frozen_at + 1,
+        "clock froze while disconnected"
+    );
+    let pending = app
+        .world_mut()
+        .resource_mut::<game::PlayerInput>()
+        .0
+        .latch(Tick::new(0));
+    assert!(pending.held.is_empty(), "held brace was cleared");
+
+    app.world_mut().write_message(GamepadConnectionEvent::new(
+        pad,
+        GamepadConnection::Connected {
+            name: "test pad".to_owned(),
+            vendor_id: None,
+            product_id: None,
+        },
+    ));
+    app.update();
+    assert_eq!(
+        *app.world().resource::<PlayState>(),
+        PlayState::Paused { selected: 0 }
+    );
+
+    tap(&mut app, pad, GamepadButton::South);
+    assert_eq!(*app.world().resource::<PlayState>(), PlayState::Running);
+    let resumed_at = current_tick(&app);
+    run_until_tick(&mut app, resumed_at + 10);
+}
+
+#[test]
+fn restart_returns_to_tick_zero_with_an_empty_take() {
+    let mut app = headless_app(60);
+    run_until_tick(&mut app, 30);
+
+    app.world_mut().write_message(HarnessRequest::Restart);
+    app.update();
+
+    // The restart runs in Update, after this frame's ticks.
+    assert_eq!(current_tick(&app), 0);
+    assert!(app.world().resource::<TakeRecorder>().0.is_empty());
+}
