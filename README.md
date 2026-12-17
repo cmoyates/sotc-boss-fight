@@ -4,16 +4,19 @@ A third-person action game about climbing a giant while it fights back. The crea
 
 The project explores how far a single encounter can push procedural character animation, visual detail and sustained performance. *Shadow of the Colossus* informs the sense of scale. David Rosen’s work on *Overgrowth* informs how a few authored poses can adapt to movement and contact. The creature, arena and encounter are original designs.
 
-**Status** — Scaffolding. A Cargo workspace with two crates: `encounter`, the engine-free simulation on a 120 Hz fixed tick, and `game`, the Bevy 0.20.1 host. The window shows an empty yard. There is no playable build yet. Work is tracked in [#1](https://github.com/cmoyates/sotc-boss-fight/issues/1).
+**Status** — Scaffolding. A Cargo workspace with two crates: `encounter`, the engine-free simulation on a 120 Hz fixed tick, and `game`, the Bevy 0.20.1 host. M00 harness: Station 0 runway with a controllable marker, orbit camera, pause menu, take recording and headless replay. No character yet. Work is tracked in [#1](https://github.com/cmoyates/sotc-boss-fight/issues/1).
 
 | Command | What it does |
 | --- | --- |
-| `cargo run -p game` | Opens the game window |
+| `cargo run -p game` | Opens Station 0. Needs a controller |
+| `cargo run -p encounter --bin replay -- takes/<file>.take [ticks]` | Replays a saved take headlessly and prints the final state |
 | `cargo test -p encounter` | Runs the simulation and dependency-rule tests headless, without a window or GPU |
 | `cargo test --workspace` | Runs every test, including the Bevy host's headless tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Lints |
 
 The first build compiles Bevy and takes several minutes.
+
+**Pad controls (M00)** — Left stick moves, relative to the camera. Right stick orbits the camera. South hops. Menu pauses. In the pause menu, the d-pad chooses, South confirms, and East or Menu resumes. **Save take** writes the run since the last restart to `takes/`. Commit a take that reproduces a bug.
 
 **Hard requirement** — The entire fight must feel good on a standard controller. Keep the controls simple and make every step from start to retry playable without a keyboard or mouse. See the [controller playtest](docs/game-design.md#controller-first-play-is-a-hard-requirement).
 
