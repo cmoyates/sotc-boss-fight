@@ -6,6 +6,8 @@ The project explores how far a single encounter can push procedural character an
 
 **Status** — Planning. The repository contains a Rust 2024 starter binary. Running `cargo run` with a Rust 2024-capable toolchain currently prints `Hello, world!`. There is no playable build yet.
 
+**Hard requirement** — The entire fight must feel good on a standard controller. Keep the controls simple and make every step from start to retry playable without a keyboard or mouse. See the [controller playtest](docs/game-design.md#controller-first-play-is-a-hard-requirement).
+
 ## First playable goal
 
 Run up a moving forearm, grab an edge as it rolls, brace through a shake, then pull onto the shoulder. A missed grab should lead to a fall the player understands. A successful one should look convincing from arm’s length.
@@ -15,6 +17,7 @@ Run up a moving forearm, grab an edge as it rolls, brace through a shake, then p
 | Question | Start here |
 | --- | --- |
 | What does the player do, and what still needs deciding? | [Encounter design](docs/game-design.md) |
+| How could music follow a climb, shake or fall? | [Adaptive score](docs/game-design.md#adaptive-score-proposal) |
 | What can we play and test first? | [Playable milestones](docs/mvp-brief.md) |
 | How do we keep a player attached to a rotating surface? | [Simulation and architecture](docs/architecture.md) |
 | How do poses, physics and limb placement work together? | [Animation](docs/animation.md) |
@@ -22,4 +25,4 @@ Run up a moving forearm, grab an edge as it rolls, brace through a shake, then p
 | How will we measure a win? | [Performance](docs/performance.md) |
 | Which talks, papers and implementations are worth studying? | [Research](docs/research.md) |
 
-The notes describe proposals. Engine choice, creature anatomy, combat mechanics and performance targets are still open.
+Beyond controller-first play, the notes describe proposals. Engine choice, creature anatomy, combat mechanics and performance targets are still open.
