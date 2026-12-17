@@ -66,6 +66,10 @@ impl MenuItem {
     }
 }
 
+/// The pad driving the player: the last to press a button, else the first connected.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ActivePad(pub Option<Entity>);
+
 /// The camera rig orbiting the player. Its yaw sets the movement basis.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct OrbitCamera {
@@ -120,6 +124,7 @@ impl Plugin for ControlsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayState>()
             .init_resource::<OrbitCamera>()
+            .init_resource::<ActivePad>()
             .add_systems(
                 PreUpdate,
                 (
@@ -145,21 +150,36 @@ fn disable_axis_deadzones(mut new_gamepads: Query<&mut GamepadSettings, Added<Ga
 
 fn handle_connections(
     mut connections: MessageReader<GamepadConnectionEvent>,
-    connected_gamepads: Query<(), With<Gamepad>>,
+    connected_gamepads: Query<Entity, With<Gamepad>>,
+    mut active_pad: ResMut<ActivePad>,
     mut state: ResMut<PlayState>,
     mut input: ResMut<PlayerInput>,
 ) {
     // A pad plugged in before launch may connect before this system first reads messages.
-    if *state == PlayState::WaitingForController && !connected_gamepads.is_empty() {
+    if *state == PlayState::WaitingForController
+        && let Some(pad) = connected_gamepads.iter().next()
+    {
+        active_pad.0 = Some(pad);
         *state = PlayState::Running;
         input.0.clear();
     }
     for connection in connections.read() {
-        let next = match (*state, connection.connected()) {
-            (PlayState::WaitingForController, true) => PlayState::Running,
-            (PlayState::Disconnected, true) => PlayState::Paused { selected: 0 },
-            (PlayState::Running | PlayState::Paused { .. }, false) => PlayState::Disconnected,
-            (current, _) => current,
+        let pad = connection.gamepad;
+        if connection.connected() {
+            active_pad.0.get_or_insert(pad);
+        } else if active_pad.0 == Some(pad) || active_pad.0.is_none() {
+            // Bevy removed `Gamepad` from the dropped pad before this system ran.
+            active_pad.0 = connected_gamepads.iter().find(|other| *other != pad);
+            input.0.clear();
+        } else {
+            // An idle pad dropped; the one in the player's hands keeps playing.
+            continue;
+        }
+        let next = match (*state, connection.connected(), active_pad.0) {
+            (PlayState::WaitingForController, true, _) => PlayState::Running,
+            (PlayState::Disconnected, true, _) => PlayState::Paused { selected: 0 },
+            (PlayState::Running | PlayState::Paused { .. }, false, None) => PlayState::Disconnected,
+            (current, _, _) => current,
         };
         if next != *state {
             *state = next;
@@ -170,12 +190,18 @@ fn handle_connections(
 
 fn handle_buttons(
     mut button_changes: MessageReader<GamepadButtonStateChangedEvent>,
+    mut active_pad: ResMut<ActivePad>,
     mut state: ResMut<PlayState>,
     mut input: ResMut<PlayerInput>,
     mut requests: MessageWriter<HarnessRequest>,
 ) {
     for change in button_changes.read() {
         let pressed = change.state.is_pressed();
+        if pressed && active_pad.0 != Some(change.entity) {
+            // The last pad to press a button drives the player, sticks included.
+            active_pad.0 = Some(change.entity);
+            input.0.clear();
+        }
         match *state {
             PlayState::Running if pressed && change.button == GamepadButton::Start => {
                 *state = PlayState::Paused { selected: 0 };
@@ -243,6 +269,7 @@ fn action_for(button: GamepadButton) -> Option<Action> {
 
 fn collect_sticks(
     gamepads: Query<&Gamepad>,
+    active_pad: Res<ActivePad>,
     state: Res<PlayState>,
     real_time: Res<Time<Real>>,
     mut orbit: ResMut<OrbitCamera>,
@@ -251,7 +278,8 @@ fn collect_sticks(
     if *state != PlayState::Running {
         return;
     }
-    let Some(gamepad) = gamepads.iter().next() else {
+    let active = active_pad.0.and_then(|pad| gamepads.get(pad).ok());
+    let Some(gamepad) = active.or_else(|| gamepads.iter().next()) else {
         return;
     };
     let look = rescale_stick(gamepad.right_stick());

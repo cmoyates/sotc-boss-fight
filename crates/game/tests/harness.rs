@@ -370,3 +370,55 @@ fn pad_connected_before_launch_starts_the_run() {
 
     assert_eq!(*app.world().resource::<PlayState>(), PlayState::Running);
 }
+
+#[test]
+fn unplugging_an_idle_second_pad_keeps_playing() {
+    let mut app = headless_app(60);
+    let pad_in_hand = connect_real_pad(&mut app);
+    let idle_pad = connect_real_pad(&mut app);
+    raw_button(&mut app, pad_in_hand, GamepadButton::West, 1.0);
+    app.update();
+
+    app.world_mut().write_message(GamepadConnectionEvent::new(
+        idle_pad,
+        GamepadConnection::Disconnected,
+    ));
+    app.update();
+
+    assert_eq!(*app.world().resource::<PlayState>(), PlayState::Running);
+    run_more_ticks(&mut app, 5);
+}
+
+#[test]
+fn unplugging_the_active_pad_hands_over_to_another_connected_pad() {
+    let mut app = headless_app(60);
+    let first_pad = connect_real_pad(&mut app);
+    let second_pad = connect_real_pad(&mut app);
+    raw_button(&mut app, first_pad, GamepadButton::West, 1.0);
+    app.update();
+
+    app.world_mut().write_message(GamepadConnectionEvent::new(
+        first_pad,
+        GamepadConnection::Disconnected,
+    ));
+    app.update();
+
+    assert_eq!(*app.world().resource::<PlayState>(), PlayState::Running);
+    assert_eq!(
+        app.world().resource::<game::ActivePad>().0,
+        Some(second_pad)
+    );
+}
+
+#[test]
+fn sticks_follow_the_pad_that_last_pressed_a_button() {
+    let mut app = headless_app(60);
+    let _idle_pad = connect_real_pad(&mut app);
+    let pad_in_hand = connect_real_pad(&mut app);
+
+    raw_button(&mut app, pad_in_hand, GamepadButton::West, 1.0);
+    raw_axis(&mut app, pad_in_hand, GamepadAxis::LeftStickY, 1.0);
+    run_more_ticks(&mut app, 10);
+
+    assert!(marker_velocity(&app).z < -1.0, "{}", marker_velocity(&app));
+}

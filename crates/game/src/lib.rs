@@ -15,7 +15,7 @@ use std::{
 use bevy::{prelude::*, time::TimeSystems};
 use encounter::{InputAccumulator, Simulation, TICK_HZ, Take, tick_duration};
 
-pub use controls::{ControlsPlugin, MenuItem, OrbitCamera, PlayState};
+pub use controls::{ActivePad, ControlsPlugin, MenuItem, OrbitCamera, PlayState};
 pub use presentation::PresentationPlugin;
 
 /// Most ticks one frame may run before the rest of its time is discarded.
