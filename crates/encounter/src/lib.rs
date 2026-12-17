@@ -1,11 +1,24 @@
 //! Engine-free encounter simulation advanced on a fixed tick.
 //!
 //! Everything authoritative about the fight lives here: supports, anchors, the rider and
-//! the giant. Hosts drive [`Simulation::tick`] at [`TICK_HZ`] and read snapshots to
-//! present; they never write simulation state directly. This crate must not depend on an
-//! engine, so it runs headless in tests and replays.
+//! the giant. Hosts drive [`Simulation::tick`] at [`TICK_HZ`] with one [`Command`] per
+//! tick and read snapshots to present; they never write simulation state directly. This
+//! crate must not depend on an engine, so it runs headless in tests and replays.
+
+mod input;
+mod simulation;
+mod take;
 
 use std::time::Duration;
+
+pub use input::{
+    Action, ActionEdge, ActionSet, Command, EdgeKind, InputAccumulator, MovementBasis,
+    STICK_DEADZONE, rescale_stick,
+};
+pub use simulation::{
+    GRAVITY, MARKER_HOP_SPEED, MARKER_SPEED, Marker, ParsePresetError, Preset, Simulation, Snapshot,
+};
+pub use take::{ParseTakeError, Take};
 
 /// Simulation ticks per second.
 ///
@@ -20,11 +33,17 @@ pub fn tick_duration() -> Duration {
     Duration::from_secs(1) / TICK_HZ
 }
 
-/// Index of a simulation tick, counted from the start of a run.
+/// Index of a simulation tick, counted from the start of a run. Tick zero is the start state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Tick(u64);
 
 impl Tick {
+    /// Creates a tick from its count.
+    #[must_use]
+    pub fn new(count: u64) -> Self {
+        Self(count)
+    }
+
     /// Returns the raw tick count.
     #[must_use]
     pub fn count(self) -> u64 {
@@ -35,55 +54,6 @@ impl Tick {
     #[must_use]
     pub fn next(self) -> Self {
         Self(self.0 + 1)
-    }
-}
-
-/// The authoritative state of the encounter at the end of one tick.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Snapshot {
-    tick: Tick,
-}
-
-impl Snapshot {
-    /// Returns the tick this snapshot was produced by.
-    #[must_use]
-    pub fn tick(&self) -> Tick {
-        self.tick
-    }
-}
-
-/// The encounter simulation, holding the previous and current snapshots for interpolation.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Simulation {
-    previous: Snapshot,
-    current: Snapshot,
-}
-
-impl Simulation {
-    /// Creates a simulation at tick zero.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Advances the simulation by exactly one fixed tick.
-    pub fn tick(&mut self) {
-        let next = Snapshot {
-            tick: self.current.tick.next(),
-        };
-        self.previous = std::mem::replace(&mut self.current, next);
-    }
-
-    /// Returns the snapshot produced by the most recent tick.
-    #[must_use]
-    pub fn current(&self) -> &Snapshot {
-        &self.current
-    }
-
-    /// Returns the snapshot from the tick before [`Simulation::current`].
-    #[must_use]
-    pub fn previous(&self) -> &Snapshot {
-        &self.previous
     }
 }
 
@@ -99,16 +69,5 @@ mod tests {
             drift < Duration::from_nanos(u64::from(TICK_HZ)),
             "drift {drift:?}"
         );
-    }
-
-    #[test]
-    fn tick_advances_current_and_keeps_previous() {
-        let mut simulation = Simulation::new();
-
-        simulation.tick();
-        simulation.tick();
-
-        assert_eq!(simulation.current().tick().count(), 2);
-        assert_eq!(simulation.previous().tick().count(), 1);
     }
 }

@@ -1,7 +1,7 @@
 //! Launches the encounter in a window.
 
 use bevy::prelude::*;
-use game::{SimulationPlugin, YardScenePlugin};
+use game::{ControlsPlugin, PresentationPlugin, SimulationPlugin};
 
 fn main() -> AppExit {
     App::new()
@@ -14,7 +14,8 @@ fn main() -> AppExit {
                 ..default()
             }),
             SimulationPlugin,
-            YardScenePlugin,
+            ControlsPlugin,
+            PresentationPlugin,
         ))
         .run()
 }
