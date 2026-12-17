@@ -82,6 +82,7 @@ impl Plugin for SimulationPlugin {
             .init_resource::<TakeRecorder>()
             .init_resource::<TickSource>()
             .init_resource::<DiscardedTime>()
+            .init_resource::<OrbitCamera>()
             .add_message::<HarnessRequest>()
             .add_systems(First, track_discarded_time.after(TimeSystems))
             .add_systems(FixedUpdate, advance_simulation)
@@ -130,6 +131,8 @@ fn handle_harness_requests(
     mut simulation: ResMut<EncounterSimulation>,
     mut input: ResMut<PlayerInput>,
     mut recorder: ResMut<TakeRecorder>,
+    mut orbit: ResMut<OrbitCamera>,
+    mut discarded: ResMut<DiscardedTime>,
 ) {
     for request in requests.read() {
         match request {
@@ -138,6 +141,9 @@ fn handle_harness_requests(
                 simulation.0 = Simulation::new(preset);
                 recorder.0 = Take::new(preset);
                 input.0.clear();
+                *orbit = OrbitCamera::default();
+                // A restart starts a new run, which is valid for performance until it stalls.
+                *discarded = DiscardedTime::default();
             }
             HarnessRequest::SaveTake => match save_take(&recorder.0) {
                 Ok(path) => info!("saved take {}", path.display()),

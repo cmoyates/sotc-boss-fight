@@ -145,9 +145,15 @@ fn disable_axis_deadzones(mut new_gamepads: Query<&mut GamepadSettings, Added<Ga
 
 fn handle_connections(
     mut connections: MessageReader<GamepadConnectionEvent>,
+    connected_gamepads: Query<(), With<Gamepad>>,
     mut state: ResMut<PlayState>,
     mut input: ResMut<PlayerInput>,
 ) {
+    // A pad plugged in before launch may connect before this system first reads messages.
+    if *state == PlayState::WaitingForController && !connected_gamepads.is_empty() {
+        *state = PlayState::Running;
+        input.0.clear();
+    }
     for connection in connections.read() {
         let next = match (*state, connection.connected()) {
             (PlayState::WaitingForController, true) => PlayState::Running,

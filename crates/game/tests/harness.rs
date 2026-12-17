@@ -5,7 +5,10 @@ use std::time::Duration;
 use bevy::{
     input::{
         ButtonState, InputPlugin,
-        gamepad::{GamepadButtonStateChangedEvent, GamepadConnection, GamepadConnectionEvent},
+        gamepad::{
+            GamepadButtonStateChangedEvent, GamepadConnection, GamepadConnectionEvent,
+            RawGamepadAxisChangedEvent, RawGamepadButtonChangedEvent, RawGamepadEvent,
+        },
     },
     prelude::*,
     time::TimeUpdateStrategy,
@@ -273,4 +276,97 @@ fn restart_returns_to_tick_zero_with_an_empty_take() {
     // The restart runs in Update, after this frame's ticks.
     assert_eq!(current_tick(&app), 0);
     assert!(app.world().resource::<TakeRecorder>().0.is_empty());
+}
+
+/// Connects a pad through Bevy's own connection handling, as `bevy_gilrs` would.
+fn connect_real_pad(app: &mut App) -> Entity {
+    let pad = spawn_pad(app);
+    app.world_mut().write_message(GamepadConnectionEvent::new(
+        pad,
+        GamepadConnection::Connected {
+            name: "test pad".to_owned(),
+            vendor_id: None,
+            product_id: None,
+        },
+    ));
+    app.update();
+    pad
+}
+
+fn raw_axis(app: &mut App, pad: Entity, axis: GamepadAxis, value: f32) {
+    app.world_mut()
+        .write_message(RawGamepadEvent::from(RawGamepadAxisChangedEvent::new(
+            pad, axis, value,
+        )));
+}
+
+fn raw_button(app: &mut App, pad: Entity, button: GamepadButton, value: f32) {
+    app.world_mut()
+        .write_message(RawGamepadEvent::from(RawGamepadButtonChangedEvent::new(
+            pad, button, value,
+        )));
+}
+
+fn marker_velocity(app: &App) -> Vec3 {
+    app.world()
+        .resource::<EncounterSimulation>()
+        .0
+        .current()
+        .marker()
+        .velocity
+}
+
+#[test]
+fn raw_full_stick_up_moves_the_marker_away_from_the_camera_at_full_speed() {
+    let mut app = headless_app(60);
+    let pad = connect_real_pad(&mut app);
+
+    raw_axis(&mut app, pad, GamepadAxis::LeftStickY, 1.0);
+    run_more_ticks(&mut app, 10);
+
+    let velocity = marker_velocity(&app);
+    assert!(
+        velocity.abs_diff_eq(Vec3::new(0.0, 0.0, -encounter::MARKER_SPEED), 1e-4),
+        "{velocity}"
+    );
+}
+
+#[test]
+fn raw_small_off_axis_stick_keeps_its_direction() {
+    // A per-axis deadzone of 0.05 would zero the x component and move straight ahead.
+    let mut app = headless_app(60);
+    let pad = connect_real_pad(&mut app);
+
+    raw_axis(&mut app, pad, GamepadAxis::LeftStickX, 0.04);
+    raw_axis(&mut app, pad, GamepadAxis::LeftStickY, 0.2);
+    run_more_ticks(&mut app, 10);
+
+    let velocity = marker_velocity(&app);
+    assert!(velocity.z < 0.0, "{velocity}");
+    let ratio = velocity.x / -velocity.z;
+    assert!((ratio - 0.2).abs() < 1e-4, "x/z ratio {ratio}");
+}
+
+#[test]
+fn raw_south_press_and_release_give_one_jump() {
+    let mut app = headless_app(144);
+    let pad = connect_real_pad(&mut app);
+
+    raw_button(&mut app, pad, GamepadButton::South, 1.0);
+    app.update();
+    raw_button(&mut app, pad, GamepadButton::South, 0.0);
+    run_more_ticks(&mut app, 30);
+
+    assert_eq!(jump_presses(&app), 1);
+}
+
+#[test]
+fn pad_connected_before_launch_starts_the_run() {
+    let mut app = headless_app(60);
+    app.insert_resource(PlayState::WaitingForController);
+    app.world_mut().spawn(Gamepad::default());
+
+    app.update();
+
+    assert_eq!(*app.world().resource::<PlayState>(), PlayState::Running);
 }
