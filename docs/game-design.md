@@ -4,6 +4,32 @@
 
 The core skill is reading how the giant shifts its weight. A player who sees a shoulder dip should be able to anticipate what happens to the ground under their feet.
 
+## Controller-first play is a hard requirement
+
+The whole encounter must feel good on a standard gamepad. A player can start, learn, fight, pause, recover from a fall, finish and retry without touching a keyboard or mouse. No required hotkeys, multi-button chords or separate controls for individual limbs. Keep keyboard controls equally simple. Debug shortcuts stay outside gameplay.
+
+### First layout to test
+
+| Input | Intent | Behaviour |
+| --- | --- | --- |
+| Left stick | Move | Walk to run by stick deflection. Steer the next reach while attached. |
+| Right stick | Look | Manual framing with gentle assistance that yields to input. |
+| South face button (A / Cross) | Jump | Jump from support or commit to a reachable ledge. Catch a valid lip automatically. |
+| East face button (B / Circle) | Evade or drop | Evade while grounded. Deliberately release while hanging. |
+| Right trigger | Brace | Secure the current grip through a shake. Releasing resumes ordinary climbing. |
+| West face button (X / Square) | Act | Interact with a clearly indicated target. |
+| Menu | Pause | Navigate settings, resume or retry using the pad. |
+
+The layout is a proposal. A normal hang persists without squeezing a trigger. Test a toggle option for bracing. Buffer a slightly early jump and allow a brief grace period at an edge. Consume each press once, preserving its original intent so a dodge cannot become an accidental drop on the next tick. Keep movement predictable as the arm rolls. Use optional vibration for contact and impact, with visual cues that stand alone.
+
+### Playtest gate from the first moving slab
+
+- Put the keyboard away. From a fresh start, use only a physical pad to try the available route, miss deliberately, recover and retry. Repeat through the ending when playable.
+- Approach slowly, reverse direction, move at full tilt and release the stick. Check for drift, abrupt acceleration, sluggish stops and camera corrections fighting the player.
+- Try the same jump just before and just after the edge. Log input, action and first visible response. Check that changing display rate preserves the timing window.
+- Survive a shake without precise simultaneous camera work. Repeat with vibration and music off. Ask a new player what caused a fall and what they would change next time.
+- Pause, disconnect and reconnect. Confirm no stuck input, lost menu focus or keyboard-only prompt. A replay alone cannot establish controller feel.
+
 ## A proposed encounter
 
 A weathered giant crouches in a flooded quarry. When it plants a hand to turn, water drains off a row of stone plates along its forearm. For a few seconds those plates form a ramp. The player can take that route or stay on the ground and watch another cycle.
@@ -25,6 +51,33 @@ The quarry, cables and two catches are one possible design. The first prototype 
 - Let a missed transfer drop the player onto a lower ledge where possible. Return them to a safe approach point after a full fall.
 - Keep reachable grips recognizable at the lowest graphics setting. Test whether someone can identify the next hold without an overlay.
 
+## Adaptive score proposal
+
+Give the giant a short descending motif. Let the player hear it first in isolated low strings, then in a pulse as the arm plants, then in full brass as the giant rises. Save the first complete answer to that motif for a secure shoulder landing. A fall interrupts the phrase and leaves space for wind, sliding gravel and the next grab.
+
+| Game state | Musical response |
+| --- | --- |
+| Watching from safety | Sparse sustained strings, room for the creature’s breath |
+| Exposed approach or climb | Introduce a repeating pulse and alternate short phrases |
+| Committed attack or shake | Add low drums and brass. Leave space for the warning sound. |
+| Slip and recover | Pull the drums back immediately. Resume the pulse on a beat if the player catches a ledge. |
+| Shoulder secured | Play a short musical accent once, then open up the harmony |
+| Encounter ends | Cancel pending escalation and play a composed ending |
+
+Separate encounter progress from momentary danger. A fall after a permanent change to the boss should preserve the new musical theme. Escalate on a committed threat, then require a sustained safe interval to settle. Ignore brief contact flicker. Only one section change should be pending. Replace stale requests when the situation changes.
+
+### Smallest audio experiment
+
+Try an original eight-bar loop at 120 BPM in 4/4. Export a sustained bed, pulse and percussion from the same start with identical loop boundaries. Start them together on one audio clock and fade their gains. Add a short landing accent and an ending. A beat takes 500 ms and a bar takes two seconds. Play contact, impact and warning effects immediately. Align musical entrances to beats and larger phrase changes to bars. Never delay controls or attacks for music.
+
+Replay the same wind-up twice. A braced player hears the landing accent. A falling player hears the rhythm drop away. Also test a last-moment recovery, repeated grabs, pause, retry and a finish during a pending escalation. Listen for doubled accents, clicks, drift and music masking the shake tell. Keep separate music and effects levels.
+
+### References
+
+- [David Levy and Andrew Hulshult on scoring The Ancient Gods](https://stevivor.com/features/interviews/doom-eternal-ancient-gods-soundtrack-composers-levy-hulshult/) — composing compatible segments across three intensities.
+- [Eternal modding community’s Wwise workflow](https://wiki.eternalmods.com/books/eternal-idstudio/page/creating-custom-music-idstudio) — examples of transition rules and musical exits.
+- [Kira audio clocks](https://docs.rs/kira/latest/kira/clock/index.html) — a Rust candidate for scheduling sounds and fades. No middleware decision yet.
+
 ## Questions for the design session
 
 1. What is the decisive action on the giant? Releasing a mechanism, injuring a limb and calming an animal suggest different poses and endings.
@@ -32,4 +85,4 @@ The quarry, cables and two catches are one possible design. The first prototype 
 3. Should a shake be a timing challenge, a positioning challenge or both? What does bracing cost?
 4. What anatomy creates an interesting route even in silhouette? Can the player see how damage changes the next opening?
 5. How much progress survives a fall? How long should a second attempt take once the route is understood?
-6. Which input devices, camera options and reduced-motion settings matter for the first playtest?
+6. Which physical pads should we test first, and how much camera assistance and grip forgiveness feels right?
