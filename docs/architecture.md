@@ -1,8 +1,8 @@
 # Simulation and architecture
 
-[Project](../README.md) · [Animation](animation.md) · [Performance](performance.md)
+[Project](../README.md) · [Animation](animation.md) · [Movement playground](movement-playground.md) · [Performance](performance.md)
 
-Rust 2024 is in the repository. Bevy with native wgpu is a candidate for the first prototype. A trial of moving contacts should inform the choice of physics library, character controller and engine. No dependencies have been selected.
+Rust 2024. Bevy 0.20.1 hosts the game; the simulation below lives in the engine-free `encounter` crate using `glam` and `parry3d` queries, with a hand-written character controller and a 120 Hz fixed tick. See [ADR 0001](adr/0001-bevy-host-engine-free-encounter.md).
 
 ## A moving surface has its own coordinates
 
@@ -27,6 +27,17 @@ On release, add the point velocity once to the player’s world-oriented relativ
 5. Record the resulting gameplay state. Solve visual limb placement against the same contacts and interpolate for display.
 
 A visual pose adjustment must never quietly move a gameplay collider after the player has been solved. Interpolate anchors and surfaces at the same display time. Keep contact queries independent of render LOD and camera visibility.
+
+## Modes, limbs and identity
+
+The [movement playground](movement-playground.md#solver-design) is the controller spec. These are the structural commitments from it.
+
+- **Body mode** is exactly one of grounded, airborne, hanging, mantling and recovering. Brace is a modifier, not a mode. An evade has a duration and allowed modes.
+- **Limb state** is free, seeking, planted or releasing, tracked per hand and foot.
+- **Transition priority** for simultaneous causes: invalid geometry releases first, then explicit drop, then committed transition, then voluntary reach, then passive catch. A buffered ground jump never turns a catch into a mantle. An edge is consumed or expires on mode change.
+- **Surfaces and rails** have stable IDs with a generation. An anchor stores surface ID and generation, so a reused index never binds an old anchor.
+- **Frame, tick, present.** Collect device events once per frame and keep each edge until one tick consumes it. Each tick latches a command, advances scripted supports, invalidates stale anchors, carries the body, sweeps relative motion, commits mode and anchor changes, then saves a snapshot and events. Presentation interpolates supports and rider in matching frames, composes the base pose, solves pelvis and chest, then limbs.
+- **Reachability before commitment.** A transfer is validated against reach after bounded torso adjustment before it commits. Presentation IK never rescues an impossible move.
 
 ## Failure cases to test
 

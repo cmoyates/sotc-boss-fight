@@ -20,9 +20,10 @@ Run up a moving forearm, grab an edge as it rolls, brace through a shake, then p
 | How could music follow a climb, shake or fall? | [Adaptive score](docs/game-design.md#adaptive-score-proposal) |
 | What can we play and test first? | [Playable milestones](docs/mvp-brief.md) |
 | How do we keep a player attached to a rotating surface? | [Simulation and architecture](docs/architecture.md) |
+| How does the character controller move, catch and climb? | [Movement playground](docs/movement-playground.md) |
 | How do poses, physics and limb placement work together? | [Animation](docs/animation.md) |
 | Where should we spend GPU time? | [Rendering](docs/rendering.md) |
 | How will we measure a win? | [Performance](docs/performance.md) |
 | Which talks, papers and implementations are worth studying? | [Research](docs/research.md) |
 
-Beyond controller-first play, the notes describe proposals. Engine choice, creature anatomy, combat mechanics and performance targets are still open.
+Beyond controller-first play and the [engine decision](docs/engine-decision.md) (Bevy 0.20.1 host, engine-free `encounter` simulation), the notes describe proposals. Creature anatomy and combat mechanics are still open.

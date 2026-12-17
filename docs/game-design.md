@@ -1,6 +1,6 @@
 # Encounter design
 
-[Project](../README.md) · [Playable milestones](mvp-brief.md)
+[Project](../README.md) · [Playable milestones](mvp-brief.md) · [Movement playground](movement-playground.md)
 
 The core skill is reading how the giant shifts its weight. A player who sees a shoulder dip should be able to anticipate what happens to the ground under their feet.
 
@@ -14,13 +14,13 @@ The whole encounter must feel good on a standard gamepad. A player can start, le
 | --- | --- | --- |
 | Left stick | Move | Walk to run by stick deflection. Steer the next reach while attached. |
 | Right stick | Look | Manual framing with gentle assistance that yields to input. |
-| South face button (A / Cross) | Jump | Jump from support or commit to a reachable ledge. Catch a valid lip automatically. |
+| South face button (A / Cross) | Jump | Jump from support, hold for a higher arc, or commit to a leap or pull-up when a clear top is indicated. Catch a valid lip automatically during an eligible fall. |
 | East face button (B / Circle) | Evade or drop | Evade while grounded. Deliberately release while hanging. |
 | Right trigger | Brace | Secure the current grip through a shake. Releasing resumes ordinary climbing. |
 | West face button (X / Square) | Act | Interact with a clearly indicated target. |
 | Menu | Pause | Navigate settings, resume or retry using the pad. |
 
-The layout is a proposal. A normal hang persists without squeezing a trigger. Test a toggle option for bracing. Buffer a slightly early jump and allow a brief grace period at an edge. Consume each press once, preserving its original intent so a dodge cannot become an accidental drop on the next tick. Keep movement predictable as the arm rolls. Use optional vibration for contact and impact, with visual cues that stand alone.
+The layout is a proposal. A normal hang persists without squeezing a trigger. Test a toggle option for bracing. Buffer a slightly early jump and allow a brief grace period at an edge. Start tuning at a 0.12 radial deadzone with the remaining range rescaled, a 100 ms jump buffer and 80 ms departure grace, and compare against assists disabled. After a drop, require a new press or leaving the capture region before the same lip can catch again. A different lower lip remains eligible. Consume each press once, preserving its original intent so a dodge cannot become an accidental drop on the next tick. Keep movement predictable as the arm rolls. Use optional vibration for contact and impact, with visual cues that stand alone.
 
 ### Playtest gate from the first moving slab
 
@@ -77,6 +77,10 @@ Replay the same wind-up twice. A braced player hears the landing accent. A falli
 - [David Levy and Andrew Hulshult on scoring The Ancient Gods](https://stevivor.com/features/interviews/doom-eternal-ancient-gods-soundtrack-composers-levy-hulshult/) — composing compatible segments across three intensities.
 - [Eternal modding community’s Wwise workflow](https://wiki.eternalmods.com/books/eternal-idstudio/page/creating-custom-music-idstudio) — examples of transition rules and musical exits.
 - [Kira audio clocks](https://docs.rs/kira/latest/kira/clock/index.html) — a Rust candidate for scheduling sounds and fades. No middleware decision yet.
+
+## Shake load (working default)
+
+A shake is an authored scalar load curve synchronized with the visible wind-up. Grip capacity is 0.75 while reaching, 1.10 with both hands and 1.35 while braced with both hands. A mild pulse at 1.0 punishes a reach. A strong pulse at 1.2 requires bracing. A grip releases after six consecutive over-capacity ticks at 120 Hz, and relief resets the count. Bracing pauses new reaches. This answers question 3 below for now: a shake is a timing challenge, and bracing costs reach. See the [movement playground](movement-playground.md#grip-shake-and-mantle).
 
 ## Questions for the design session
 

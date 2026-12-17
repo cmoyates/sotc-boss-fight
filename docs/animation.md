@@ -1,8 +1,10 @@
 # Procedural animation
 
-[Project](../README.md) · [Simulation](architecture.md) · [Research](research.md)
+[Project](../README.md) · [Simulation](architecture.md) · [Movement playground](movement-playground.md) · [Research](research.md)
 
 Use a small set of authored poses to establish silhouette and intent. Adapt them at runtime to the actual landing, grip and acceleration. Start with a mannequin and a rigid moving arm.
+
+The [movement playground](movement-playground.md) holds the detailed method: [stride from distance](movement-playground.md#from-the-stick-to-a-stride), [two-bone IK and planted soles](movement-playground.md#two-bones-and-a-planted-sole), damped springs, [catch, hang, shake and mantle](movement-playground.md#grip-shake-and-mantle) and the [primitive placeholder rig](movement-playground.md#original-placeholder-rig). This page keeps the layer overview and the giant.
 
 ## Player
 
