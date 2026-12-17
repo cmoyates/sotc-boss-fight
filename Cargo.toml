@@ -1,6 +1,29 @@
-[package]
-name = "sotc-boss-fight"
+[workspace]
+resolver = "3"
+members = ["crates/encounter", "crates/game"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+publish = false
 
-[dependencies]
+[workspace.dependencies]
+encounter = { path = "crates/encounter" }
+# Pinned exactly per ADR 0001. Never upgrade without a milestone-boundary decision.
+bevy = "=0.20.1"
+# Must match the glam that bevy_math 0.20.1 resolves; checked by the dependency_rules test.
+glam = "0.33"
+parry3d = "0.31"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Bevy compiles slowly unoptimized and runs too slowly to playtest at opt-level 0.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
