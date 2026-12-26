@@ -919,7 +919,7 @@ export class PlayerController {
     this.slideWedged = !walkable && v1.length() < 0.5 ? this.slideWedged + dt : 0;
     if (this.slideWedged > 0.35) {
       if (this.input.grip && this.regrabDelay <= 0 && this.tryGrab()) return;
-      this.wriggleOut(this.frame);
+      if (!this.wriggleOut(this.frame)) this.slideWedged = -0.5; // no way out yet: the giant moves, look again in a while
     }
   }
 
@@ -2255,7 +2255,7 @@ export class PlayerController {
     this.restTime = touching && slow < 3.4 ? this.restTime + dt : 0;
     this.tumbleStill = hitAny && this.stunned <= 0.05 && this.modeTime > 0.8 && slow < 0.5 ? this.tumbleStill + dt : 0;
     if (this.input.grip && this.modeTime > 0.35 && this.regrabDelay <= 0 && this.tryGrab()) return;
-    if (this.tumbleStill > 0.6 && this.wriggleOut(refFrame)) return;
+    if (this.tumbleStill > 0.6) { if (this.wriggleOut(refFrame)) return; this.tumbleStill = -0.5; }
     const choosesTo = touching && this.stunned < 0.5 && this.modeTime > 0.35 && slow < 12 && (this.slideBuffered > 0 || this.jumpBuffered > 0);
     const canRise = ((this.restTime > 0.2 && this.stunned <= 0.05) || choosesTo) && this.groundNormal.y > 0.66;
     if (!canRise && !(touching && this.modeTime > 4)) return;
