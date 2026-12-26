@@ -10,23 +10,23 @@ export const MIRROR = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D uOpaque; uniform vec2 uHalfTexel;
 void main() {
-  float depth = textureLod(uDepth, vUv, 0.0).r;
+  vec2 pixel = fullPixel(vUv); float depth = textureLod(uDepth, pixel, 0.0).r;
   if (depth >= 1.0) { outColor = vec4(0.0); return; }
-  vec4 surf = textureLod(uSurface, vUv, 0.0);
+  vec4 surf = textureLod(uSurface, pixel, 0.0);
   // Alpha >= 0.75 marks emissive pixels; alpha / 0.75 is surface roughness in 0..1.
   if (surf.a >= 0.75) { outColor = vec4(0.0); return; }
   float roughness = surf.a / 0.75;
   float maxWeight = max(surf.r, max(surf.g, surf.b));
   if (roughness > 0.58 || maxWeight < 0.015) { outColor = vec4(0.0); return; }
   // Skip dissolved foreground stone so it never reflects onto itself.
-  if (textureLod(uColor, vUv, 0.0).a > 1.5) { outColor = vec4(0.0); return; }
+  if (textureLod(uColor, pixel, 0.0).a > 1.5) { outColor = vec4(0.0); return; }
 
-  vec3 p = worldFromDepth(vUv, depth);
+  vec3 p = worldFromDepth(pixel, depth);
   vec3 toEye = uCameraPosition - p;
   float eye = length(toEye);
   if (eye > 95.0) { outColor = vec4(0.0); return; }
   vec3 view = toEye / max(eye, 1e-4);
-  vec3 n = octDecode(textureLod(uNormalVelocity, vUv, 0.0).rg);
+  vec3 n = octDecode(textureLod(uNormalVelocity, pixel, 0.0).rg);
   vec3 refl = reflect(-view, n);
 
   // Fade rays that point back towards the camera before they cross behind the lens.

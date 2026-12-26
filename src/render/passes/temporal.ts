@@ -34,7 +34,8 @@ void main() {
     for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec4 texel = textureLod(uColor, sampleUv + vec2(x, y) * uTexel, 0.0); float w = float((3 - abs(x)) * (3 - abs(y))), marked = texel.a > 1.5 ? w : 0.0; vec3 s = toY(squash(texel.rgb)); stone += s * marked; beyond += s * (w - marked); there += marked; total += w; vec2 v = textureLod(uNormalVelocity, sampleUv + vec2(x, y) * uTexel, 0.0).ba; stoneVelocity += v * marked; beyondVelocity += v * (w - marked); }
     stoneVelocity /= max(there, 0.5); beyondVelocity = total - there > 0.5 ? beyondVelocity / (total - there) : stoneVelocity;
     cover = smoothstep(0.07, 0.93, there / total); beyond = own < 0.5 && cover < 0.01 ? centre : beyond / max(total - there, 0.5); stone /= max(there, 0.5); // never a single pixel of it: behind one dissolving layer there may be another
-    centre = m1 = mix(beyond, stone, cover); vec3 apart = abs(stone - beyond) * 0.25; m2 = max(m2 * 0.5, apart); low = min(low, centre - apart); high = max(high, centre + apart);
+    centre = m1 = mix(beyond, stone, cover); // How much there is of each is only roughly known from one frame, least of all at half and half: the past may differ by that much, or it would be pulled back to a pattern of dots.
+    m2 = m2 * 0.5 + abs(stone - beyond) * 2.0 * cover * (1.0 - cover); low = m1 - 2.0 * m2; high = m1 + 2.0 * m2;
   }
   vec2 velocity = glass > 0.5 ? mix(beyondVelocity, stoneVelocity, cover) : textureLod(uNormalVelocity, best, 0.0).ba, previous = vUv - velocity;
   float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);

@@ -21,6 +21,15 @@ vec2 waveSlope(vec2 xz, float g) {
   vec2 a = texture(uDetail, xz * 0.083 - WIND_DIR * (uRainMotion.x / 9.5) * 0.055).rg - 0.5, b = texture(uDetail, xz.yx * 0.171 - WIND_DIR.yx * (uRainMotion.x / 9.5) * 0.083 + 0.37).rg - 0.5, c = texture(uDetail, xz * 0.61 - WIND_DIR * (uRainMotion.x / 9.5) * 0.21).rg - 0.5;
   float calm = smoothstep(0.30, 0.85, g); return (a * 0.075 + b.yx * 0.055 + c * 0.045 * calm) * (0.16 + 1.15 * calm);
 }
+/** The bed behind this place in the picture, with its distance in alpha. Where something in front of the lake is mixed into the smooth reading, only what lies behind the surface counts; where nothing does, the water is taken to be deep. */
+vec4 bedAt(vec2 screen, float eye) {
+  vec2 size = vec2(textureSize(uOpaque, 0)), place = screen * size - 0.5, part = fract(place); ivec2 cell = ivec2(floor(place)), last = ivec2(size) - 1; vec4 sum = vec4(0.0); float weight = 0.0;
+  for (int i = 0; i < 4; i++) {
+    ivec2 offset = ivec2(i & 1, i >> 1); vec4 texel = texelFetch(uOpaque, clamp(cell + offset, ivec2(0), last), 0); if (texel.a < eye - 0.25) continue;
+    vec2 near = mix(1.0 - part, part, vec2(offset)); float share = near.x * near.y + 0.001; sum += texel * share; weight += share;
+  }
+  return weight > 0.0 ? sum / weight : vec4(0.0, 0.0, 0.0, eye + 6.0);
+}
 void main() {
   vec3 view = uCameraPosition - vWorld; float eye = length(view); view /= eye; float g = windAt(vWorld.xz) * uRainMotion.z; vec2 slope = waveSlope(vWorld.xz, g) * mix(1.0, 0.35, smoothstep(40.0, 200.0, eye)); float e = 0.27;
   vec4 ripple = rippleAt(vWorld.xz); slope += vec2(rippleAt(vWorld.xz + vec2(e, 0)).r - rippleAt(vWorld.xz - vec2(e, 0)).r, rippleAt(vWorld.xz + vec2(0, e)).r - rippleAt(vWorld.xz - vec2(0, e)).r) / (2.0 * e) * 0.9;
@@ -30,7 +39,7 @@ void main() {
     slope += 0.13 * rings;
   }
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y)); vec2 screen = gl_FragCoord.xy / uResolution;
-  float behind = textureLod(uOpaque, screen, 0.0).a; float thickness = max(behind - eye, 0.0); vec2 bent = screen + n.xz * vec2(0.55, -0.55) * min(thickness, 1.0) * 0.35 / max(eye * 0.12, 1.0); vec4 under = textureLod(uOpaque, bent, 0.0); if (under.a < eye - 0.02) under = textureLod(uOpaque, screen, 0.0); thickness = max(under.a - eye, 0.0);
+  float behind = bedAt(screen, eye).a; float thickness = max(behind - eye, 0.0); vec2 bent = screen + n.xz * vec2(0.55, -0.55) * min(thickness, 1.0) * 0.35 / max(eye * 0.12, 1.0); vec4 under = bedAt(bent, eye); if (under.a < eye - 0.02) under = bedAt(screen, eye); thickness = max(under.a - eye, 0.0);
   float depth = thickness * max(view.y, 0.06);
   // Light goes down steeply and comes up along the bent ray, however flat the view is.
   float steep = sqrt(1.0 - (1.0 - view.y * view.y) / 1.77), path = depth / steep + depth; vec3 absorb = exp(-path * vec3(1.00, 0.62, 0.62)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);

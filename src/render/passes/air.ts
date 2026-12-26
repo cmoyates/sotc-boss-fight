@@ -29,8 +29,8 @@ float henyey(float mu, float g) {
 }
 
 void main() {
-  float depth = textureLod(uDepth, vUv, 0.0).r;
-  vec3 p = worldFromDepth(vUv, min(depth, 0.9999999));
+  vec2 pixel = fullPixel(vUv); float depth = textureLod(uDepth, pixel, 0.0).r;
+  vec3 p = worldFromDepth(pixel, min(depth, 0.9999999));
   vec3 ray = p - uCameraPosition;
   float rayLen = length(ray);
   float total = depth >= 1.0 ? 700.0 : rayLen;
@@ -141,7 +141,7 @@ void main() {
     vec2 cellOff = vec2(float(i & 1), float(i >> 1));
     vec2 uv = clamp((baseCell + cellOff + 0.5) * uHalfTexel, uHalfTexel * 0.5, 1.0 - uHalfTexel * 0.5);
     float bilinear = (cellOff.x > 0.5 ? fracCell.x : 1.0 - fracCell.x) * (cellOff.y > 0.5 ? fracCell.y : 1.0 - fracCell.y);
-    float d = textureLod(uDepth, uv, 0.0).r;
+    float d = textureLod(uDepth, fullPixel(uv), 0.0).r;
     bool tapSky = d >= 1.0;
     float z = tapSky ? uDepthParams.y : linearDepth(d);
     vec4 vTap = textureLod(uVolume, uv, 0.0);
@@ -161,7 +161,7 @@ void main() {
     if (!isSky) {
       occlusion += textureLod(uOcclusion, uv, 0.0).rg * w;
       if (wantSsr && depthW > 0.05) {
-        vec4 tapSurf = textureLod(uSurface, uv, 0.0);
+        vec4 tapSurf = textureLod(uSurface, fullPixel(uv), 0.0);
         float roughW = exp(-abs(tapSurf.a - surf.a) * 14.0);
         float sw = w * roughW;
         ssr += textureLod(uMirrorSsr, uv, 0.0) * sw;

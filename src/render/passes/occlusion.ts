@@ -78,17 +78,17 @@ float contactLight(vec3 worldPos, vec3 worldNormal, float eye, float jitter) {
 }
 
 void main() {
-  float depth = textureLod(uDepth, vUv, 0.0).r;
+  vec2 pixel = fullPixel(vUv); float depth = textureLod(uDepth, pixel, 0.0).r;
   if (depth >= 1.0) { outColor = vec4(1.0); return; }
   // Dissolved foreground stone receives neither AO nor contact shadows.
-  if (textureLod(uColor, vUv, 0.0).a > 1.5) { outColor = vec4(1.0); return; }
+  if (textureLod(uColor, pixel, 0.0).a > 1.5) { outColor = vec4(1.0); return; }
   // Emissive surfaces (such as the Tenor's eyes) are never darkened.
-  vec4 surf = textureLod(uSurface, vUv, 0.0);
+  vec4 surf = textureLod(uSurface, pixel, 0.0);
   if (surf.a > 0.96) { outColor = vec4(1.0); return; }
 
-  vec3 viewP = viewFromDepth(vUv, depth);
+  vec3 viewP = viewFromDepth(pixel, depth);
   float eye = length(viewP);
-  vec3 worldN = octDecode(textureLod(uNormalVelocity, vUv, 0.0).rg);
+  vec3 worldN = octDecode(textureLod(uNormalVelocity, pixel, 0.0).rg);
   vec3 viewN = normalize(mat3(uViewMatrix) * worldN);
   vec3 viewV = -viewP / max(eye, 1e-4);
   // Ribbons, leaves and blades may turn their normal away from the lens. What one sees of them faces the lens all the same.
@@ -132,7 +132,7 @@ void main() {
       // Avoid sampling the exact same texel on close geometry or thin grass blades.
       if (abs(offset.x) < minTexel.x && abs(offset.y) < minTexel.y) offset = dir2 * minTexel * 1.15;
 
-      vec2 uv1 = vUv - offset;
+      vec2 uv1 = pixel - offset;
       float d1 = textureLod(uDepth, uv1, 0.0).r;
       if (d1 < 1.0) {
         vec3 delta1 = viewFromDepth(uv1, d1) - viewP;
@@ -146,7 +146,7 @@ void main() {
         maxCos1 = max(maxCos1, cosH);
       }
 
-      vec2 uv2 = vUv + offset;
+      vec2 uv2 = pixel + offset;
       float d2 = textureLod(uDepth, uv2, 0.0).r;
       if (d2 < 1.0) {
         vec3 delta2 = viewFromDepth(uv2, d2) - viewP;
@@ -170,7 +170,7 @@ void main() {
   // Subtle bias to keep shallow micro-roughness clean while grounding crevices and corners.
   ao = saturate(pow(ao, 1.15));
 
-  vec3 worldP = worldFromDepth(vUv, depth);
+  vec3 worldP = worldFromDepth(pixel, depth);
   ao *= underBody(worldP, worldN);
   float contact = contactLight(worldP, worldN, eye, fract(dither + 0.5));
   outColor = vec4(ao, contact, 0.0, 1.0);
@@ -180,7 +180,7 @@ void main() {
 export const OCCLUSION_BLUR = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uSource; uniform vec2 uDirection;
 void main() {
-  float centreDepth = textureLod(uDepth, vUv, 0.0).r;
+  float centreDepth = textureLod(uDepth, fullPixel(vUv), 0.0).r;
   if (centreDepth >= 1.0) { outColor = vec4(1.0); return; }
   float centreZ = linearDepth(centreDepth);
   vec2 centreVal = textureLod(uSource, vUv, 0.0).rg;
@@ -192,7 +192,7 @@ void main() {
   for (int i = -2; i <= 2; i++) {
     if (i == 0) continue;
     vec2 uv = vUv + uDirection * float(i);
-    float d = textureLod(uDepth, uv, 0.0).r;
+    float d = textureLod(uDepth, fullPixel(uv), 0.0).r;
     if (d >= 1.0) continue;
     float depthW = exp(-abs(linearDepth(d) - centreZ) * invDepthTol);
     float w = exp(-float(i * i) * 0.28) * depthW;

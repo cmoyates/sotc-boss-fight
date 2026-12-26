@@ -15,7 +15,7 @@ bool cutAway(vec3 world, float amount, float width) {
   window = max(window, 1.0 - smoothstep(0.7, 1.9, length(from)));
   // Whatever the Ringer stands on stays: seen from below it hides the boots, but without it they would run on air.
   vec3 below = world - uPlayerPosition; window *= 1.0 - 0.8 * uHolding * (1.0 - smoothstep(0.9, 2.4, length(below * vec3(1.0, 0.7, 1.0)))) * (1.0 - smoothstep(0.05, 0.3, below.y)) * smoothstep(1.2, 2.4, length(from));
-  dissolved = window * amount;
+  dissolved = window * amount; dissolved += 0.06 * smoothstep(0.88, 0.96, dissolved); // the last few in a hundred go too: single pixels, far apart, are dots and not glass
   vec2 cell = gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0); return fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) < dissolved;
 }
 `;
