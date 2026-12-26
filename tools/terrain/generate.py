@@ -103,43 +103,80 @@ def erode(h, spacing, steps):
     return h, flow / (steps * spacing)
 
 
+def incise(h):
+    """Recompute drainage after each storm. Route contributing area by
+    doubling the downstream distance each pass, stopping at internal sinks."""
+    ids = np.arange(h.size, dtype=np.int32).reshape(h.shape)
+    for _ in range(4):
+        receiver = ids.copy()
+        grade = np.zeros_like(h)
+        for dz, dx in [(0,1),(1,0),(0,-1),(-1,0),(1,1),(1,-1),(-1,1),(-1,-1)]:
+            fall = (h - np.roll(h, (dz, dx), (0, 1))) / (12 * np.hypot(dx,dz))
+            steeper = fall > grade
+            receiver[steeper] = ids[steeper] - dz*h.shape[1] - dx
+            grade[steeper] = fall[steeper]
+        receiver[[0,-1],:] = ids[[0,-1],:]
+        receiver[:,[0,-1]] = ids[:,[0,-1]]
+        downstream = receiver.ravel()
+        area = np.ones(h.size, dtype='f')
+        for _ in range(9):
+            active = downstream != ids.ravel()
+            area += np.bincount(downstream[active], area[active], minlength=h.size)
+            downstream = downstream[downstream]
+        # Stream power cuts tributaries. Sediment spreads at breaks of slope.
+        power = np.log1p(area.reshape(h.shape)) * np.sqrt(grade)
+        cut = 3.8 * np.clip(power-0.9, 0, 4)
+        fans = blur(cut, 4) * ramp(0.64, 0.06, grade)
+        h += fans - 0.42*blur(cut,1) - 0.58*blur(cut,2.8)
+    return h
+
+
 def far_field():
     n = 1025
-    x, z = np.meshgrid(np.linspace(-6144, 6144, n, dtype="f"), np.linspace(-6144, 6144, n, dtype="f"))
-    radius = np.hypot(x, z)
-    angle = np.arctan2(x, -z)
-    valley = ramp(0.05, 0.55, abs(angle - 0.10))
-    rough = noise(n, 21, 1) * 0.16 + noise(n, 7, 2) * 0.083 + noise(n, 2, 3) * 0.03
-    h = 43 + 23 * noise(n, 14, 8)
-    for i, (distance, width, height) in enumerate(
-        [(690, 255, 230), (1430, 460, 445), (2550, 740, 675), (4220, 1280, 1080)]
-    ):
-        spine = distance + width * (
-            0.38 * np.sin(angle * (6 + i) + 2 * i) + 0.23 * noise(n, width / 90, 12 + i)
-        )
-        folds = 1 - abs(noise(n, width / 65, 20 + i)) * 0.44
-        ridge = hill((radius - spine) / width) * height * (folds + rough + 0.32)
-        h = np.maximum(h, ridge * (0.23 + 0.77 * valley))
-    for px, pz in [(-1510, -3680), (2490, -3440), (-3100, 2280), (3100, 1180)]:
-        peak = 1385 - 0.52 * np.hypot(x - px, z - pz) + 540 * rough
-        h = np.maximum(h, peak)
-    # Drop the outer mesh into the lee of a continuous last ridge.
-    h += (38 * noise(n, 3, 98) + 12 * noise(n, 1.6, 55)) * ramp(550, 1850, radius)
-    h += (19 - 32 * abs(noise(n, 4.7, 231))) * ramp(620, 1270, radius)
-    h *= 1 - 0.21 * hill((radius - 850) / 480)
-    h = np.maximum(h, 270 * ramp(4100, 5200, radius))
-    h = mix(h, 6, ramp(5330, 6050, np.maximum(abs(x), abs(z))))
-    h = mix(
-        50 + 11 * noise(n, 11, 44) - 38 * hill((x - 52) / 80) * ramp(-150, -360, z),
-        h,
-        ramp(550, 715, radius),
-    )
-    h = erode(h, 12, 18)[0]
-    for px, pz in [(-312, -1608), (624, -1044)]:
-        summit = h[512 + pz // 12, 512 + px // 12]
-        h = mix(h, summit, ramp(83, 24, np.hypot(x - px, z - pz)))
-    h = np.minimum(h, 1280) + 140 * np.tanh(np.maximum(h - 1280, 0) / 140)
-    return np.maximum(h, 4)
+    x,z = np.meshgrid(np.linspace(-6144,6144,n,dtype='f'),np.linspace(-6144,6144,n,dtype='f'))
+    radius = np.hypot(x,z)
+    h = 46 + 13*noise(n,22,81)
+    # Offset successive divides across the valley. The broken lower folds
+    # run obliquely into the basin, well below the long glacial headwall.
+    east = x + 74*noise(n,42,12) + 21*noise(n,10,17)
+    south = z + 108*noise(n,48,23) + 32*noise(n,12,29)
+    for width, divide in [
+        (1060,[(-5500,-2450,770),(-3600,-3150,970),(-2770,-4060,1210),(-1860,-4290,1360),(-1370,-4180,1240),(-550,-4520,830),(330,-4650,550),(1500,-4190,900),(2420,-3930,1270),(3800,-4390,1020),(4950,-3160,810)]),
+        (640,[(-4230,-1530,650),(-2510,-2310,690),(-1680,-2640,850),(-900,-3120,790),(-480,-3210,540),(125,-3570,440)]),
+        (750,[(450,-3710,510),(1280,-2980,690),(1950,-2690,880),(2750,-2120,700),(3210,-2090,820),(4600,-1230,560)]),
+        (400,[(-2780,-590,530),(-1520,-1350,510),(-960,-1310,425),(-312,-1608,370),(155,-2260,215)]),
+        (420,[(380,-2250,250),(980,-1930,450),(1690,-1360,520),(2350,-1200,490)]),
+        (310,[(1850,-370,350),(1150,-850,325),(624,-1044,310),(420,-1460,235)]),
+        (270,[(-1490,170,295),(-830,-580,260),(-320,-835,175),(-100,-1110,145)]),
+        (1180,[(-3650,-3100,810),(-3840,0,1160),(-2850,1960,920),(-1850,3200,1230),(1250,3830,980),(2980,2450,1100),(3700,0,840),(4000,-2700,970)]),
+        (580,[(-2700,-1420,620),(-1650,530,490),(-2100,1300,700),(-680,1760,435),(1050,2530,640),(1790,1260,590),(1510,130,410),(2040,-1100,610)])
+    ]:
+        for (ax,az,ay),(bx,bz,by) in zip(divide,divide[1:]):
+            dx,dz = bx-ax,bz-az
+            t = np.clip(((east-ax)*dx+(south-az)*dz)/(dx*dx+dz*dz),0,1)
+            distance = np.hypot(east-ax-dx*t,south-az-dz*t)
+            crest = ay + (by-ay)*t - 0.075*width*np.sin(t*np.pi)
+            h = np.maximum(h,crest*np.exp(-(distance/width)**1.45))
+    # Branching ribs lose relief as they spread into the troughs.
+    ribs = 0.56-abs(noise(n,18,351))
+    h += (h**0.74)*(0.76*ribs+0.25*noise(n,8,33)+0.11*noise(n,3,32))
+    h = incise(h)
+    # Align the low pass with the moon as observed from the palm. Attenuate
+    # relief smoothly instead of clipping summit heights along a sight plane.
+    distance = np.hypot(x-18,z-232)
+    angle = abs(np.degrees(np.arctan2(x-18,232-z))-4)
+    pass_height = 18+distance*(0.051+0.006*angle)
+    h = mix(h, 0.14*h+0.78*pass_height, ramp(22,0,angle))
+    h = np.maximum(h,270*ramp(4100,5200,radius))
+    h = mix(h,6,ramp(5330,6050,np.maximum(abs(x),abs(z))))
+    h = mix(50+11*noise(n,11,44)-38*hill((x-52)/80)*ramp(-150,-360,z),
+            h,ramp(550,715,radius))
+    h = erode(h.astype('f'),12,23)[0]
+    for px,pz in [(-312,-1608),(624,-1044)]:
+        summit = h[512+pz//12,512+px//12]
+        h = mix(h,summit,ramp(83,24,np.hypot(x-px,z-pz)))
+    h = np.minimum(h,1280)+140*np.tanh(np.maximum(h-1280,0)/140)
+    return np.maximum(h,4)
 
 
 def resample_border(far):
