@@ -127,8 +127,8 @@ export class PlayerAnimator {
   update(alpha: number, dt: number): void {
     const c = this.body;
     this.alpha = alpha; this.time += dt; this.matrixCount = 0;
-    c.smoothing.multiplyScalar(Math.exp(-13 * dt));
-    this.renderPosition.lerpVectors(c.previousPosition, c.position, alpha).add(c.smoothing);
+    const fade = Math.exp(-13 * dt); c.smoothing.multiplyScalar(fade); c.previousSmoothing.multiplyScalar(fade);
+    this.renderPosition.lerpVectors(c.previousPosition, c.position, alpha).addScaledVector(c.previousSmoothing, 1 - alpha).addScaledVector(c.smoothing, alpha);
     this.renderUp.lerpVectors(c.previousUp, c.up, alpha).normalize();
     this.renderFacing.lerpVectors(c.previousFacing, c.facing, alpha); flatten(this.renderFacing, this.renderUp).normalize();
     this.velocity.copy(c.relativeVelocity);

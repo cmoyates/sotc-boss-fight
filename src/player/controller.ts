@@ -151,6 +151,8 @@ export class PlayerController {
 
   /** Visual-only correction for discontinuities such as stair steps; decays in the renderer. */
   readonly smoothing = new Vector3();
+  /** The correction as it stood before the latest step. It is interpolated like the position it corrects. */
+  readonly previousSmoothing = new Vector3();
 
   private airTime = 0; private jumpBuffered = 0; private slideBuffered = 0;
   private jumpWasDown = false; private slideWasDown = false; private gripWasDown = false;
@@ -170,7 +172,7 @@ export class PlayerController {
 
   step(dt: number, input: InputFrame, cameraYaw: number): void {
     this.time += dt; this.modeTime += dt;
-    this.input = input;
+    this.input = input; this.previousSmoothing.copy(this.smoothing);
     this.previousPosition.copy(this.position); this.previousUp.copy(this.up); this.previousFacing.copy(this.facing);
     this.cameraForward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
     this.cameraRight.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
@@ -230,7 +232,7 @@ export class PlayerController {
     this.setMode('air'); this.airKind = 'fall'; this.airTime = 1;
     this.position.copy(position); this.velocity.set(0, 0, 0); this.relativeVelocity.set(0, 0, 0);
     this.facing.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.up.set(0, 1, 0);
-    this.smoothing.set(0, 0, 0); this.squeezeTime = 0; this.stalled = 0; this.stamina = 1; this.strain = 0; this.drawing = null; this.ledge = false; this.unsteady = 0; this.crouch = 0;
+    this.smoothing.set(0, 0, 0); this.previousSmoothing.set(0, 0, 0); this.squeezeTime = 0; this.stalled = 0; this.stamina = 1; this.strain = 0; this.drawing = null; this.ledge = false; this.unsteady = 0; this.crouch = 0;
     if (this.probeGround(0.6)) {
       this.position.copy(rayHit.point); this.takeSupport(); this.setMode('ground');
       this.trackFrame(1 / 120, rayHit.point); this.velocity.copy(this.frameVelocityNow);
