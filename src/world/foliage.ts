@@ -8,7 +8,9 @@ import { BufferAttribute, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute
 import { loadSculpt } from '../core/tmsh';
 import { createMaterial, trackMotion } from '../render/materials';
 import { FAR_LAYER, NEAR_LAYER, type Shadows } from '../render/shadows';
+import { DETAIL_REACH, edgeLength } from './props';
 import { ATLAS_GLSL, atlasUniforms, loadBlocks, SPRITES_GLSL, TURN_GLSL } from './plantAssets';
+import { LAKE_BOUNDS } from './water';
 
 export interface PlantPlacement { part: string; position: number[]; quaternion: number[]; scale: number | number[] }
 
@@ -132,8 +134,8 @@ class Level {
     for (const attribute of [this.place, this.turn]) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, this.count * 4); attribute.needsUpdate = true; }
   }
 }
-interface Standing { place: number[]; turn: number[]; middle: Vector3; radius: number }
-interface Species { kind: Kind; standing: Standing[]; leaves: Level[]; wood: Level[]; shadowNear: Level[]; shadowFar: Level[]; uGrow: IUniform<number>; growing: boolean }
+interface Standing { place: number[]; turn: number[]; middle: Vector3; radius: number; shore: boolean }
+interface Species { kind: Kind; woodChange: number; standing: Standing[]; leaves: Level[]; wood: Level[]; mirrored: Level[]; shadowNear: Level[]; shadowFar: Level[]; uGrow: IUniform<number>; growing: boolean }
 
 function leafGeometry({ count }: LeafHeader, blocks: Awaited<ReturnType<typeof loadBlocks>>['blocks']): BufferGeometry {
   const repeat3 = <T extends Uint16Array | Int8Array>(source: T, made: T): T => {
@@ -189,19 +191,30 @@ export class Foliage {
   private plant(part: string, wood: Map<string, BufferGeometry>, leaves: Awaited<ReturnType<typeof loadBlocks<LeafHeader>>> | null, placements: PlantPlacement[], growIn: boolean): void {
     const kind = KINDS[part]!, fine = wood.get(part)!, coarse = wood.get(`${part}#f`)!, bounds = fine.boundingBox!, tall = bounds.max.y, capacity = placements.length, bush = part.startsWith('bush'), order = bush ? 4 : 1;
     const middle = fine.boundingSphere!.center, radius = fine.boundingSphere!.radius * 1.15, turn = new Quaternion();
-    const standing = placements.map(({ position, quaternion, scale: size }): Standing => { const scale = Array.isArray(size) ? size[1]! : size; return { place: [...position, scale] as number[], turn: quaternion, middle: middle.clone().applyQuaternion(turn.fromArray(quaternion)).multiplyScalar(scale).add(new Vector3().fromArray(position)), radius: radius * scale }; });
+    const lakeMinX = LAKE_BOUNDS.min.x - 45, lakeMaxX = LAKE_BOUNDS.max.x + 45, lakeMinZ = LAKE_BOUNDS.min.z - 45, lakeMaxZ = LAKE_BOUNDS.max.z + 45;
+    const standing = placements.map(({ position, quaternion, scale: size }): Standing => {
+      const scale = Array.isArray(size) ? size[1]! : size;
+      const shore = !bush && position[0]! >= lakeMinX && position[0]! <= lakeMaxX && position[2]! >= lakeMinZ && position[2]! <= lakeMaxZ && position[1]! < 14;
+      return { place: [...position, scale] as number[], turn: quaternion, middle: middle.clone().applyQuaternion(turn.fromArray(quaternion)).multiplyScalar(scale).add(new Vector3().fromArray(position)), radius: radius * scale, shore };
+    });
     const uGrow: IUniform<number> = { value: growIn ? 0 : 1 };
-    const species: Species = { kind, standing, leaves: [], wood: [], shadowNear: [], shadowFar: [], uGrow, growing: growIn };
+    const woodChange = Math.min(WOOD_CHANGE * kind.thinFrom, Math.max(12, edgeLength(fine) * DETAIL_REACH));
+    const species: Species = { kind, woodChange, standing, leaves: [], wood: [], mirrored: [], shadowNear: [], shadowFar: [], uGrow, growing: growIn };
     const parent = bush ? this.bushObject : this.object;
     const visible = (material: ReturnType<typeof createMaterial>, renderOrder: number) => (geometry: InstancedBufferGeometry) => { const mesh = new Mesh(geometry, material.color); mesh.renderOrder = renderOrder; trackMotion(mesh); parent.add(mesh); return mesh; };
     const casting = (material: ReturnType<typeof createMaterial>, layer: number) => (geometry: InstancedBufferGeometry) => { const mesh = new Mesh(geometry, material.shadow); mesh.layers.set(layer); this.shadows.scene.add(mesh); return mesh; };
-    const change = WOOD_CHANGE * kind.thinFrom, bark = (show: number[]) => createMaterial({
+    const bark = (show: number[]) => createMaterial({
       name: `${part}-bark`, sculpted: true, vertexPars: WOOD_PARS, deform: WOOD_DEFORM, surface: WOOD_SURFACE, uniforms: { uTall: { value: tall }, uGrow, uReach: { value: kind.reach }, uShow: { value: show }, uBark: { value: bush ? [0.150, 0.122, 0.096] : [0.165, 0.130, 0.098] } },
     });
-    const near = bark([-2, -1, change, change * 1.2]), far = bark([change, change * 1.2, 1e6, 1e6 + 1]);
+    const near = bark([-2, -1, woodChange, woodChange * 1.2]), far = bark([woodChange, woodChange * 1.2, 1e6, 1e6 + 1]);
     species.wood.push(new Level(fine, visible(near, order), capacity), new Level(coarse, visible(far, order), capacity));
     species.shadowNear.push(new Level(coarse, casting(near, NEAR_LAYER), capacity));
     if (kind.farShadow) species.shadowFar.push(new Level(coarse, casting(far, FAR_LAYER), capacity));
+    if (!bush) {
+      const mirrorBark = bark([-2, -1, 1e6, 1e6 + 1]);
+      const mWood = new Level(coarse, visible(mirrorBark, order), capacity); mWood.drawn.visible = false;
+      species.mirrored.push(mWood);
+    }
     if (leaves) {
       const { header } = leaves, source = leafGeometry(header, leaves.blocks), palette = bush ? PALETTES.bush : PALETTES.tree;
       const material = (share: number, least = kind.least, cutout = true) => createMaterial({
@@ -212,14 +225,29 @@ export class Foliage {
         },
       });
       // Opaque leaf cards in the shadow pass avoid discard so depth-only rasterization runs at full speed; fewer larger cards match the dappled mass.
-      const nearShare = bush ? 0.055 : 0.075, farShare = 0.035;
+      const nearShare = bush ? 0.045 : 0.06, farShare = 0.03;
       const shown = material(1), dappled = material(nearShare, kind.least, false), massed = material(farShare, 0.025, false), upTo = (share: number) => Math.min(header.count, Math.ceil(header.count * share)) * 12;
       for (const level of LEVELS) species.leaves.push(new Level(source, visible(shown, order + 1), capacity, upTo(shareAt(level * kind.thinFrom, kind))));
       species.shadowNear.push(new Level(source, casting(dappled, NEAR_LAYER), capacity, upTo(nearShare)));
       // The far cascades are redrawn every few frames over the whole valley: a few large leaves are enough.
       if (kind.farShadow) species.shadowFar.push(new Level(source, casting(massed, FAR_LAYER), capacity, upTo(farShare)));
+      if (!bush) {
+        const mLeaves = new Level(source, visible(material(farShare, 0.025, true), order + 1), capacity, upTo(farShare));
+        mLeaves.drawn.visible = false;
+        species.mirrored.push(mLeaves);
+      }
     }
     this.species.push(species);
+  }
+
+  /** Swaps to the lightweight shore-only set during the lake's reflection pass; bushes never enter reflections. */
+  showMirrored(on: boolean): void {
+    this.bushObject.visible = !on;
+    for (const { leaves, wood, mirrored } of this.species) {
+      for (const level of mirrored) level.drawn.visible = on && level.count > 0;
+      for (const level of leaves) level.drawn.visible = !on && level.count > 0;
+      for (const level of wood) level.drawn.visible = !on && level.count > 0;
+    }
   }
 
   /** Sorts every plant into the level of detail for its distance and leaves out what is not in view. */
@@ -231,8 +259,8 @@ export class Foliage {
         species.uGrow.value = Math.min(1, species.uGrow.value + dt / 1.2);
         if (species.uGrow.value >= 1) species.growing = false;
       }
-      const { kind, standing, leaves, wood, shadowNear, shadowFar } = species;
-      const all = [...leaves, ...wood, ...shadowNear, ...shadowFar]; for (const level of all) level.begin();
+      const { kind, woodChange, standing, leaves, wood, mirrored, shadowNear, shadowFar } = species;
+      const all = [...leaves, ...wood, ...mirrored, ...shadowNear, ...shadowFar]; for (const level of all) level.begin();
       for (const plant of standing) {
         const dx = plant.place[0]! - x, dy = plant.place[1]! - y, dz = plant.place[2]! - z;
         const distance = Math.hypot(dx, dy, dz); if (distance > kind.reach) continue;
@@ -243,11 +271,18 @@ export class Foliage {
           if (distance < kind.shadowNear) for (const level of shadowNear) level.add(plant);
           if (kind.farShadow && distance > 25 && distance < 360) for (const level of shadowFar) level.add(plant);
         }
-        this.sphere.center.copy(plant.middle); this.sphere.radius = plant.radius; if (!frustum.intersectsSphere(this.sphere)) continue;
+        this.sphere.center.copy(plant.middle); this.sphere.radius = plant.radius;
+        if (plant.shore && mirrored.length) {
+          this.sphere.center.y *= -1;
+          if (frustum.intersectsSphere(this.sphere)) for (const level of mirrored) level.add(plant);
+          this.sphere.center.y *= -1;
+        }
+        if (!frustum.intersectsSphere(this.sphere)) continue;
         if (leaves.length) { let level = leaves.length - 1; while (level > 0 && distance < LEVELS[level]! * kind.thinFrom) level--; leaves[level]!.add(plant); }
-        const change = WOOD_CHANGE * kind.thinFrom; if (distance < change * 1.2) wood[0]!.add(plant); if (distance > change) wood[1]!.add(plant);
+        if (distance < woodChange * 1.2) wood[0]!.add(plant); if (distance > woodChange) wood[1]!.add(plant);
       }
       for (const level of all) level.finish();
+      for (const level of mirrored) level.drawn.visible = false;
     }
   }
 }

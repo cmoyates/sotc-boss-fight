@@ -53,6 +53,7 @@ export class Stage {
     this.undergrowth = new Undergrowth((x, z) => data.source.height(x, z), this.pipeline.shadows);
     this.undergrowth.bindAtlas(atlasUniforms);
     this.pipeline.scene.add(this.grass.object, this.pebbles.mesh, this.props.object, this.foliage.object, this.undergrowth.object);
+    this.onDetail.push((mirrored) => this.foliage.showMirrored(mirrored));
     this.disturbance = new Disturbance(renderer, this.terrain.uniforms);
     this.pipeline.waterScene.add(createWater(this.pipeline.frameUniforms, this.disturbance.uRipple));
     this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = false; this.props.showMirrored(true); for (const show of this.onDetail) show(true); };
@@ -62,6 +63,8 @@ export class Stage {
 
   async load(): Promise<void> {
     await Promise.all([this.foliage.load(this.data.placements as PlantPlacement[]), this.props.load('/assets/', this.data.placements, this.physics, this.pipeline.shadows)]);
+    const hand = this.props.batches.find((b) => b.placements[0]?.part === 'dead_hand');
+    if (hand) this.grass.plantTerrace(hand.mesh.geometry, hand.matrices[0]!);
   }
 
   /** Loads the leaf atlas, shrubs and small undergrowth after start so arrival stays fast. Captures await this with atOnce=true. */

@@ -12,7 +12,7 @@ import {
 } from 'three';
 import { loadSculpt } from '../core/tmsh';
 import { createMaterial, trackMotion } from '../render/materials';
-import { NEAR_LAYER, type Shadows } from '../render/shadows';
+import { CLOSE_LAYER, type Shadows } from '../render/shadows';
 import { TRAMPLE_GLSL } from './disturbance';
 import type { PlantPlacement } from './foliage';
 import { ATLAS_GLSL, loadBlocks } from './plantAssets';
@@ -69,8 +69,8 @@ const PLANT_SPECS: Record<'fern' | 'tuft' | 'stalk' | 'flower', KindSpec> = {
   flower: {
     variants: ['flower_a', 'flower_b'], tall: 0.96,
     switchDist: 11, fadeStart: 36, fadeEnd: 56, shadowReach: 0,
-    scaleMin: 0.50, scaleSpan: 0.34, scalePower: 1.15, sink: 0.04, sway: 0.58, trample: 0.95, crop: 1.0, capacity: 900,
-    palette: { base: [0.088, 0.110, 0.048], tip: [0.175, 0.178, 0.082], dry: [0.228, 0.198, 0.102], flower: [0.39, 0.365, 0.255] },
+    scaleMin: 0.42, scaleSpan: 0.28, scalePower: 1.15, sink: 0.04, sway: 0.58, trample: 0.95, crop: 1.0, capacity: 900,
+    palette: { base: [0.088, 0.110, 0.048], tip: [0.175, 0.178, 0.082], dry: [0.228, 0.198, 0.102], flower: [0.31, 0.29, 0.20] },
   },
 };
 
@@ -104,12 +104,14 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   vec4 pressed = trampleAt(xz); float flat_ = pressed.b * uMotion.y * (0.85 + 0.15 * seed);
   float cropped = 1.0;
   if (uMotion.z > 0.01) {
+    float camDist = distance(aPlace.xyz, uCameraPosition);
+    float byLens = mix(max(0.06, (uCameraPosition.y - aPlace.y) * 0.16), 3.0, smoothstep(1.35, 2.55, camDist));
     vec2 sight = uPlayerPosition.xz - uCameraPosition.xz; float sightLength = length(sight);
     float along = sightLength > 14.0 ? 0.0 : clamp(dot(xz - uCameraPosition.xz, sight) / max(sightLength * sightLength, 0.01), 0.0, 1.0);
-    float line = mix(uCameraPosition.y - 0.12, uPlayerPosition.y + 0.55, along) - aPlace.y;
+    float line = mix(uCameraPosition.y - 0.55, uPlayerPosition.y + 0.16, along) - aPlace.y;
     float beside = distance(xz, uCameraPosition.xz + sight * along);
-    float allowed = mix(max(line * 0.8, 0.08), 3.0, max(smoothstep(0.7, 2.0, beside), smoothstep(0.75, 0.95, along)));
-    cropped = mix(1.0, clamp(allowed / height, 0.0, 1.0), uMotion.z);
+    float bySight = mix(max(line * 0.72, 0.06), 3.0, max(smoothstep(0.85, 2.2, beside), smoothstep(0.92, 1.05, along)));
+    cropped = mix(1.0, clamp(min(byLens, bySight) / height, 0.0, 1.0), uMotion.z);
   }
 
   float c = cos(aOwn.x), s = sin(aOwn.x);
@@ -240,7 +242,7 @@ class Batch {
     geometry.boundingSphere = new Sphere(new Vector3(), 1e6);
     this.mesh = new Mesh(geometry, shadow ? material.shadow : material.color);
     this.mesh.frustumCulled = false;
-    if (shadow) this.mesh.layers.set(NEAR_LAYER);
+    if (shadow) this.mesh.layers.set(CLOSE_LAYER);
     else { this.mesh.renderOrder = renderOrder; trackMotion(this.mesh); }
     this.finish();
   }
@@ -335,7 +337,7 @@ export class Undergrowth {
     for (const [kind, spec] of Object.entries(PLANT_SPECS) as [keyof typeof PLANT_SPECS, KindSpec][]) {
       if (growIn) await nextFrame();
       const coords = places.blocks[kind] as Uint16Array, own = places.blocks[`${kind}.own`] as Uint8Array;
-      const buckets = this.bucket(coords, own, half, spec.variants.length, spec.scaleMin, spec.scaleSpan, spec.scalePower, spec.sink);
+      const buckets = this.bucket(coords, own, half, spec.variants.length, spec.scaleMin, spec.scaleSpan, spec.scalePower, spec.sink, true);
       const makeMaterial = (mode: number) => createMaterial({
         name: `under-${kind}-${mode}`, hasUv: true, side: DoubleSide, vertexPars: PLANT_PARS, shared: TRAMPLE_GLSL + 'uniform vec3 uPlayerPosition;',
         deform: PLANT_DEFORM, surface: PLANT_SURFACE, cutout: PLANT_CUTOUT,
@@ -386,13 +388,15 @@ export class Undergrowth {
 
   private bucket(
     coords: Uint16Array, own: Uint8Array, half: number, variants: number,
-    scaleMin: number, scaleSpan: number, scalePower: number, sink: number,
+    scaleMin: number, scaleSpan: number, scalePower: number, sink: number, clearPalm = false,
   ): { cellStart: Uint32Array; cellCount: Uint16Array; cellY: Float32Array; place: Float32Array; own: Float32Array }[] {
     const total = coords.length / 2, cells = GRID * GRID;
     const counts = Array.from({ length: variants }, () => new Uint16Array(cells));
-    const variantOf = new Uint8Array(total), cellOf = new Uint16Array(total);
+    const variantOf = new Int8Array(total), cellOf = new Uint16Array(total);
     for (let i = 0; i < total; i++) {
       const x = (coords[i * 2]! / 65535) * (2 * half) - half, z = (coords[i * 2 + 1]! / 65535) * (2 * half) - half;
+      // Leave the spawn palm floor to the planted short turf & clover (5.2).
+      if (clearPalm && Math.hypot(x - 18, z - 232) < 5.0) { variantOf[i] = -1; continue; }
       const cx = Math.max(0, Math.min(GRID - 1, Math.floor((x + HALF) / CELL)));
       const cz = Math.max(0, Math.min(GRID - 1, Math.floor((z + HALF) / CELL)));
       const cell = cz * GRID + cx, v = Math.min(variants - 1, Math.floor((own[i * 4 + 2]! / 256) * variants));
@@ -406,7 +410,8 @@ export class Undergrowth {
     });
     const height = this.height;
     for (let i = 0; i < total; i++) {
-      const v = variantOf[i]!, cell = cellOf[i]!, out = result[v]!;
+      const v = variantOf[i]!; if (v < 0) continue;
+      const cell = cellOf[i]!, out = result[v]!;
       const slot = out.write[cell]!++;
       const x = (coords[i * 2]! / 65535) * (2 * half) - half, z = (coords[i * 2 + 1]! / 65535) * (2 * half) - half;
       const y = height(x, z);
