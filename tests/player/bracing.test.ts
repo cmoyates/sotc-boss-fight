@@ -9,9 +9,10 @@ const shake = (acceleration: number, from: number, to: number) => (t: number) =>
   return new Matrix4().makeTranslation((acceleration / rate / rate) * (t > from && t < to ? on : 0), 0, 0);
 };
 const hold = (acceleration: number, input: (r: Rehearsal) => InputFrame, seconds = 6, stamina = 1) => {
+  const start = stamina < 1 ? 0.5 : 1; // tired arms get no quiet moment on the moss first
   const r = new Rehearsal(flatTerrain(-60)), causes: string[] = [];
   r.events.on('player/gripLost', (e) => { causes.push(e.cause ?? ''); });
-  r.mover('wall', box(20, 60, 2), 1, shake(acceleration, 1, 1 + (Math.PI * 2 * 4) / 5));
+  r.mover('wall', box(20, 60, 2), 1, shake(acceleration, start, start + (Math.PI * 2 * 4) / 5));
   r.player.teleport(new Vector3(0, -20, 1.3), 0); r.run(0.5, press({ grip: true })); r.player.stamina = stamina;
   r.run(seconds, () => input(r));
   return { causes, r, spent: stamina - r.player.stamina };
@@ -74,4 +75,8 @@ test('wedged between two steep faces, the body wriggles free and gets its streng
   r.player.teleport(new Vector3(0, 8, 0), 0); r.player.stamina = 0.05; let still = 0, longest = 0;
   r.run(8, press({}), 0, () => { still = r.player.mode === 'air' && r.player.position.distanceTo(r.player.previousPosition) < 0.002 ? still + DT : 0; longest = Math.max(longest, still); });
   expect(longest).toBeLessThan(0.45); expect(r.player.stamina).toBeGreaterThan(0.9);
+});
+
+test('keeping still on moss gives strength back, up to a point', () => {
+  const { stamina } = hold(0, rest, 9, 0.2).r.player; expect(stamina).toBeGreaterThan(0.7); expect(stamina).toBeLessThan(0.8);
 });

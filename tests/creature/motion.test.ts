@@ -165,14 +165,14 @@ test('a deliberate toll crosses the clapper threshold and a curious bow brings t
   expect(creature.eyes.openness).toBeGreaterThan(0.8);
 });
 
-test('the stay under tension flinches, triggers one catch and relaxes when released', () => {
-  const { creature, body, gait } = fixture(undefined, straight);
+test('the stay under tension flinches, resists the draw and relaxes when released', () => {
+  const { creature, body, brain } = fixture(undefined, straight);
   creature.force('dormant');
   for (let tick = 0; tick < 180; tick++) {
     creature.pullStay('knee', tick / 180);
     creature.step(dt);
   }
-  expect(gait.recovery).toBeGreaterThan(0);
+  expect(brain.resistance.spasm.active).toBe(true);
   expect(body.flinches.knee.value).toBeGreaterThan(0.5);
   expect(creature.view.distress).toBeGreaterThan(0.2);
   creature.pullStay('knee', 0);

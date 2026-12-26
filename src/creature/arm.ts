@@ -98,10 +98,10 @@ export class Arm {
       pitch = 0.04;
     }
     if (drawn.shoulder && side === 'R' && mood === 'patrol') {
-      // Lift the remaining arm in front of the exposed ribs.
-      goal.copy(shoulder).addScaledVector(forward, 18).addScaledVector(lateral, -13);
-      goal.y -= 10;
-      pitch = -1.67;
+      // Fold the remaining forearm across the yoke, fingers over the neck.
+      goal.copy(shoulder).addScaledVector(forward, 18).addScaledVector(lateral, -12);
+      goal.y += 2;
+      pitch = 0.98;
     }
     if (mood === 'dormant') {
       goal.addScaledVector(forward, -9 * focus).addScaledVector(lateral, sign * 3 * focus);
@@ -151,7 +151,7 @@ export class Arm {
       action.copy(view.headPosition).addScaledVector(forward, 12 + shake * 2).addScaledVector(lateral, sign * (7 + shake * 3));
       action.y -= 7;
       goal.lerp(action, focus);
-      pitch = -2.03 * focus - 0.95 * gather;
+      pitch = -2.03 * focus - 0.54 * gather;
       curl = 0.06;
     } else if ((mood === 'reach' || mood === 'brush') && (affected || (drawn.shoulder && side === 'R' && !brain.location.endsWith('R')))) {
       action.copy(brain.target).addScaledVector(lateral, sign * (3 + 4 * (1 - smooth((elapsed - 3) / 2))));
@@ -213,6 +213,8 @@ export class Arm {
     this.velocity.addScaledVector(force, dt).clampLength(0, limit);
     this.wrist.addScaledVector(this.velocity, dt);
     pole.copy(lateral).multiplyScalar(sign * 1.5).addScaledVector(forward, -0.65 + 1.55 * knee);
+    // Roll the elbow out of the path coming down the right wrist.
+    pole.addScaledVector(forward, -1.45 * offer);
     pole.y = -0.6;
     if (mood === 'reach' && affected) {
       pole.y -= 3 * focus;

@@ -27,6 +27,7 @@ export class Brain {
   readonly resistance = new Resistance();
   readonly scrapeTarget = new Vector3();
   get defending() { return violent.has(this.view.mood); }
+  get guarding() { return this.view.drawn.shoulder && !this.view.drawn.crown; }
   get respite() { return this.recovery; }
   readonly params = { speed: 6, turn: 0, single: false, shuffle: false };
   readonly attention = new Vector3();
@@ -37,6 +38,17 @@ export class Brain {
   private sinceKneel = 0;
   private recovery = 0;
   private quiet = 0;
+  private drawing = 0;
+  private plantedRest = 0;
+
+  resistDraw(name: 'knee' | 'shoulder' | 'crown', before: number, amount: number) {
+    this.drawing = 1.35;
+    if (before < 0.33 && amount >= 0.33 || before < 0.66 && amount >= 0.66) {
+      this.resistance.spasm.begin(name);
+      this.events.emit('creature/voice', { kind: 'pain', position: this.view.headPosition.clone() });
+      this.recovery = 12;
+    }
+  }
 
   thrown() {
     this.quiet = 10;
@@ -91,10 +103,17 @@ export class Brain {
   private enter(to: CreatureMood) {
     const { view, senses, gait } = this;
     const from = view.mood;
-    if (violent.has(from)) this.recovery = 12 + (1 - view.distress) * 10;
+    if (violent.has(from)) this.recovery = from === 'stomp' && view.drawn.knee ?
+      (this.guarding ? 18 : 22) : 12 + (1 - view.distress) * 10;
+    // The injured side cannot follow a stamp with a stride. Take the load
+    // through the crutch until the shoulder gives, then brace on both feet.
+    if (violent.has(from) && view.drawn.knee)
+      this.plantedRest = this.guarding ? 12 : from === 'stomp' ? 18 : 11;
     view.mood = to;
     this.elapsed = 0;
     this.anticipation = violent.has(to) ? 2.3 - 0.9 * view.distress : 1.45 - 0.4 * view.distress;
+    if (violent.has(to) && this.guarding) this.anticipation = 2.15;
+    if (to === 'stomp' && view.drawn.knee) this.anticipation = 2.45;
     this.location = senses.touch;
     this.side = this.location.endsWith('L') ? 'L' : this.location.endsWith('R') ? 'R' :
       heading.subVectors(senses.memory, gait.centre).dot(gait.lateral) > 0 ? 'L' : 'R';
@@ -102,6 +121,7 @@ export class Brain {
     // the wrist through the shoulder and makes the elbow reverse in one tick.
     if ((to === 'brush' || to === 'reach') && armPattern.test(this.location))
       this.side = this.side === 'L' ? 'R' : 'L';
+    if (this.guarding && to === 'reach') this.side = 'R';
     if (to === 'scrape') {
       this.scrapeTarget.copy(tower);
       if (Math.abs(gait.centre.x - 92) < 37 && Math.abs(gait.centre.z) < 88)
@@ -139,7 +159,7 @@ export class Brain {
         Math.abs(gait.centre.x - 92) < 34 && Math.abs(gait.centre.z) < 82;
       const response = part === 'leg' ? 'stomp' : part === 'hips' ? 'brush' :
         part === 'arm' ? (this.inspecting ? 'shake' : 'inspect') :
-        part === 'back' ? (nearWall ? 'scrape' : 'shake') : 'reach';
+        part === 'back' ? (nearWall ? 'scrape' : this.guarding ? 'reach' : 'shake') : 'reach';
       this.enter(response);
       return;
     }
@@ -155,10 +175,10 @@ export class Brain {
     const nearWater = Number.isFinite(gait.world.waterHeight(gait.centre.x, gait.centre.z));
     if (gait.recovery > 0) this.offer('stagger', 2);
     if (this.sinceToll > 66) this.offer('toll', 1.2);
-    if (drawn.knee && this.sinceKneel > 41) this.offer('kneel', 1.1);
+    if (drawn.knee && this.sinceKneel > 56) this.offer('kneel', 1.1);
     if (this.time > this.nextRest && towerDistance < 43 && (!drawn.shoulder || this.quiet <= 0 && this.recovery <= 0)) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
-    if (nearWater && this.time > this.nextDrink) this.offer('drink', 0.82);
-    if (this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
+    if (nearWater && !senses.touch && this.time > this.nextDrink) this.offer('drink', 0.82);
+    if (!senses.touch && this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
     if (!senses.touch && this.recovery <= 0 && this.quiet <= 0)
       this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
     if (this.choice === 'patrol') return;
@@ -230,9 +250,13 @@ export class Brain {
     this.sinceToll += dt;
     this.sinceKneel += dt;
     this.quiet -= dt;
+    this.drawing -= dt;
+    this.plantedRest -= dt;
     this.recovery -= dt;
     this.pull *= Math.exp(-dt * 3);
     const drawn = view.drawn;
+    const drawing = this.drawing > 0 || this.resistance.spasm.active ||
+      (player.mode === 'draw' && player.position.distanceToSquared(view.centreOfMass) < 55 ** 2);
     view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (this.quiet > 0 ? -0.065 : senses.touch ? 0.009 : -0.024)),
       (drawn.knee ? 0.22 : 0) + (drawn.shoulder ? 0.37 : 0), 1);
     if (drawn.tongue || this.forced === 'dying') {
@@ -248,7 +272,9 @@ export class Brain {
       this.drive.walk = undefined;
       this.dying = 0;
       if (!this.forced && (view.mood === 'surrender' || view.mood === 'dead' || view.mood === 'dying')) this.enter('patrol');
-      if (!this.forced) this.decide();
+      if (!this.forced && drawing) {
+        if (view.mood !== 'patrol') this.enter('patrol');
+      } else if (!this.forced && this.plantedRest <= 0) this.decide();
     }
     const mood = view.mood;
     this.palm.step(dt, this, player);
@@ -266,7 +292,9 @@ export class Brain {
     drive.kick = false;
     const origin = gait.centre;
     if (this.elapsed <= dt) this.target.copy(this.forced ? player.position : senses.memory);
-    if (drive.walk) {
+    if (!drawn.crown && (drawing || !this.forced && this.plantedRest > 0)) {
+      drive.lock = true;
+    } else if (drive.walk) {
       drive.lock = drive.walk.arrived || mood !== 'shelter';
       drive.heading = gait.heading.value;
     } else if (this.approach) this.steer(this.destination.x, this.destination.z, 6);
@@ -293,7 +321,7 @@ export class Brain {
       // Back into the stone instead of spending the entire respite turning around.
       if (mood === 'scrape') {
         drive.heading = Math.atan2(origin.x - wall.x, origin.z - wall.z);
-        if (distance > 17 && this.elapsed < 6.5) drive.speed = -3.5;
+        if (distance > 17 && this.elapsed < this.anticipation + 6.5) drive.speed = -3.75;
       } else this.steer(tower.x, tower.z, distance > 30 && this.elapsed < 12 ? 4 : 0);
     }
     this.target.copy(this.forced || mood === 'surrender' ? player.position : senses.memory);

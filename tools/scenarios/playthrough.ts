@@ -9,12 +9,14 @@ import { installBot } from './bot';
  * and how much of the picture was filled by the creature in front of them.
  *
  *   BADVIEWS=1 (also draw a still whenever the view has been bad for a second)
+ *   SEED=3 (another player: other start, other reactions)
+ *   UNTIL=crown (stop at the first milestone with this text in it)
  *   BRACE=0 (a bot that never holds still while it is shaken)
  *   LIMIT=900 (game seconds)  STILLS=45 (seconds between stills)  ENDING=remain|leave  ORDER=knee,shoulder,crown  FROM=knee
  */
 export default async ({ page, shot, out }: CaptureContext) => {
   const limit = Number(process.env.LIMIT ?? 900), stills = Number(process.env.STILLS ?? 45);
-  await page.evaluate(installBot, { order: (process.env.ORDER ?? 'knee,shoulder,crown').split(','), ending: process.env.ENDING ?? 'remain', from: process.env.FROM ?? '', brace: process.env.BRACE !== '0' });
+  await page.evaluate(installBot, { order: (process.env.ORDER ?? 'knee,shoulder,crown').split(','), ending: process.env.ENDING ?? 'remain', from: process.env.FROM ?? '', brace: process.env.BRACE !== '0', seed: Number(process.env.SEED ?? 0) });
   await page.evaluate((stop) => { (window as any).__stopAtBadViews = stop; }, !!process.env.BADVIEWS);
   const wall = performance.now(); let time = 0, lastStill = 0, index = 0;
   while (time < limit && performance.now() - wall < 100_000) {
@@ -26,7 +28,7 @@ export default async ({ page, shot, out }: CaptureContext) => {
       await page.evaluate(() => { const { game } = (window as any).__toll, { step } = game, { update } = game.rig; game.player.render(1, 0); game.stage.pipeline.cut(); game.step = () => {}; game.rig.update = () => {}; for (let i = 0; i < 14; i++) game.frame(1 / 60); game.step = step; game.rig.update = update; });
       await shot(`${out}-${String(index++).padStart(2, '0')}.png`);
     }
-    if (result.done) break;
+    if (result.done || (process.env.UNTIL && result.moment.includes(process.env.UNTIL))) break;
     if (result.stuck > 14) { console.log('the bot is stuck'); break; }
   }
   console.log(await page.evaluate(() => { const b = (window as any).__bot; return `milestones: ${b.milestones.join(', ')}\nreturns to ground ${b.falls}, grips lost ${b.thrown}`; }));

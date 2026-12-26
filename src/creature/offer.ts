@@ -45,8 +45,9 @@ export class Offer {
       this.wrist.copy(this.bank);
     }
     const palm = view.frame('handR');
-    const standing = player.mode === 'ground' && player.support?.frame === palm;
-    this.standing = standing && elapsed > 8 ? this.standing + dt : 0;
+    const support = player.support?.frame;
+    const standing = player.mode === 'ground' && (support === palm || /^(finger[A-C]|thumb)[12]R$/.test(support?.id ?? ''));
+    this.standing = standing && player.relativeVelocity.lengthSq() < 0.4 && elapsed > 8 ? this.standing + dt : 0;
     this.away = standing || player.mode === 'draw' ? 0 : this.away + dt;
     if (!this.carrying && this.standing >= 1.5 && this.progress === 0) {
       this.carrying = true;
