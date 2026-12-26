@@ -43,8 +43,8 @@ export class PlayerCloth {
   private readonly capsules: Capsule[] = [
     capsule('hips', 'spine2', 0.1, new Vector3(0.045, 0, 0)), capsule('hips', 'spine2', 0.1, new Vector3(-0.045, 0, 0)),
     capsule('spine2', 'neck', 0.1, new Vector3(0.05, 0, 0)), capsule('spine2', 'neck', 0.1, new Vector3(-0.05, 0, 0)),
-    capsule('clavicleL', 'upperArmL', 0.066), capsule('clavicleR', 'upperArmR', 0.066),
-    capsule('upperArmL', 'forearmL', 0.058), capsule('upperArmR', 'forearmR', 0.058),
+    capsule('clavicleL', 'upperArmL', 0.084), capsule('clavicleR', 'upperArmR', 0.084),
+    capsule('upperArmL', 'forearmL', 0.074), capsule('upperArmR', 'forearmR', 0.074),
     capsule('forearmL', 'handL', 0.045), capsule('forearmR', 'handR', 0.045),
     capsule('neck', 'head', 0.125),
     capsule('thighL', 'shinL', 0.082), capsule('thighR', 'shinR', 0.082), capsule('shinL', 'footL', 0.055), capsule('shinR', 'footR', 0.055),
@@ -66,16 +66,18 @@ export class PlayerCloth {
   private buildMantle(): void {
     const chest = BIND_RIG.position[bone('spine3')]!;
     for (let c = 0; c < COLUMNS; c++) {
-      // From the left collarbone round the back to the right one; the opening sits right of centre.
-      const u = c / (COLUMNS - 1), angle = lerp(0.3, Math.PI * 2 - 0.52, u);
-      const sideways = Math.sin(angle), ahead = Math.cos(angle), across = Math.abs(sideways);
-      // Long over the left shoulder and back, cut short where the right arm must be free.
-      const length = 0.2 + 0.2 * smoothstep(0.5, -0.6, ahead) + 0.11 * smoothstep(0.1, 1, sideways) - 0.05 * smoothstep(-0.2, -1, sideways);
+      const u = c / (COLUMNS - 1);
       for (let r = 0; r < ROWS; r++) {
-        const v = r / (ROWS - 1), i = c * ROWS + r;
+        // From the clasp below the right collarbone, across the chest, round the back and forward again under the clasp. The upper
+        // edge crosses over and falls away in a diagonal, so the front opens like a coat thrown on, not like a curtain.
+        const v = r / (ROWS - 1), i = c * ROWS + r, angle = lerp(lerp(-0.62, 0.62, v ** 0.8), Math.PI * 2 - lerp(0.42, 0.95, v), u);
+        const sideways = Math.sin(angle), ahead = Math.cos(angle), across = Math.abs(sideways);
+        // Long over the left shoulder and back, cut short where the right arm must be free.
+        const length = 0.2 + 0.2 * smoothstep(0.5, -0.6, ahead) + 0.11 * smoothstep(0.1, 1, sideways) - 0.05 * smoothstep(-0.2, -1, sideways);
         const shelf = smoothstep(0, 0.42, v); // runs out over the shoulder, then falls
-        const reach = lerp(0.082, lerp(0.128, 0.238, across ** 1.5), shelf) + 0.05 * v * v;
-        const depth = ahead < 0 ? 1.12 : 1.0;
+        const lapped = 0.016 * smoothstep(0.2, 0.06, u); // the crossing edge lies on top
+        const reach = lerp(0.09, lerp(0.132, 0.24, across ** 1.5), shelf) + 0.05 * v * v + lapped;
+        const depth = ahead < 0 ? lerp(1.32, 1.12, shelf) : 1.0;
         const drop = 0.04 * shelf + length * smoothstep(0.12, 1, v) * lerp(0.98, 1.05, v);
         const x = sideways * reach, z = ahead * reach * depth - 0.022, y = 1.488 - drop + 0.02 * across * (1 - v);
         this.rest[i * 3] = x - chest.x; this.rest[i * 3 + 1] = y - chest.y; this.rest[i * 3 + 2] = z - chest.z;

@@ -5,6 +5,8 @@ import { PALETTE, type PlayerMaterials } from './materials';
 import { lerp, saturate } from './math';
 import { BIND_RIG, BONE_COUNT, BONE_INDEX, type BoneName } from './skeleton';
 
+/** Baked apart for a finer grain where it matters; skinned as one mesh. */
+const BODY_PARTS = ['body', 'forearms', 'hands', 'boots', 'head', 'trim'];
 export const RINGER_URL = 'assets/player/ringer.tmsh.gz';
 
 /** Bone segments in the bind pose. `soft` is how gradually the bone hands over to its neighbours, metres. */
@@ -44,7 +46,7 @@ function segmentsFor(): Segment[][] {
 const MATERIAL_COLOURS: [Color, Color][] = [
   [PALETTE.tunic, PALETTE.tunicGroove], [PALETTE.wrap, PALETTE.wrapGroove], [PALETTE.tunic, PALETTE.tunicGroove], [PALETTE.sash, PALETTE.sashGroove],
   [PALETTE.vermilion, PALETTE.vermilionGroove], [PALETTE.bone, PALETTE.bone], [PALETTE.slit, PALETTE.slit], [PALETTE.boot, PALETTE.bootGroove],
-  [PALETTE.bronze, PALETTE.bronzeGroove],
+  [PALETTE.bronze, PALETTE.bronzeGroove], [PALETTE.trouser, PALETTE.trouserGroove], [PALETTE.skin, PALETTE.skinGroove], [PALETTE.sole, PALETTE.soleGroove],
 ];
 
 function segmentDistance(x: number, y: number, z: number, { a, b }: Segment): number {
@@ -144,7 +146,7 @@ function buildKeyGeometry(part: BufferGeometry): BufferGeometry {
 export interface RingerModel { body: SkinnedMesh; key: Mesh }
 export async function loadRinger(skeleton: Skeleton, materials: PlayerMaterials, url = RINGER_URL): Promise<RingerModel> {
   const parts = await loadSculpt(url);
-  const body = new SkinnedMesh(buildBodyGeometry([parts.get('body')!, parts.get('head')!]), materials.body);
+  const body = new SkinnedMesh(buildBodyGeometry(BODY_PARTS.map((name) => parts.get(name)!)), materials.body);
   body.name = 'ringer'; body.bindMode = 'detached';
   body.bind(skeleton, body.matrixWorld);
   body.frustumCulled = false; body.castShadow = body.receiveShadow = true;

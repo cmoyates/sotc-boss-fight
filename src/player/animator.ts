@@ -1308,7 +1308,7 @@ export class PlayerAnimator {
   private placeKey(dt: number): void {
     this.keyInHands = lerp(this.keyInHands, this.body.mode === 'draw' ? 1 : 0, approach(this.body.mode === 'draw' ? 18 : 11, dt));
     const spine = B.spine3;
-    a1.set(0.03, -0.03, -0.158).applyQuaternion(this.rig.rotation[spine]!).add(this.rig.position[spine]!);
+    a1.set(0.03, -0.03, -0.212).applyQuaternion(this.rig.rotation[spine]!).add(this.rig.position[spine]!);
     q1.copy(this.rig.rotation[spine]!).multiply(KEY_ON_BACK);
     if (this.keyInHands > 0.002 && this.body.mode === 'draw') { a1.lerp(this.gripPosition, this.keyInHands); q1.slerp(this.gripRotation, this.keyInHands); }
     else if (this.keyInHands > 0.002) { a1.lerp(this.keyPosition, this.keyInHands * 0.8); q1.slerp(this.keyRotation, this.keyInHands * 0.8); }

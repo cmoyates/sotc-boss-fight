@@ -6,9 +6,11 @@ import { Color, DoubleSide, FrontSide, MeshStandardMaterial } from 'three';
 
 /** Linear-space palette. Vermilion is reserved for the player and the ribbons. */
 export const PALETTE = {
-  wrap: new Color('#4a4243'), wrapGroove: new Color('#17151a'),
-  tunic: new Color('#2b2a33'), tunicGroove: new Color('#131218'),
-  boot: new Color('#3b2f2a'), bootGroove: new Color('#17120f'),
+  wrap: new Color('#a8997f'), wrapGroove: new Color('#4a3d30'),
+  tunic: new Color('#8a7a66'), tunicGroove: new Color('#3a3026'),
+  trouser: new Color('#625448'), trouserGroove: new Color('#271f1a'),
+  boot: new Color('#734a2e'), bootGroove: new Color('#2b1b11'), sole: new Color('#2a201a'), soleGroove: new Color('#120d0a'),
+  skin: new Color('#a87e64'), skinGroove: new Color('#3f2a21'),
   sash: new Color('#a8301b'), sashGroove: new Color('#4c120c'),
   vermilion: new Color('#dd4426'), vermilionGroove: new Color('#8c2113'), vermilionLining: new Color('#6a1a12'), ribbonTip: new Color('#dc4a2c'),
   bone: new Color('#e9dfcc'), slit: new Color('#050406'),
