@@ -102,6 +102,8 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 specular = fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw);
   // The eye is a diffuse source. Keep the underlying ripples in its brightest reflection.
   specular /= 1.0 + 3.5 * uDread * s.gloss * specular;
+  // Behind a closed cloud the sun has no disc left for wet things to mirror.
+  specular *= 1.0 - mix(0.75, 0.95, s.gloss) * smoothstep(0.35, 0.90, uWeather.x) * (1.0 - uDread);
   vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + specular);
   if (s.translucency > 0.0) {
     float back = saturate(-nlRaw * 0.65 + 0.35) * (0.35 + 1.4 * pow(saturate(dot(-view, l)), 5.0));
@@ -115,7 +117,10 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 ambient = ambientLight(n) * s.ao * bounced * (diffuseColor + s.translucency * 0.25 * s.transmission);
   vec3 r = reflect(-view, n);
   vec3 environmentFresnel = f0 + (max(vec3(1.0 - s.roughness), f0) - f0) * pow(1.0 - nv, 5.0) * (1.0 - s.matte);
-  ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, max(s.metallic, s.gloss)) * saturate(1.0 + r.y);
+  // A puddle seen at a flat angle mirrors the slope and the stems behind it, not the sky above them.
+  float behind = s.gloss * (1.0 - s.metallic) * (1.0 - smoothstep(0.05, 0.45, r.y)) * 0.88;
+  vec3 mirrored = mix(sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb, ambientLight(n) * 0.045, behind);
+  ambient += mirrored * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, max(s.metallic, s.gloss)) * saturate(1.0 + r.y);
   vec3 total = direct + ambient + s.emission;
   ambientRatio = saturate(luminance(ambient + s.emission) / max(luminance(total), 1e-4));
   return total;
@@ -136,9 +141,11 @@ vec3 hazeColor(vec3 direction) {
   float s = saturate(dot(direction, uSunDirection));
   return c + uSunColor * (0.018 * pow(s, 6.0) + 0.03 * pow(s, 40.0));
 }
+/** How strongly the air scatters each colour. Clear air favours blue; air full of drops takes every colour alike. */
+vec3 airScatter() { return mix(vec3(0.55, 1.0, 1.75), vec3(1.05, 1.1, 1.2), uWeather.x * uWeather.x); }
 vec3 aerialPerspective(vec3 color, vec3 from, vec3 to) {
   float d = distance(from, to); vec3 dir = (to - from) / max(d, 1e-3);
-  vec3 extinction = exp(-uFog.x * vec3(0.55, 1.0, 1.75) * d - opticalDepth(from, to));
+  vec3 extinction = exp(-uFog.x * airScatter() * d - opticalDepth(from, to));
   return mix(hazeColor(dir), color, extinction);
 }
 /** Air between the lake and what it mirrors. Alpha says how far away that is, so that the water can blur it. */

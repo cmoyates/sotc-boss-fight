@@ -121,7 +121,7 @@ void main() {
     // Scene alpha stores the indirect share. Preserve bounce and emission under contact shadows.
     vec3 tint = pow(vec3(occlusion.r), vec3(0.84, 0.93, 1.01));
     color *= mix(vec3(occlusion.g), tint, c.a);
-    vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * vec3(0.55, 1.0, 1.75) * eye - far); color = mix(hazeColor(dir), color, extinction); }
+    vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * airScatter() * eye - far); color = mix(hazeColor(dir), color, extinction); }
   color = color * volume.a + volume.rgb; float curtain = 0.0;
   if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.26 * uWeather.y * uRainMotion.z); color = mix(color, sampleSky(normalize(vec3(d.x, 0.4, d.z)), 6.5).rgb * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
   outColor = vec4(color, 1.0 - saturate(curtain * 1.6)); // alpha: how much of this pixel may keep its history
