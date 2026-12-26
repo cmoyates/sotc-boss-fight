@@ -119,18 +119,26 @@ def wood_of(parts, leaves, area, cell, budget):
     """Joins pieces of bark: [(points, uv, triangles, share of the budget, picture)], reduces them and paints openness on them."""
     points, triangles, tone, green, start = [], [], [], [], 0
     for p, uv, t, share, image in parts:
-        q, k = reduce(p, t, budget * share)
+        q, k = reduce(p, t, budget * share) if share else (p, t)  # stems are as simple as they can be
         light, moss = bark_tone(*image, uv)
         points.append(q), triangles.append(k + start), tone.append(nearest(light, p, q)), green.append(nearest(moss, p, q))
         start += len(q)
     p, t = np.concatenate(points), np.concatenate(triangles)
     light, _ = openness(p, leaves, area, cell)
-    n, bend = normals(p, t), curvature(p, t, 1)
+    n, bend = sound(p, normals(p, t)), curvature(p, t, 1)
     tone, green = np.concatenate(tone), np.concatenate(green)
     tone = np.clip(tone / np.median(tone) * 0.5, 0, 1)
     # surface: openness, cavity, moss, and how pale the scan's own bark is here instead of a material id
     surface = np.stack([np.clip(0.35 + 0.65 * light, 0, 1), np.clip(0.5 + bend * 0.9, 0, 1), green, tone], 1)
     return p, n, np.rint(surface * 255).astype("u1"), t
+
+
+def sound(p, n):
+    """No vertex may be without a direction: it would be drawn as a white fleck."""
+    lost = np.linalg.norm(n, axis=1) < 0.5
+    if lost.any():
+        n[lost] = unit(n[cKDTree(p[~lost]).query(p[lost])[1]])
+    return n
 
 
 def largest(points, uv, triangles, keep):
@@ -142,6 +150,64 @@ def largest(points, uv, triangles, keep):
     chosen[np.argsort(-np.linalg.norm(high - low, axis=1))[:keep]] = True
     used, index = np.unique(triangles[chosen[of]], return_inverse=True)
     return points[used], uv[used], index.reshape(-1, 3)
+
+
+def stems(points, uv, triangles, keep, body=None, spacing=0.11, gap=0.05):
+    """
+    The longest `keep` twigs, each built anew as a three-sided stem along its middle: a twig reduced like the trunk
+    collapses into slivers without a direction. With `body`, only twigs that hang on it, or on one that does, remain.
+    """
+    count, piece, of = pieces(points, triangles)
+    low, high = np.full((count, 3), 9e9), np.full((count, 3), -9e9)
+    np.minimum.at(low, piece, points), np.maximum.at(high, piece, points)
+    chosen = np.argsort(-np.linalg.norm(high - low, axis=1))[:keep]
+    order = np.argsort(piece, kind="stable")
+    start = np.searchsorted(piece[order], np.arange(count + 1))
+    member = {int(k): order[start[k]:start[k + 1]] for k in chosen}
+    if body is not None:
+        attached, waiting, tree_ = [], list(member), cKDTree(body)
+        while waiting:
+            near = [k for k in waiting if tree_.query(points[member[k]])[0].min() < gap]
+            if not near:
+                break
+            attached += near
+            waiting = [k for k in waiting if k not in set(near)]
+            tree_ = cKDTree(np.concatenate([points[member[k]] for k in near]))
+        chosen = attached
+    out_p, out_uv, out_t, total = [], [], [], 0
+    for k in chosen:
+        q, w = points[member[int(k)]], uv[member[int(k)]]
+        axis = np.linalg.svd(q - q.mean(0), full_matrices=False)[2][0]
+        along = (q - q.mean(0)) @ axis
+        length = np.ptp(along)
+        rings = int(np.clip(round(length / spacing), 1, 7)) + 1
+        slot = np.rint((along - along.min()) / max(length, 1e-9) * (rings - 1)).astype(int)
+        filled = [i for i in range(rings) if (slot == i).any()]
+        middle = np.array([q[slot == i].mean(0) for i in filled])
+        thick = np.array([np.median(np.linalg.norm((d := q[slot == i] - q[slot == i].mean(0)) - (d @ axis)[:, None] * axis, axis=1)) for i in filled])
+        if len(filled) < 2:
+            continue
+        # The end stations hold half a slot each and lie too far in.
+        middle[0] += axis * (along.min() + q.mean(0) @ axis - middle[0] @ axis)
+        middle[-1] += axis * (along.max() + q.mean(0) @ axis - middle[-1] @ axis)
+        # An even taper towards the thinner end, and a little overlap so that no light shows between twig and branch.
+        slope = np.polyfit(np.arange(len(filled)), thick, 1)[0] if len(filled) > 2 else 0.0
+        thick = np.clip(np.median(thick) * np.linspace(*((0.6, 1.2) if slope > 0 else (1.2, 0.6)), len(filled)), 0.0022, 0.05)
+        middle[0] += unit(middle[0] - middle[1]) * 0.03
+        middle[-1] += unit(middle[-1] - middle[-2]) * 0.03
+        side = np.cross(axis, [0.3, 0.8, 0.52])
+        side /= np.linalg.norm(side)
+        other = np.cross(axis, side)
+        turn = np.arange(3) * 2 * np.pi / 3
+        ring = np.cos(turn)[:, None] * side + np.sin(turn)[:, None] * other
+        n = len(filled)
+        out_p.append((middle[:, None] + thick[:, None, None] * ring).reshape(-1, 3))
+        out_uv.append(np.repeat([w[slot == i].mean(0) for i in filled], 3, axis=0))
+        a = (np.arange(n - 1)[:, None] * 3 + np.arange(3)).ravel()
+        b = (np.arange(n - 1)[:, None] * 3 + (np.arange(3) + 1) % 3).ravel()
+        out_t.append(np.concatenate([np.stack([a, b, b + 3], 1), np.stack([a, b + 3, a + 3], 1)]) + total)
+        total += n * 3
+    return np.concatenate(out_p), np.concatenate(out_uv), np.concatenate(out_t)
 
 
 def pack_leaves(foot, along, across, sprite, light, outward, rng):
@@ -184,15 +250,15 @@ def tree(name, meshes):
     radius = np.hypot(base[:, 0], base[:, 2])
     keep = ~((base[trunk[3]][:, :, 1].max(1) < 0.06) | ((radius[trunk[3]].min(1) > 0.62) & (base[trunk[3]][:, :, 1].max(1) < 0.30)))
     body = trunk[3][keep]
-    tp, tu, tt = largest(twig[0], twig[2], twig[3], 1500 if wanted else 900)
+    tp, tu, tt = stems(twig[0], twig[2], twig[3], 650 if wanted else 1500, trunk[0][np.unique(body)], 0.15 if wanted else 0.11)
     bare = (place[:1], np.zeros(1))
-    detail = [((warp(trunk[0]), trunk[2], body, 0.55, ("island_tree_01", "island_tree_01_diff_2k.jpg")), (warp(tp), tu, tt, 0.45, ("island_tree_01", "island_tree_01_branches_diff_2k.jpg")))]
+    detail = [((warp(trunk[0]), trunk[2], body, 0.58, ("island_tree_01", "island_tree_01_diff_2k.jpg")), (warp(tp), tu, tt, 0, ("island_tree_01", "island_tree_01_branches_diff_2k.jpg")))]
     source = (place, area) if wanted else bare
     parts = {name: wood_of(detail[0], *source, 0.3, 13000)}
-    far = largest(twig[0], twig[2], twig[3], 160)
-    parts[f"{name}#f"] = wood_of([(warp(trunk[0]), trunk[2], body, 0.65, detail[0][0][4]), (warp(far[0]), far[1], far[2], 0.35, detail[0][1][4])], *source, 0.3, 2400)
+    far = stems(twig[0], twig[2], twig[3], 170, trunk[0][np.unique(body)], 0.3)
+    parts[f"{name}#f"] = wood_of([(warp(trunk[0]), trunk[2], body, 0.65, detail[0][0][4]), (warp(far[0]), far[1], far[2], 0, detail[0][1][4])], *source, 0.3, 2400)
     solid = reduce(warp(trunk[0]), body, 700)
-    solid = (solid[0], normals(*solid), np.tile([255, 128, 0, ROOT], (len(solid[0]), 1)), solid[1])
+    solid = (solid[0], sound(solid[0], normals(*solid)), np.tile([255, 128, 0, ROOT], (len(solid[0]), 1)), solid[1])
     (Path(".tmp/plants") / f"{name}.solid.json").write_text(json.dumps([a.round(4).tolist() for a in solid]))
     if not wanted:
         return parts, None
@@ -221,8 +287,8 @@ def bush(name, meshes):
     image = ("searsia_burchellii", "searsia_burchellii_diff_2k.jpg")
     parts = {}
     for suffix, pieces_kept, budget in (("", 700, 7000), ("#f", 70, 900)):
-        p, uv, t = largest(bark[0], bark[2], bark[3], pieces_kept)
-        parts[name + suffix] = wood_of([(warp(p), uv, t, 1, image)], place, area, 0.2, budget)
+        p, uv, t = stems(bark[0], bark[2], bark[3], pieces_kept, None, 0.12 if not suffix else 0.4)
+        parts[name + suffix] = wood_of([(warp(p), uv, t, 0, image)], place, area, 0.2, budget)
     chosen = rng.permutation(len(foot))[:wanted]
     grow = np.sqrt(len(foot) / wanted) ** 0.85 * 1.1
     along, across = turned(warp, foot[chosen], along[chosen]) * grow, turned(warp, foot[chosen], across[chosen]) * grow
