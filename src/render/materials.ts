@@ -82,7 +82,7 @@ void main() {
   soak(s, vWorld, ${o.streams === 'world' ? 's.normal' : 'geometric'}, ${o.streams === 'local' ? 'vLocal, normalize(vLocalNormal)' : 'vWorld, s.normal'});
   float shadow = sunShadow(vWorld, geometric, ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   float ambientRatio; vec3 c = shade(s, vWorld, view, shadow, ambientRatio);
-  outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio + (dissolved > 0.01 ? 2.0 : 0.0)); // alpha: indirect share, and 2 more on what is being dissolved
+  outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio + (dissolved > 0.03 ? 2.0 : 0.0)); // alpha: indirect share, and 2 more on what is being dissolved
   outNormalVelocity = vec4(octEncode(s.normal), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
 }`;
 
@@ -166,7 +166,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     s.albedo = mix(s.albedo, mossColor, cover); s.normal = normalize(mix(s.normal, normalize(ln + swell), cover)); s.roughness = mix(s.roughness, 1.0, cover); s.metallic *= 1.0 - cover; s.sheen = cover * 0.6; s.matte = max(s.matte, 0.9 * cover); s.wrap = 0.35 * cover; open = mix(open, mat.open * mix(1.0, mounds.open, 0.5), cover);
   }
   float wet = smoothstep(uWetLine + 1.1, uWetLine + 0.1, world.y + (fine.x - 0.5) * 0.7); s.albedo *= mix(1.0, 0.45, wet); s.roughness = mix(s.roughness, 0.32, wet * 0.8);
-  s.ao = ao * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25)) * open;
+  s.ao = max(ao, 0.17) * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25)) * open;
   s.normal = normalize(vRotation * s.normal);
 }
 `;
