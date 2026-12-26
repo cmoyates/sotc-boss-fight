@@ -1,0 +1,94 @@
+import { expect, test } from 'bun:test';
+import { loadTerrain } from '../../src/world/terrainData';
+import layout from '../../public/assets/layout.json';
+
+const { source, coreHeights, farHeights, coreSplat, meta } =
+  await loadTerrain(new URL('../../public/assets/terrain/', import.meta.url).href);
+const { height, water, material } = source;
+
+test('baked samples round trip at lattice points', () => {
+  expect(coreHeights.length).toBe(1537**2);
+  expect(farHeights.length).toBe(1025**2);
+  expect(coreSplat.length).toBe(1537**2*4);
+  expect(Object.keys(meta.flowLines).length).toBeGreaterThanOrEqual(4);
+  expect(height(-125,-98)).toBeCloseTo(7,1);
+  expect(height(996,-1380)).toBe(farHeights[(512-115)*1025+512+83]);
+  for (let j=80;j<1460;j+=59) for (let i=80;i<1460;i+=31)
+    expect(height(i*.5-384,j*.5-384)).toBe(coreHeights[j*1537+i]);
+});
+
+test('slopes across a swept 13 by 7 m footprint including turns', () => {
+  let steepest = 0;
+  for (const [i,[a,b]] of layout.circuit.entries()) {
+    const [c,d] = layout.circuit[(i+1)%layout.circuit.length];
+    const steps = Math.ceil(Math.hypot(c-a,d-b)*2);
+    for (let t=0;t<=steps;t++) for (let dx=-7.5;dx<=7.5;dx+=.5)
+      for (let dz=-7.5;dz<=7.5;dz+=.5) {
+        if (dx*dx+dz*dz>56.25) continue;
+        const x=a+(c-a)*t/steps+dx, z=b+(d-b)*t/steps+dz;
+        steepest=Math.max(steepest,Math.hypot(height(x+.1,z)-height(x-.1,z),
+          height(x,z+.1)-height(x,z-.1))/.2);
+      }
+  }
+  expect(Math.atan(steepest)*180/Math.PI).toBeLessThan(18);
+});
+
+test('lake, island, shelves and dry ground', () => {
+  let wet = 0, deep = 0;
+  for (let x=-150;x<=100;x++) for (let z=-105;z<=75;z++) {
+    if (water(x,z)!==0) continue;
+    wet++;
+    if (height(x,z)<-.2) deep++;
+    expect(height(x,z)).toBeGreaterThan(-.92);
+  }
+  expect(wet).toBeGreaterThan(22000);
+  expect(deep/wet).toBeGreaterThan(.8);
+  expect(water(-10,-20)).toBe(-Infinity);
+  expect(water(18,232)).toBe(-Infinity);
+  expect(material(-85,5)).toBe('water');
+  expect(material(18,185)).toBe('paving');
+});
+
+test('from the palm the gate and walking Tenor clear the terrain', () => {
+  expect(height(18,232)).toBeCloseTo(26,1);
+  function clear(x:number,y:number,z:number) {
+    for (let i=1;i<1000;i++) {
+      const t=i/1000;
+      if (height(18+(x-18)*t,232+(z-232)*t)>27.7+(y-27.7)*t) return false;
+    }
+    return true;
+  }
+  expect(clear(45,20,-256)).toBeTrue();
+  for (const [x,z] of layout.circuit) expect(clear(x,height(x,z)+22,z)).toBeTrue();
+  expect(layout.circuit.some(([x,z])=>clear(x,height(x,z)+1,z))).toBeTrue();
+});
+
+test('border vertices agree with far interpolation', () => {
+  let error=0;
+  for (const side of [-384,384]) for (let i=-384;i<=384;i+=.5)
+    for (const [x,z] of [[side,i],[i,side]]) {
+      error=Math.max(error,Math.abs(height(x,z)-coreHeights[(768+2*z)*1537+768+2*x]));
+    }
+  expect(error).toBeLessThan(.3);
+});
+
+test('ground anchors and elevated lintels', () => {
+  expect(layout.props.length).toBeGreaterThan(350);
+  for (const {position:[x,y,z],quaternion,part} of layout.props) {
+    expect(Math.hypot(...quaternion)).toBeCloseTo(1,5);
+    const offset = /^lintel_[ab]$/.test(part) ? 28 : part==='giant_step' ? -.8 : 0;
+    expect(Math.abs(y-height(x,z)-offset)).toBeLessThan(part==='dead_kneeling'?2:.3);
+  }
+});
+
+test('continuous gradients at grid lines and fast scalar samples', () => {
+  for (let x=-370;x<370;x+=.5) {
+    const z = -x*.5, e=.001;
+    expect(Math.abs(height(x+e,z)+height(x-e,z)-2*height(x,z))/e).toBeLessThan(.04);
+  }
+  const start=performance.now();
+  let sum=0;
+  for (let i=0;i<1e6;i++) sum+=height(i%570-285,(i*.37)%560-280);
+  expect(Number.isFinite(sum)).toBeTrue();
+  expect(performance.now()-start).toBeLessThan(500);
+});
