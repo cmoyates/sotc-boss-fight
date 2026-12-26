@@ -60,6 +60,7 @@ describe('critters', () => {
         expect(p[o + 1]).toBeGreaterThan(Math.max(0, valleyHeight(p[o], p[o + 2])) + 0.1);
       }
     }
+    for (const angle of [...critters.dragonflyYaw, ...critters.dragonflyTilt]) expect(Number.isFinite(angle)).toBe(true);
     console.log(`dragonflies: ${critters.dragonflyCount}, hovering ${(100 * hovering / total).toFixed(0)} %, fastest ${fastest.toFixed(1)} m/s`);
     expect(hovering / total).toBeGreaterThan(0.35); expect(hovering / total).toBeLessThan(0.9); expect(fastest).toBeLessThan(12);
   });
