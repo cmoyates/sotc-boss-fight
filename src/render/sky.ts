@@ -116,7 +116,7 @@ float deckDensity(vec3 p, float cover, bool detailed) {
   return saturate(body * 1.7);
 }
 /** The sheet never quite covers the moon, and it draws back round the open eye. */
-float eyeHole(vec3 d) { float away = degrees(acos(clamp(dot(d, uMoonDirection), -1.0, 1.0))); float ragged = (textureLod(uNoise, d * 2.1, 0.0).a - 0.5) * 9.0 + (textureLod(uNoise, d * 6.3, 0.0).g - 0.5) * 5.0; return 0.30 * smoothstep(15.0, 7.0, away + ragged * 0.5) + uEyeHole * 1.2 * smoothstep(8.5 + 10.0 * uEyeHole, 7.0 + 3.0 * uEyeHole, away + ragged); }
+float eyeHole(vec3 d) { float away = degrees(acos(clamp(dot(d, uMoonDirection), -1.0, 1.0))); float ragged = (textureLod(uNoise, d * 2.1, 0.0).a - 0.5) * 9.0 + (textureLod(uNoise, d * 6.3, 0.0).g - 0.5) * 5.0; return 0.30 * smoothstep(15.0, 7.0, away + ragged * 0.5) + uEyeHole * 1.7 * smoothstep(8.5 + 10.0 * uEyeHole, 7.0 + 3.0 * uEyeHole, away + ragged); }
 `;
 
 const CLOUDS = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}${CLOUD_FIELD}${DECK_FIELD}
@@ -166,7 +166,8 @@ void main() {
   float veil = smoothstep(0.42, 0.90, fbm2(rotated * vec2(0.26, 0.95) + fbm2(cp * 0.7) * 0.9)), fibres = fbm2(rotated * vec2(0.8, 9.0) + 0.35 * fbm2(cp * 1.9)) * 0.65 + fbm2(rotated * vec2(2.1, 27.0)) * 0.35;
   float cirrus = veil * smoothstep(0.30, 0.72, fibres) * smoothstep(0.07, 0.38, d.y) * 0.38 * mix(0.15, 1.0, smoothstep(0.990, 0.955, dot(d, uMoonDirection)));
   vec3 base = mix(clear, clear + sun * (0.03 + 0.11 * pow(saturate(mu), 6.0)), cirrus);
-  float opacity = (1.0 - transmittance) * haze; vec3 cloudColor = weight > 0.0 ? light / max(1.0 - transmittance, 1e-3) : vec3(0.0);
+  float opacity = (1.0 - transmittance) * haze * (1.0 - uEyeHole * smoothstep(0.978, 0.988, dot(d, uMoonDirection))); // no bank of cloud stands before the open eye either
+  vec3 cloudColor = weight > 0.0 ? light / max(1.0 - transmittance, 1e-3) : vec3(0.0);
   outColor = vec4(mix(base, cloudColor, opacity) * deck.a + deck.rgb, (1.0 - opacity) * (1.0 - cirrus * 0.5) * deck.a);
 }`;
 
@@ -200,7 +201,8 @@ vec3 moonShading(vec2 q, float r, out float coverage) {
     float veins = pow(1.0 - abs(valueNoise(vec2(angle * 9.0, ir * 5.0)) * 2.0 - 1.0), 9.0) * smoothstep(0.34, 0.9, ir); sclera = mix(sclera, vec3(0.42, 0.13, 0.09), veins * 0.55);
     float fibre = valueNoise(vec2(angle * 26.0, ir * 9.0)) * 0.6 + valueNoise(vec2(angle * 70.0, ir * 3.0)) * 0.4;
     vec3 iris = mix(vec3(0.55, 0.36, 0.12), vec3(0.09, 0.12, 0.13), smoothstep(0.12, 0.36, ir)) * (0.5 + 0.9 * fibre);
-    vec3 eye = mix(iris, sclera, smoothstep(0.345, 0.375, ir)); eye *= smoothstep(uMoonGaze.z, uMoonGaze.z + 0.03, ir); eye *= 0.55 + 0.45 * smoothstep(0.0, 0.16, min(-upper, lower) );
+    iris = mix(iris, max(iris - 0.35 * luminance(iris), 0.0) * vec3(2.6, 1.75, 0.75), uDread * smoothstep(0.38, 0.14, ir)); // awake, it burns gold round the pupil
+    vec3 eye = mix(iris, sclera * mix(1.0, 0.72 + 0.28 * n.z, uDread), smoothstep(0.345, 0.375, ir)); eye *= smoothstep(uMoonGaze.z, uMoonGaze.z + 0.03, ir); eye *= 0.55 + 0.45 * smoothstep(0.0, 0.16, min(-upper, lower) );
     eye += vec3(0.9, 0.85, 0.75) * smoothstep(0.07, 0.0, length(g - vec2(-0.12, 0.13))) * 0.5; pale = mix(pale, eye, inside);
   }
   return pale;
@@ -211,11 +213,21 @@ void main() {
   float mu = dot(d, uMoonDirection), radius = 6.5 * PI / 180.0;
   if (mu > cos(radius * 1.6)) { vec3 right = normalize(cross(vec3(0, 1, 0), uMoonDirection)) * -1.0, up = cross(uMoonDirection, right) * 1.0; vec3 o = d / mu; vec2 q = vec2(dot(o, right), dot(o, up)) / tan(radius); q.y = abs(up.y) > 0.0 ? q.y * sign(up.y) : q.y; float r = length(q);
     float cover; vec3 m = moonShading(q, r, cover); float presence = mix(0.50, 1.0, uDread) * smoothstep(0.0, 0.10, d.y + 0.03);
-    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 1.35, uDread), cover * presence * sky.a);
+    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 2.1, uDread), cover * presence * sky.a);
     c += vec3(0.9, 0.86, 0.78) * exp(-max(r - 1.0, 0.0) * 5.5) * 0.05 * (1.0 - cover) * sky.a; }
   float s = dot(d, uSkySun); c += uSkySunColor * uSkyTint * (smoothstep(0.99994, 0.99997, s) * 60.0 + 0.10 * pow(saturate(s), 900.0) + 0.02 * pow(saturate(s), 60.0)) * sky.a * smoothstep(0.0, 0.5, sky.a);
-  outColor = vec4(c, 0.0); vec4 previous = uPreviousViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0), current = uViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0);
+  outColor = vec4(c, uSkyMirror); vec4 previous = uPreviousViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0), current = uViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0);
   outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
+}`;
+
+/** Cosine-weighted light of the whole dome for every direction a surface can face. */
+const IRRADIANCE = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}
+in vec2 vUv; out vec4 outColor;
+void main() {
+  float a = (vUv.x - 0.5) * 2.0 * PI, e = vUv.y * PI; vec3 n = vec3(sin(e) * cos(a), cos(e), sin(e) * sin(a)), sum = vec3(0.0); const int AROUND = 24, UP = 8;
+  for (int j = 0; j < UP; j++) { float s = (float(j) + 0.5) / float(UP), c = sqrt(1.0 - s * s); // equal steps in height are equal areas
+    for (int i = 0; i < AROUND; i++) { float b = (float(i) + 0.5) / float(AROUND) * 2.0 * PI; vec3 d = vec3(c * cos(b), s, c * sin(b)); float w = dot(n, d); if (w > 0.0) sum += sampleSky(d, 7.0).rgb * w; } }
+  outColor = vec4(sum * 2.0 / float(AROUND * UP), 0.5 - 0.5 * n.y); // over pi, so that it multiplies the albedo directly
 }`;
 
 const DOME_WIDTH = 6144, DOME_HEIGHT = 1024, STRIPS = 256;
@@ -237,6 +249,8 @@ export class Sky {
   private readonly clearPass: Pass;
   private readonly cloudPass: Pass;
   private readonly shadowPass: Pass;
+  private readonly irradiance = new WebGLRenderTarget(48, 25, { depthBuffer: false, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
+  private readonly irradiancePass: Pass;
   private strip = 0;
   private writing = 2;
   private blendStart = 0;
@@ -269,6 +283,7 @@ export class Sky {
     this.shadowPass = new Pass(CLOUD_SHADOW, this.uniforms as never);
     this.drawPass = new Pass(SKY_FRAGMENT, this.uniforms as never);
     this.drawPass.material.depthTest = true;
+    this.irradiancePass = new Pass(IRRADIANCE, this.uniforms as never); this.irradiance.texture.wrapS = RepeatWrapping;
     this.rebuild();
   }
 
@@ -289,6 +304,9 @@ export class Sky {
     globals.uCloudShadow.value = this.shadow.texture;
     this.writing = 2; this.strip = 0;
   }
+
+  /** Adds up the sky for the shade. Costs next to nothing, so it follows every change of cloud and tint. */
+  gather(): void { globals.uIrradiance.value = null; this.irradiancePass.render(this.renderer, this.irradiance); globals.uIrradiance.value = this.irradiance.texture; }
 
   private shadeTime = 40;
   private shade(): void {

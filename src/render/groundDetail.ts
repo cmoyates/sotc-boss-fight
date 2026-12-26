@@ -37,31 +37,7 @@ void main() {
   outColor = vec4(n.xy * 0.5 + 0.5, clamp(h * 1.15 + 0.12, 0.0, 1.0), clamp(0.62 + (h - around / 8.0) * 1.6 + (h - wide / 8.0) * 1.3, 0.0, 1.0));
 }`;
 
-/**
- * Dry trodden earth. Soil: rg = normal, b = height, a = openness. Parts: r = pebble, g = straw, b = crack, a = a tone per pebble or straw.
- */
-const SOIL = /* glsl */ `${HEADER}${TILE_NOISE}
-in vec2 vUv; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outParts;
-/** Stones of one size: x = dome height, y = tone. */
-vec2 stones(vec2 uv, float period, float share, float size) { vec2 p = uv * period, i = floor(p), f = fract(p), best = vec2(0.0);
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(x, y), h = hash(i + o + 3.0, vec2(period)), g = hash(i + o + 41.0, vec2(period)); if (g.x > share) continue; vec2 d = f - o - 0.2 - 0.6 * h; float a = h.x * 19.0; d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d; d.x *= 1.0 + 0.7 * g.y; float radius = size * (0.45 + 0.75 * h.y); vec2 e = d / radius; float r = 0.0; for (int k = 0; k < 6; k++) { float turn = (float(k) + 0.8 * hash(i + o + float(k) * 9.0, vec2(period)).x) * 1.0472; r = max(r, dot(e, vec2(cos(turn), sin(turn))) * (1.0 + 0.45 * hash(i + o + float(k) * 5.0, vec2(period)).y)); } r += 0.10 * (noise(uv + h.x, vec2(period * 6.0)) - 0.5); if (r < 1.0) { float dome = min((1.0 - r) * 1.9, 0.62 + dot(e, h - 0.5) * 0.7) * radius; if (dome > best.x) best = vec2(dome, 0.15 + 0.85 * fract(g.x * 91.7)); } }
-  return best / vec2(period, 1.0); }
-vec2 straw(vec2 uv, float period, float share) { vec2 p = uv * period, i = floor(p), f = fract(p), best = vec2(0.0);
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(x, y), h = hash(i + o + 7.0, vec2(period)), g = hash(i + o + 77.0, vec2(period)); if (g.x > share) continue; vec2 d = f - o - h; float a = g.y * 6.28 + 0.5 * d.x; vec2 l = vec2(dot(d, vec2(cos(a), sin(a))), dot(d, vec2(-sin(a), cos(a)))); l.y += l.x * l.x * (h.x - 0.5) * 0.45; float m = smoothstep(0.032, 0.012, abs(l.y)) * smoothstep(0.62, 0.5, abs(l.x)); if (m > best.x) best = vec2(m, h.y); }
-  return best; }
-vec4 parts; 
-float height(vec2 uv) {
-  vec2 bend = vec2(fbm(uv + 0.2, vec2(6.0), 4), fbm(uv + 0.6, vec2(6.0), 4)) - 0.5; vec3 plate = cells(uv + bend * 0.045, vec2(9.0)), small = cells(uv + bend * 0.03, vec2(21.0)); float dry = smoothstep(0.46, 0.66, fbm(uv + 0.77, vec2(3.0), 3));
-  float crack = smoothstep(0.075, 0.012, plate.y) * dry, hairline = smoothstep(0.07, 0.015, small.y) * dry * 0.55 * step(0.35, small.z); float curl = smoothstep(0.35, 0.05, plate.y) * dry * 0.0016;
-  float h = 0.020 * fbm(uv, vec2(5.0), 7) + 0.0045 * fbm(uv, vec2(60.0), 4) + curl - 0.0085 * crack - 0.004 * hairline; vec2 gravel = stones(uv, 9.0, 0.30, 0.34), pebble = stones(uv + 0.31, 23.0, 0.40, 0.36), grit = stones(uv + 0.67, 70.0, 0.50, 0.36), best = gravel; if (pebble.x > best.x) best = pebble; if (grit.x > best.x) best = grit;
-  float sunk = best.x > 0.0 ? max(best.x - 0.0018, 0.0) : 0.0; vec2 stalk = straw(uv, 11.0, 0.34), stalk2 = straw(uv + 0.43, 19.0, 0.36); if (stalk2.x > stalk.x) stalk = stalk2; float isStone = smoothstep(0.0, 0.0008, sunk); h += sunk * 0.85 + 0.0009 * stalk.x;
-  parts = vec4(isStone * (1.0 - stalk.x), stalk.x, max(crack, hairline) * (1.0 - isStone), mix(best.y, stalk.y, stalk.x)); return h; }
-void main() {
-  float e = 1.0 / 1024.0; float right = height(vUv + vec2(e, 0)), left = height(vUv - vec2(e, 0)), up = height(vUv + vec2(0, e)), down = height(vUv - vec2(0, e)), around = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854 + 0.3; vec2 d = vec2(cos(a), sin(a)); around += height(vUv + d * 0.006) + height(vUv + d * 0.016); }
-  float h = height(vUv); vec2 gradient = vec2(right - left, up - down) / (2.0 * e) * 1.15; gradient /= 1.0 + 0.35 * length(gradient); vec3 n = normalize(vec3(-gradient, 1.0)); outColor = vec4(n.xy * 0.5 + 0.5, clamp(h * 22.0, 0.0, 1.0), clamp(0.66 + (h - around / 16.0) * 70.0, 0.0, 1.0)); outParts = parts;
-}`;
-
-export interface GroundDetail { cliff: Texture; soil: Texture; soilParts: Texture }
+export interface GroundDetail { cliff: Texture; }
 
 /** Synthesised once at load, like the stone detail. */
 export function createGroundDetail(renderer: WebGLRenderer): GroundDetail {
@@ -70,8 +46,7 @@ export function createGroundDetail(renderer: WebGLRenderer): GroundDetail {
     for (const texture of target.textures) texture.wrapS = texture.wrapT = RepeatWrapping;
     return target;
   };
-  const cliff = tile(1), soil = tile(2);
+  const cliff = tile(1);
   new Pass(CLIFF, {}).render(renderer, cliff);
-  new Pass(SOIL, {}).render(renderer, soil);
-  return { cliff: cliff.texture, soil: soil.textures[0]!, soilParts: soil.textures[1]! };
+  return { cliff: cliff.texture };
 }

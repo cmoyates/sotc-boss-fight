@@ -1,5 +1,5 @@
 import {
-  Box3, DepthFormat, DepthTexture, FloatType, Frustum, HalfFloatType, LinearFilter, Matrix4, NearestFilter, PerspectiveCamera, Plane, RGFormat, RGBAFormat, Scene,
+  Box3, DepthFormat, DepthTexture, FloatType, Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NearestFilter, PerspectiveCamera, Plane, RGFormat, RGBAFormat, Scene,
   UnsignedByteType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { COMMON, FULL_FRAGMENT, HEADER } from './glsl';
@@ -77,7 +77,9 @@ float groundMist(vec3 p, float noise) {
 float henyey(float mu, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * mu, 1.5)); }
 void main() {
   float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); vec3 ray = p - uCameraPosition; float total = depth >= 1.0 ? 700.0 : length(ray); vec3 d = normalize(ray); float reach = min(total, 640.0);
-  float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76 - 0.16 * uDread) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
+  float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76 - 0.16 * uDread) * 0.75 + henyey(mu, 0.15) * 0.45);
+  // The glow stands around the open eye, not in front of it.
+  if (depth >= 1.0) sun *= mix(1.0, 0.5, uDread * smoothstep(0.99297, 0.99523, mu)); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
   const int STEPS = 20; float dither = ditherNoise(gl_FragCoord.xy); vec3 light = vec3(0.0); float transmittance = 1.0, previous = 0.0;
   for (int i = 0; i < STEPS; i++) { float next = reach * pow((float(i) + 1.0) / float(STEPS), 1.9); float dt = next - previous; vec3 q = uCameraPosition + d * (previous + dt * dither); previous = next;
     float mist = textureLod(uNoise, vec3(q.xz * 0.006 - vec2(0.64, 0.77) * uRainMotion.y * 0.003, q.y * 0.018), 0.0).r; float lake = exp(-max(q.y, 0.0) * 0.16) * smoothstep(150.0, 60.0, length((q.xz - vec2(-25.0, -15.0)) * vec2(0.8, 1.0)));
@@ -252,6 +254,7 @@ export class Pipeline {
     const depth = new DepthTexture(w, h, FloatType); depth.format = DepthFormat; depth.minFilter = depth.magFilter = NearestFilter; this.main.depthTexture = depth;
     this.composite = colour(w, h); this.opaque = colour(w / 2, h / 2);
     this.reflection = new WebGLRenderTarget(w / 2, h / 2, { count: 2, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
+    this.reflection.textures[0]!.minFilter = LinearMipmapLinearFilter; this.reflection.textures[0]!.generateMipmaps = true;
     const small = { type: UnsignedByteType, format: RGFormat }; this.occlusionA = colour(w / 2, h / 2, small); this.occlusionB = colour(w / 2, h / 2, small);
     this.volume = colour(w / 2, h / 2); this.history = [colour(w, h), colour(w, h)];
     this.bloomDown = []; this.bloomUp = [];
@@ -275,7 +278,7 @@ export class Pipeline {
     globals.uViewProjection.value.copy(this.unjittered);
     globals.uFrame.value = this.frame; globals.uCameraPosition.value.setFromMatrixPosition(camera.matrixWorld);
 
-    this.sky.update(dt);
+    this.sky.update(dt); this.sky.gather();
     this.shadows.render(r, camera);
 
     // Planar reflection for the lake.
@@ -369,10 +372,10 @@ export class Pipeline {
     globals.uViewProjection.value.copy(mirrorMatrix);
     this.beforeReflection?.();
     this.renderer.setRenderTarget(this.reflection); this.renderer.clear(true, true, false);
-    this.sky.uniforms.uSkyMirror.value = 1; this.sky.drawPass.material.depthTest = false;
+    globals.uMirror.value = 1; this.sky.uniforms.uSkyMirror.value = 1; this.sky.drawPass.material.depthTest = false;
     this.sky.drawPass.render(this.renderer, this.reflection);
     this.sky.drawPass.material.depthTest = true; this.sky.uniforms.uSkyMirror.value = 0;
-    this.renderer.render(this.scene, mirror);
+    this.renderer.render(this.scene, mirror); globals.uMirror.value = 0;
     this.afterReflection?.();
     globals.uCameraPosition.value.copy(eye); globals.uViewProjection.value.copy(viewProjection);
   }

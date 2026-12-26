@@ -32,17 +32,20 @@ void main() {
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y)); vec2 screen = gl_FragCoord.xy / uResolution;
   float behind = textureLod(uOpaque, screen, 0.0).a; float thickness = max(behind - eye, 0.0); vec2 bent = screen + n.xz * vec2(0.55, -0.55) * min(thickness, 1.0) * 0.35 / max(eye * 0.12, 1.0); vec4 under = textureLod(uOpaque, bent, 0.0); if (under.a < eye - 0.02) under = textureLod(uOpaque, screen, 0.0); thickness = max(under.a - eye, 0.0);
   float depth = thickness * max(view.y, 0.06);
-  // Silt takes the colour out of the transmitted light on long, shallow paths.
-  vec3 absorb = exp(-(depth * 1.05 + thickness * 0.38) * vec3(1.14, 0.90, 0.92)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
+  // Light goes down steeply and comes up along the bent ray, however flat the view is.
+  float steep = sqrt(1.0 - (1.0 - view.y * view.y) / 1.77), path = depth / steep + depth; vec3 absorb = exp(-path * vec3(1.00, 0.62, 0.62)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   vec3 scatter = vec3(0.048, 0.057, 0.052) * (uSunColor * 0.16 * shadow + ambientLight(vec3(0, 1, 0)) * 0.9); vec3 body = mix(under.rgb, vec3(luminance(under.rgb)), 0.28 * smoothstep(0.1, 1.1, depth)) * absorb * 0.89 + scatter * (1.0 - absorb);
-  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5, bank = ruv - vec2(0.0, 11.0 / uResolution.y); ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998); vec4 seen = textureLod(uReflection, ruv, 0.0);
+  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5, bank = ruv - vec2(0.0, 11.0 / uResolution.y); ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998);
+  // The farther the mirrored thing stands behind the water, the more its image runs.
+  float behindWater = textureLod(uReflection, ruv, 2.0).a * 400.0, blur = clamp(log2(1.0 + behindWater * (0.012 + 0.03 * g)), 0.0, 2.6); vec4 seen = textureLod(uReflection, ruv, blur);
   // The last metres before a distant shore mirror the wet beach edge-on, as one glaring row of pixels. There the bank above it is shown instead.
   float rim = smoothstep(45.0, 12.0, thickness) * smoothstep(30.0, 70.0, eye);
   if (rim > 0.0) { vec3 above = textureLod(uReflection, bank, 0.0).rgb; seen.rgb = mix(seen.rgb, min(seen.rgb, above), rim); }
   vec3 reflection = seen.rgb;
   float nv = saturate(dot(n, view)); float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0); fresnel = mix(fresnel, fresnel * 0.86, saturate(length(slope) * 3.0)); vec3 h = normalize(view + uSunDirection); float glint = ggxD(saturate(dot(n, h)), 0.055 + 0.05 * g) * 0.030;
   vec3 specular = uSunColor * min(glint, 9.0) * shadow * fresnel * 1.6;
-  vec3 color = mix(body, reflection, fresnel) + specular;
+  // The last centimetres of water are only a film on the sand.
+  float film = smoothstep(0.0, 0.035, depth); vec3 color = mix(body, reflection, fresnel * mix(0.35, 1.0, film)) + specular * film;
   // A narrow crescent on the sky-facing side remains legible against an even reflection.
   color += max(0.0, dot(rings, view.xz)) * vec3(0.035, 0.042, 0.049) * uSkyTint;
   // A ragged wash line moves a few centimetres inland. Foam breaks apart as the wake spreads.

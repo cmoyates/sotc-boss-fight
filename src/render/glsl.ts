@@ -74,17 +74,16 @@ float sunShadow(vec3 world, vec3 normal, float dither) {
 `;
 
 export const LIGHTING = /* glsl */ `
-uniform vec3 uGroundBounce; uniform float uAmbientScale;
+uniform vec3 uGroundBounce; uniform float uAmbientScale; uniform sampler2D uIrradiance; uniform float uMirror;
 struct Surface {
   vec3 albedo; vec3 normal; float roughness; float metallic; float ao; float translucency; vec3 transmission; float sheen; vec3 emission; float wrap; float matte; // matte 1 = loose fibres, which never turn into a mirror at grazing angles
   float gloss; float hollow; // gloss 1 = a skin of water that mirrors the sky; hollow = how readily water stands here, about -1..1
 };
 Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; return s; }
 vec3 ambientLight(vec3 n) {
-  vec3 sky = sampleSky(normalize(vec3(n.x, max(n.y, 0.0) * 0.8 + 0.35, n.z)), 6.5).rgb;
-  sky = mix(sky, luminance(sky) * vec3(1.06, 1.0, 0.90), 0.32); // the lit walls of the valley answer the blue
-  float up = n.y * 0.5 + 0.5;
-  return mix(uGroundBounce, sky, up * up * (3.0 - 2.0 * up)) * uAmbientScale;
+  vec4 dome = textureLod(uIrradiance, vec2(atan(n.z, n.x) / (2.0 * PI) + 0.5, acos(clamp(n.y, -1.0, 1.0)) / PI), 0.0);
+  vec3 sky = mix(dome.rgb, luminance(dome.rgb) * vec3(1.06, 1.0, 0.90), 0.25); // the lit walls of the valley answer the blue
+  return (sky + uGroundBounce * dome.a) * uAmbientScale;
 }
 float ggxD(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d + 1e-6); }
 float ggxV(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k) + 1e-5); }
@@ -94,6 +93,8 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   float nlRaw = dot(n, l), nl = saturate((nlRaw + s.wrap) / (1.0 + s.wrap)), nv = abs(dot(n, view)) + 1e-4, nh = saturate(dot(n, h)), vh = saturate(dot(view, h));
   // The open eye spans thirteen degrees. Its reflection is broad even on still water.
   float a = max(s.roughness * s.roughness, 0.03 + uDread * 0.115);
+  // Relief finer than a pixel spreads the highlight instead of glittering.
+  vec3 nx = dFdx(n), ny = dFdy(n); a = sqrt(a * a + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18));
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic);
   vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * (1.0 - s.matte);
   vec3 sun = uSunColor * shadow;
@@ -139,6 +140,12 @@ vec3 aerialPerspective(vec3 color, vec3 from, vec3 to) {
   float d = distance(from, to); vec3 dir = (to - from) / max(d, 1e-3);
   vec3 extinction = exp(-uFog.x * vec3(0.55, 1.0, 1.75) * d - opticalDepth(from, to));
   return mix(hazeColor(dir), color, extinction);
+}
+/** Air between the lake and what it mirrors. Alpha says how far away that is, so that the water can blur it. */
+vec4 mirroredAir(vec3 color, vec3 world) {
+  vec3 surface = mix(uCameraPosition, world, saturate(uCameraPosition.y / min(uCameraPosition.y - world.y, -1e-3)));
+  // The valley's walls shade half of this air, which the march through the fog knows and this formula does not.
+  return vec4(mix(color, aerialPerspective(color, surface, world), 0.5), saturate(distance(surface, world) / 400.0));
 }
 `;
 

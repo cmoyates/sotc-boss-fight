@@ -82,7 +82,7 @@ void main() {
   soak(s, vWorld, ${o.streams === 'world' ? 's.normal' : 'geometric'}, ${o.streams === 'local' ? 'vLocal, normalize(vLocalNormal)' : 'vWorld, s.normal'});
   float shadow = sunShadow(vWorld, geometric, ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   float ambientRatio; vec3 c = shade(s, vWorld, view, shadow, ambientRatio);
-  outColor = vec4(min(c, vec3(60.0)), ambientRatio);
+  outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio);
   outNormalVelocity = vec4(octEncode(s.normal), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
 }`;
 
@@ -120,9 +120,12 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float edge = saturate((cavity - 0.56) * 3.2), crevice = saturate((0.46 - cavity) * 3.0); s.metallic = 0.0;
   if (id == 8) { // bronze: rubbed brown metal on edges, thick chalky verdigris in hollows, flaking where the two meet
     Scan flakes = scanAround(SCAN_RUSTY_METAL_04, 1.0, p, px, py, w, 2.3); relief = flakes.height; tilt = flakes.tilt * 0.35; open = mix(1.0, flakes.open, 0.6);
-    float patina = smoothstep(0.34, 0.60, fine.y * 0.55 + broad.a * 0.55 + crevice * 0.45 - edge * 0.70 + (relief - 0.5) * 0.75);
-    vec3 metal = mix(vec3(0.42, 0.27, 0.14), vec3(0.26, 0.17, 0.10), large.x), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.75 + 0.5 * micro.x);
-    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.5), 0.5) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.43, 0.86, patina) + 0.10 * (micro.x - 0.5) + 0.20 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(mix(n, n2, 0.35), ln, 0.35) + tilt); // hammered: broad soft dents, no wrinkles
+    // Large quiet fields of verdigris first; flakes and grain only roughen their borders. Below ledges it has run down.
+    float run = texture(uDetail, vec2(dot(p.xz, vec2(0.61, 0.47)) * 0.9, p.y * 0.065)).a * (1.0 - abs(ln.y));
+    float patina = smoothstep(0.30, 0.70, broad.a * 0.45 + large.y * 0.32 + 0.35 * (0.5 - cavity) + 0.16 * run + 0.14 * ln.y + 0.22 + 0.20 * (fine.y - 0.5) + 0.22 * (relief - 0.5) - edge * 0.55);
+    float rubbed = edge * smoothstep(0.35, 0.65, fine.x + 0.2);
+    vec3 metal = mix(mix(vec3(0.17, 0.115, 0.075), vec3(0.24, 0.16, 0.095), large.x), vec3(0.44, 0.29, 0.155), rubbed), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.85 + 0.3 * micro.x) * (1.0 - 0.30 * run);
+    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.5), 0.5) * (0.55 + 0.45 * ao); s.metallic = (1.0 - patina) * mix(0.72, 1.0, rubbed); s.roughness = mix(mix(0.55, 0.38, rubbed), 0.90, patina) + 0.10 * (micro.x - 0.5) + 0.20 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(mix(n, n2, 0.35), ln, 0.35) + tilt); // hammered: broad soft dents, no wrinkles
   } else if (id == 9) {
     Scan bark = scanAround(SCAN_BARK_WILLOW, 1.0, p, px, py, w, 1.6); relief = bark.height; tilt = bark.tilt * 1.2; open = bark.open;
     s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = 0.82; s.normal = normalize(n2 + tilt);
@@ -153,9 +156,9 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     float mossClose = smoothstep(45.0, 25.0, distanceToEye); Scan mat = scanAround(SCAN_MOSS_MAT, mossClose, p, px, py, w, 0.85), mounds = scanAround(SCAN_MOSS_MAT, smoothstep(140.0, 80.0, distanceToEye), p + 0.4, px, py, w, 4.7);
     float grown = uScanAmount[SCAN_MOSS_MAT]; vec3 mossTint = mix(vec3(luminance(mat.tint)), mat.tint, 0.35) * mix(1.0, luminance(mounds.tint), 0.5);
     cover = mix(cover, smoothstep(0.25, 0.55, cover + (mat.height - 0.5) * 0.7 * (1.0 - cover)), grown * mossClose);
-    vec3 mossColor = mix(vec3(0.045, 0.066, 0.017), vec3(0.138, 0.150, 0.044), saturate(fine.y * 0.9 + 0.35 * broad.a - 0.15)) * mix(0.55 + 0.9 * micro.x, 1.0, grown) * mossTint;
+    vec3 mossColor = mix(vec3(0.045, 0.066, 0.017), vec3(0.096, 0.112, 0.036), saturate(fine.y * 0.9 + 0.35 * broad.a - 0.15)) * mix(0.55 + 0.9 * micro.x, 1.0, grown) * mossTint;
     vec3 swell = (n3 - ln) * mix(1.7, 0.8, grown) + mat.tilt * 0.9 + mounds.tilt * 0.45;
-    s.albedo = mix(s.albedo, mossColor, cover); s.normal = normalize(mix(s.normal, normalize(ln + swell), cover)); s.roughness = mix(s.roughness, 1.0, cover); s.metallic *= 1.0 - cover; s.sheen = cover * 0.7; s.wrap = 0.35 * cover; open = mix(open, mat.open * mix(1.0, mounds.open, 0.5), cover);
+    s.albedo = mix(s.albedo, mossColor, cover); s.normal = normalize(mix(s.normal, normalize(ln + swell), cover)); s.roughness = mix(s.roughness, 1.0, cover); s.metallic *= 1.0 - cover; s.sheen = cover * 0.6; s.matte = max(s.matte, 0.9 * cover); s.wrap = 0.35 * cover; open = mix(open, mat.open * mix(1.0, mounds.open, 0.5), cover);
   }
   float wet = smoothstep(uWetLine + 1.1, uWetLine + 0.1, world.y + (fine.x - 0.5) * 0.7); s.albedo *= mix(1.0, 0.45, wet); s.roughness = mix(s.roughness, 0.32, wet * 0.8);
   s.ao = ao * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25)) * open;
