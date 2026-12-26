@@ -1,11 +1,14 @@
 import { WebGLRenderer } from 'three';
+import type { GameStage } from './contracts';
 import { windState } from './core/wind';
 import { Game } from './game/game';
+import { showLoading } from './ui/loading';
 import { loadValley } from './world/valley';
 
-const capture = new URLSearchParams(location.search).has('capture');
+const development = import.meta.env.DEV, parameters = new URLSearchParams(location.search), capture = development && parameters.has('capture');
+const loading = capture ? null : showLoading();
 const renderer = new WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
-document.body.append(renderer.domElement);
+document.body.prepend(renderer.domElement);
 
 const valley = await loadValley();
 const game = new Game(renderer, valley, {
@@ -13,10 +16,18 @@ const game = new Game(renderer, valley, {
 });
 const frame = (dt: number) => game.frame(dt);
 const ready = game.load();
-Object.assign(window as never, { __toll: { ready, frame, game, windState, stage: game.stage } });
+if (development) {
+  Object.assign(window as never, { __toll: { ready, frame, game, windState, stage: game.stage } });
+  // Arrive at a later part of the encounter: /?stage=struggle, surrender, silence or choice.
+  const stage = parameters.get('stage') as GameStage | null;
+  if (stage) void ready.then(() => game.encounter.jump(stage));
+}
 
 if (!capture) {
   await ready;
+  // Two hidden frames compile every shader, so the first visible one does not stutter.
+  frame(1 / 60); frame(1 / 60);
+  loading!.finish(); game.fadeIn(3.2);
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => { frame(Math.min(0.1, (now - last) / 1000)); last = now; });
 }

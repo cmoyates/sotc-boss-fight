@@ -34,6 +34,8 @@ export class Encounter {
   private moon = 0; private stir = 0; private strikes = 0; private sinceStrike = 0; private interactWasDown = false; private afterTolls = 0;
   /** Seconds of black still owed; the game reads `finished` to begin again. */
   fade = 0; finished = false;
+  /** 0 is black, 1 is the full picture: the valley comes up out of the dark when the game starts. */
+  arrival = 1; arrivalSeconds = 1;
 
   constructor(
     private readonly events: EventBus, private readonly creature: Creature, private readonly player: PlayerSystem,
@@ -110,6 +112,7 @@ export class Encounter {
 
   /** Wind, sky and light. The wind is the creature's breath: it swells and falls with it and stops when it stops. */
   render(dt: number, sky: Sky): void {
+    if (this.arrival < 1) this.arrival = Math.min(1, this.arrival + dt / this.arrivalSeconds);
     const { view } = this.creature, over = this.stage === 'silence' || this.stage === 'choice' || this.stage === 'leave', t = this.stageTime;
     const breath = 0.86 + 0.24 * Math.sin(view.breath * Math.PI * 2) + 0.45 * view.distress;
     const inhale = this.stage === 'leave' ? smooth(1.2, 11, t) : 0;
@@ -130,6 +133,6 @@ export class Encounter {
     globals.uDread.value = this.moon;
     this.visual.lamp = ease(this.visual.lamp, this.stage === 'silence' ? 1 - smooth(1, 13, t) : over || this.stage === 'remain' ? 0 : 1, 3, dt);
     this.pipeline.grade.x = ease(this.pipeline.grade.x, this.moon * 0.42, 1, dt);
-    this.pipeline.fade = 1 - this.fade;
+    this.pipeline.fade = (1 - this.fade) * this.arrival;
   }
 }

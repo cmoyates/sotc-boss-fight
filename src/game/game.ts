@@ -87,6 +87,8 @@ export class Game {
     this.player.teleport(position, yaw); this.player.render(1, 0); this.rig.reset(this.player.view, this.creature.view, yaw, pitch); this.stage.pipeline.cut();
   }
 
+  fadeIn(seconds: number): void { this.encounter.arrival = 0; this.encounter.arrivalSeconds = seconds; }
+
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused; this.menu.setOpen(paused); this.input.setPaused(paused);
