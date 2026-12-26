@@ -38,6 +38,7 @@ export const UPPER_LINK = 0.76, LOWER_LINK = 0.9, CHEST_ABOVE_CENTRE = 0.28;
 const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
 const forwardScratch = new Vector3(), sideScratch = new Vector3(), frameVelocity = new Vector3(), relative = new Vector3();
 const contactPoint = new Vector3(), contactNormal = new Vector3(), pendulumHold = new Vector3(), centreScratch = new Vector3();
+const seedChest = new Vector3(), seedLegs = new Vector3();
 const headScratch = new Vector3(), oldNormal = new Vector3();
 const carry = new Matrix4(), inversePrevious = new Matrix4();
 const turn = new Quaternion();
@@ -1532,7 +1533,9 @@ export class PlayerController {
     this.looseHand = this.catchSide; this.catchSide = this.catchSide === 'L' ? 'R' : 'L';
     this.overloadTime = 0; this.loadFiltered = 0; this.overreaching = 0; this.shaken = 0; this.braced = 0; this.climbVelocity.set(0, 0, 0);
     this.trackFrame(1 / 120, contactPoint);
-    this.solvePendulum(1 / 120, pendulumHold.copy(contactPoint));
+    // Placing the body under the hold is not motion: it keeps the velocity it came with.
+    seedChest.copy(this.chestVelocity); seedLegs.copy(this.legsVelocity);
+    for (let i = 0; i < 3; i++) { this.solvePendulum(1 / 120, pendulumHold.copy(contactPoint)); this.chestVelocity.copy(seedChest); this.legsVelocity.copy(seedLegs); }
     this.smoothing.add(centreScratch.sub(this.centreOf(v0)));
     this.events.emit('player/grab', { position: contactPoint, material: this.climbMaterial, oneHanded });
   }
