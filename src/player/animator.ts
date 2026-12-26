@@ -769,7 +769,8 @@ export class PlayerAnimator {
           wanted = strike + push;
           foot.target.copy(foot.contact.world); foot.normal.copy(foot.contact.normal);
         } else {
-          foot.forward.copy(toeForward); flatten(foot.forward, WORLD_UP).normalize(); // before the scratch vector is reused
+          // Taken from the foot's sideways axis: a trailing foot points past straight down, where its own forward would flip.
+          foot.forward.set(1, 0, 0).applyQuaternion(rig.rotation[leg.foot]!).cross(WORLD_UP); flatten(foot.forward, WORLD_UP).normalize();
           // Keyed swing, bent at both ends: starts exactly where the foot left the ground, ends exactly where it will land.
           if (!foot.released && foot.swingStart > duty) foot.swingStart = duty;
           const begin = foot.swingStart, s01 = saturate((local - begin) / Math.max(0.05, (foot.released && local < begin ? 1 : 1 - begin)));

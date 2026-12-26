@@ -47,3 +47,19 @@ test('the pose never breaks, whatever is pressed', () => {
     }
   }
 });
+
+test('knees swing through, they never flip', () => {
+  for (const input of [{ moveY: 0.45 }, { moveY: 1 }, { moveY: 1, sprint: true }]) {
+    const player = start(), before = [new Vector3(), new Vector3()], now = new Vector3(); let worst = 0;
+    for (let i = 0; i < 900; i++) {
+      player.step(DT, press(input), 0); player.render(1, DT);
+      const position = player.animator.rig.position;
+      for (const [side, thigh, shin] of [[0, BONE_INDEX.thighL, BONE_INDEX.shinL], [1, BONE_INDEX.thighR, BONE_INDEX.shinR]] as const) {
+        now.subVectors(position[shin]!, position[thigh]!);
+        if (i > 300) worst = Math.max(worst, now.distanceTo(before[side]!));
+        before[side]!.copy(now);
+      }
+    }
+    expect(worst).toBeLessThan(0.14);
+  }
+});
