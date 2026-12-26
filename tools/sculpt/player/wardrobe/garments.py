@@ -85,13 +85,14 @@ def hood():
     solid = Solid(lambda p: np.minimum(skull(p) - .006, capsule(p, s3 + [.13, .080, -.012], s3 + [-.13, .080, -.012], .075)), [-.24, 1.28, -.32], [.24, 1.92, .26])
     columns, rows = 73, 30; k = np.linspace(-1, 1, columns); v = np.linspace(0, 1, rows); edge = hood_edge(k)
     # Behind, both halves meet in a seam that runs from the peak down the nape.
-    seam = np.stack([np.zeros(columns), c[1] + .112 - .345 * np.abs(k) ** 1.25, c[2] - .118 - .012 * np.sin(np.abs(k) * np.pi) - .012 * np.abs(k)], -1); round_ = np.stack([-np.sign(k) * .085 * np.minimum(1, np.abs(k) * 3) , np.zeros(columns), np.zeros(columns)], -1)
+    seam = np.stack([np.zeros(columns), c[1] + .105 - .36 * np.abs(k), c[2] - .118 - .012 * np.sin(np.abs(k) * np.pi) - .012 * np.abs(k)], -1); round_ = np.stack([-np.sign(k) * .085 * np.minimum(1, np.abs(k) * 3) , np.zeros(columns), np.zeros(columns)], -1)
     start = np.stack([edge * (1 - t) + seam * t + round_ * np.sin(np.pi * t) * .9 + np.array([0, .02, 0]) * np.sin(np.pi * t) for t in v], 1)
     def pins(u, v, p):
         k = u * 2 - 1; mask = np.zeros(p.shape[:2], bool); held = p.copy(); mask[:, 0] = True; held[:, 0] = hood_edge(k); mask[:, -1] = True; seam = p[:, -1].copy(); mirrored = (seam + seam[::-1] * [-1, 1, 1]) / 2; seam = mirrored; seam[:, 0] = 0; held[:, -1] = seam
         for e in (0, -1): mask[e] = True; held[e] = p[e]
         return mask, held
-    across = lambda v: HOOD_FRONT * (1 + .10 * np.sin(np.pi * v)); return drape(start, False, across, lambda u, v: HOOD_DEPTH * (1 - .22 * np.abs(2 * u - 1) ** 2 - .15 * np.exp(-((2 * u - 1) / .22) ** 2)), pins, solid, levels=(600, 240, 120), worn=.03, seed=31, noise=.004)
+    # The corner behind the crown is cut round. Left square, it is pressed into a pucker on the back of the head.
+    across = lambda v: HOOD_FRONT * (1 + .10 * np.sin(np.pi * v) - .10 * smoothstep(.45, 1, v)); return drape(start, False, across, lambda u, v: HOOD_DEPTH * (1 - .22 * np.abs(2 * u - 1) ** 2 - .36 * np.exp(-((2 * u - 1) / .38) ** 2)), pins, solid, levels=(600, 240, 120), worn=.03, seed=31, noise=.004)
 
 GARMENTS = {"tunic": tunic, "sleeveL": lambda: sleeve("L"), "sleeveR": lambda: sleeve("R"), "trousersL": lambda: trousers("L"), "trousersR": lambda: trousers("R"), "hood": hood}
 def garment(name, fresh=False):

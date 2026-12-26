@@ -9,6 +9,10 @@ remaining gap matters.
 was about 12 ms when nothing cast a shadow, so measure that first. The reference is a target, not the truth; the last two sections say where it is wrong or
 the game is better.
 
+**State on 26 December.** Done since this list was written: 1.1 to 1.3, 2.1 to 2.4, 3.1, 3.2, 4.1 to 4.4, 5.1, 6.1 to 6.4, 7, 8, 9 (pores), 10 (blades), 11.
+6.3 became cheaper than planned: the height at which a far spot comes into the light is read per corner of the ground and compared per pixel.
+Open: cards of whole tufts for the middle distance (1.4), light bounced from the ground that follows the sun (3.3), a map of its own for the bell (4.6), clover on the terrace (5.2).
+
 ## 1. Grass is a fence of identical blades
 
 *meadow, under (third detail), shoulder.*
