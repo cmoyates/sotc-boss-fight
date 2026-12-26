@@ -24,7 +24,8 @@ class Recipe:
         return [f"{self.group}/{i}" for i in range(self.variants)]
 
     def fingerprint(self) -> int:
-        return zlib.crc32(inspect.getsource(self.render).encode())
+        # The whole module: recipes lean on helpers beside them.
+        return zlib.crc32(inspect.getsource(inspect.getmodule(self.render)).encode())
 
 
 RECIPES: dict[str, Recipe] = {}
