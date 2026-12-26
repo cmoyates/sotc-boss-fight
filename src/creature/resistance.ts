@@ -48,7 +48,7 @@ export class Spasm {
     this.time += dt;
     // Losing the back stay releases the chest forward, away from the
     // loosening shaft. Leave room for the climber to fall past the ribs.
-    this.recoil.update(this.torn && this.site === 'shoulder' && this.time < 1.1 ? 0.34 : 0, dt, 4, 0.95, 1.55);
+    this.recoil.update(this.torn && this.site === 'shoulder' && this.time < 0.9 ? 0.21 : 0, dt, 4, 0.95, 1.2);
     const age = this.time - (this.torn ? 0 : 0.8);
     const spring = this.displacement;
     if (!this.active || age <= 0) {
