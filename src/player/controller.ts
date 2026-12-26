@@ -1092,8 +1092,8 @@ export class PlayerController {
         const distance = way.length(); if (distance < 1e-3) continue;
         if (this.world.raycast(probe, way.divideScalar(distance), distance, rayHit2) && !entered) { entered = true; wallBefore.copy(rayHit2.normal); }
         probe.addScaledVector(way, distance); if (!entered) continue;
-        // In at one side and out at the opposite one is a wall, however thin. Brushing past a bump is climbing.
-        if (this.world.raycast(probe, way.negate(), distance, rayHit2)) { if (rayHit2.normal.dot(wallBefore) < -0.5) return false; entered = false; }
+        // In at one side and out at the opposite one is a wall, however thin: refused like deep rock, but not for ever. Brushing past a bump is climbing.
+        if (this.world.raycast(probe, way.negate(), distance, rayHit2)) { if (rayHit2.normal.dot(wallBefore) < -0.5) deepest = Math.max(deepest, 0.3); entered = false; }
         const depth = this.world.closestSurface(probe, 0.6, rayHit2) ? -rayHit2.distance : entered ? 1 : 0;
         if (depth >= 0.5) return false; deepest = Math.max(deepest, depth);
       }
