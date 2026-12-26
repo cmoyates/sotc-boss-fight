@@ -220,9 +220,9 @@ export class Gait {
     const length = foot.position.distanceTo(foot.target.position);
     // L swings while the injured right knee has to accept the load.
     this.shiftTime = this.restTime > 0.3 && !catching ? 0.82 : drive.limp && side === 'L' ? 0.35 : catching ? 0.24 : 0.22;
-    this.duration = this.shiftTime + (drive.stamp ? 2.2 : Math.max(1.75, Math.sqrt(length / 4.85)) *
+    this.duration = this.shiftTime + (drive.stamp ? 2.85 : Math.max(1.75, Math.sqrt(length / 4.85)) *
       (drive.speed > 7 ? 0.91 : 1) * (drive.limp && side === 'L' ? 0.88 : 1));
-    this.height = drive.stamp ? 4.2 : clamp(length * 0.095, 0.9, 2.85);
+    this.height = drive.stamp ? 3.8 : clamp(length * 0.095, 0.9, 2.85);
     if (drive.walk) {
       // Keep the bad leg low and let the hips catch up before lifting again.
       this.height = drive.walk.crossesPlayer(foot.position, foot.target.position) ? 4.5 : side === 'R' ? 0.82 : 1.65;
@@ -252,7 +252,11 @@ export class Gait {
         this.events.emit('creature/footLift', { foot: foot.side, position: foot.position.clone() });
       }
       if (!foot.planted) foot.swing(phase, this.height, this.stamping);
-      if (this.kicking) foot.position.x += foot.sign * 1.6 * smooth(phase / 0.42) * (1 - smooth((phase - 0.56) / 0.44));
+      if (this.kicking && !foot.planted) {
+        const sweep = smooth(phase / 0.36) - 0.84 * smooth((phase - 0.36) / 0.24)
+          + 0.64 * smooth((phase - 0.60) / 0.19) - 0.8 * smooth((phase - 0.79) / 0.21);
+        foot.position.addScaledVector(this.lateral, foot.sign * 1.72 * sweep);
+      }
       this.supportCentre.lerpVectors(this.from, this.destination, clamp(this.elapsed / this.duration));
       if (phase >= 1) {
         foot.copy(foot.target);

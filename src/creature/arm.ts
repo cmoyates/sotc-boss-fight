@@ -16,6 +16,7 @@ export class Arm {
   readonly swing = new Spring();
   readonly pitch = new Spring();
   readonly droop = new Spring();
+  readonly turnover = new Spring();
   readonly elevation = new Spring();
   readonly curls = digits.map(() => new Spring());
   readonly sign: number;
@@ -45,7 +46,7 @@ export class Arm {
     const catching = gait.recovery > 0.2;
     const prop = catching && sign * gait.lean.dot(lateral) > 0;
     const brace = !slack && ((drawn.knee && side === 'L') || prop || knee > 0.15);
-    const carried = affected && mood === 'inspect';
+    const carried = brain.side === side && mood === 'inspect';
     const gather = (affected || mood === 'shake') ? brain.windup : 0;
     const elevation = this.elevation.update(carried ? 0.32 * brain.action : 0.22 * gather, dt, 4, 0.95, 1.8);
     const droop = this.droop.update(slack ? 0.5 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
@@ -140,6 +141,12 @@ export class Arm {
       action.addScaledVector(lateral, -8);
       goal.lerp(action, focus);
       pitch = -1.16 * focus;
+    } else if (mood === 'inspect' && !carried && !slack) {
+      const brush = smooth((elapsed - brain.anticipation - 1) / 2) * focus;
+      action.copy(view.headPosition).addScaledVector(forward, 15).addScaledVector(lateral, -sign * 1.5);
+      action.y -= 8;
+      goal.lerp(action, brush);
+      pitch = -1.55 * brush;
     } else if (carried) {
       action.copy(view.headPosition).addScaledVector(forward, 12 + shake * 2).addScaledVector(lateral, sign * (7 + shake * 3));
       action.y -= 7;
@@ -149,7 +156,7 @@ export class Arm {
     } else if ((mood === 'reach' || mood === 'brush') && (affected || (drawn.shoulder && side === 'R' && !brain.location.endsWith('R')))) {
       action.copy(brain.target).addScaledVector(lateral, sign * (3 + 4 * (1 - smooth((elapsed - 3) / 2))));
       action.y += mood === 'reach' ? -3 : 6;
-      if (mood === 'brush') action.addScaledVector(forward, 11);
+      if (mood === 'brush') action.addScaledVector(forward, 13.5);
       if (mood === 'reach') action.addScaledVector(forward, -5).addScaledVector(lateral, sign * 4);
       goal.lerp(action, focus);
       pitch = (mood === 'reach' ? 1.9 : 0.25) * focus;
@@ -184,6 +191,7 @@ export class Arm {
       pitch += (clamp(ramp, -1.24, 0) - pitch) * cradle;
       curl += (0.14 - curl) * cradle;
     }
+    if (brain.side === side) goal.addScaledVector(lateral, sign * 1.55 * brain.resistance.arm.value);
     const ground = world.terrainHeight(goal.x, goal.z);
     if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.42 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
     const offer = side === 'R' ? brain.palm.weight : 0;
@@ -196,10 +204,10 @@ export class Arm {
       this.wrist.copy(goal);
       this.started = true;
     }
-    const burst = mood === 'shake' && elapsed >= brain.anticipation && elapsed < brain.anticipation + 1.48;
+    const burst = (mood === 'shake' || carried) && brain.resistance.active;
     const stiffness = slack ? 2.35 : burst ? 8.5 : 4.25;
     force.subVectors(goal, this.wrist).multiplyScalar(stiffness ** 2)
-      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 60.4 : offer === 1 && elapsed > 8 ? 1.65 : 15);
+      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 22 : offer === 1 && elapsed > 8 ? 1.65 : 15);
     // Brake back to walking speed instead of snapping to a lower cap at burst end.
     const limit = burst ? 15 : Math.max(10.6, this.velocity.length() - 15 * dt);
     this.velocity.addScaledVector(force, dt).clampLength(0, limit);
@@ -213,6 +221,8 @@ export class Arm {
     limb.solve(this.wrist, pole, basis, 3.8, dt);
     limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(up, palmYaw * offer))
       .multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3.4, 1, 1.22)));
+    const turn = this.turnover.update(carried ? sign * 2.1 * smooth((elapsed - brain.anticipation - 1) / 2) * focus : 0, dt, 3.5, 1, 1.45);
+    limb.end.rotation.multiply(rotation.setFromAxisAngle(up, turn));
     for (let index = 0; index < this.fingers.length; index++) {
       const flex = (1 - death) * smooth(1 - Math.abs((time + index * 0.38 + sign * 1.4) % 13 - 6) / 2);
       const bend = this.curls[index].update(curl + 0.23 * flex * (brace ? 0 : 1), dt, 4.6 - index * 0.42, 0.9, 5.5);
