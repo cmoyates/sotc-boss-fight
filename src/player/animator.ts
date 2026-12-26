@@ -25,7 +25,9 @@ const SOLE = 0.018;
 const LEG = SIDES.map((s) => ({ thigh: B[`thigh${s}`], shin: B[`shin${s}`], foot: B[`foot${s}`], toe: B[`toe${s}`] }));
 const ARM = SIDES.map((s) => ({ clavicle: B[`clavicle${s}`], upper: B[`upperArm${s}`], fore: B[`forearm${s}`], hand: B[`hand${s}`], fingers: B[`fingers${s}`], tips: B[`fingerTips${s}`] }));
 
-const a0 = new Vector3(), a1 = new Vector3(), a2 = new Vector3(), a3 = new Vector3(), a4 = new Vector3(), a5 = new Vector3(), a6 = new Vector3();
+/** Fastest swing of the hook about its ring, radians per second. */
+const SHAFT_TURN = 4.5;
+const a0 = new Vector3(), a1 = new Vector3(), a2 = new Vector3(), a3 = new Vector3(), a4 = new Vector3(), a5 = new Vector3(), a6 = new Vector3(), lateralScratch = new Vector3(), toesScratch = new Vector3();
 const q0 = new Quaternion(), q1 = new Quaternion(), q2b = new Quaternion();
 /** Fastest turn of the whole body while it holds on, radians per second. */
 const TURN_RATE = 7;
@@ -182,6 +184,9 @@ export class PlayerAnimator {
     orient(this.renderUp, this.renderFacing, this.bodyRotation); this.rotationCarry.reset(); for (const drawn of this.planner.drawn) drawn.forget();
     for (const limb of [...this.feet, ...this.hands]) { limb.planted = false; limb.seen = false; limb.error.set(0, 0, 0); limb.stepping = false; limb.weight = 0; }
     this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset); this.headShift.reset(this.rootOffset); for (const { end, joint } of this.pushedOut) { end.set(0, 0, 0); joint.set(0, 0, 0); }
+    for (const spring of [this.lookYaw, this.lookPitch, this.flinch, this.reachLean, this.bank, this.torsoYaw]) spring.reset(0);
+    for (const spring of [this.lean, this.legSwing, this.sway]) spring.reset(this.rootOffset); this.acceleration.set(0, 0, 0);
+    this.freed.fill(0); this.resting = 0; this.tuck = 0; this.bodyTurn = 0; this.hitFelt = 0; this.slack = 0; this.impactAhead = 0; this.crouchBlend = 0; this.runBlend = 0; this.idleTime = 0; this.balance = 0; this.skidBlend = 0; this.brace = 0; this.getup = 0; this.bodyYawRate = 0; this.onKey = 0; this.keyInHands = 0;
     this.squash.reset(0); this.crouchSpring.reset(this.body.crouch); this.weightShift.reset(0); this.pelvisDrop.reset(0); this.pelvisHeight.reset(CENTRE); this.offset.fill(0); this.offsetVelocity.fill(0); this.trailVelocity.fill(0);
   }
   /** Forget all history, for teleports. */
@@ -421,7 +426,7 @@ export class PlayerAnimator {
     const c = this.body, wobble = smoothstep(6, 18, this.speed);
     this.add('spine2', 2.5 * Math.sin(this.time * 17) * wobble, 0, 2 * Math.sin(this.time * 13) * wobble);
     a0.copy(c.wish); const steer = a0.x * this.renderFacing.z - a0.z * this.renderFacing.x; // + left
-    this.bank.value = lerp(this.bank.value, steer, 0.08);
+    this.bank.value = lerp(this.bank.value, steer, approach(5, this.frameTime));
     this.add('hips', 0, 0, -10 * this.bank.value); this.add('spine2', 0, 12 * this.bank.value, -14 * this.bank.value);
     this.add('upperArmL', -20 * this.bank.value, 0, 14 * wobble);
   }
@@ -906,7 +911,7 @@ export class PlayerAnimator {
   private feetOnGround(dt: number): void {
     const c = this.body, rig = this.rig, duty = this.duty, rate = this.striding ? this.speed / Math.max(0.35, this.stride) : 0;
     const right = a0.set(1, 0, 0).applyQuaternion(orient(WORLD_UP, this.renderFacing, q0)); // body's left, horizontal
-    const lateral = right.clone();
+    const lateral = lateralScratch.copy(right);
     let overreach = 0; const braking = this.skidBlend > 0.3 && this.speed > 0.8;
     for (const s of [0, 1] as const) {
       const foot = this.feet[s], leg = LEG[s]!, sign = s ? -1 : 1, fk = rig.position[leg.toe]!;
@@ -1005,7 +1010,7 @@ export class PlayerAnimator {
   private plantHere(foot: Limb): void {
     a1.copy(foot.target).add(foot.error);
     if (!this.castDown(a1, 0.6, 0.6)) return;
-    a2.copy(foot.forward); this.store(foot.landing, hit); this.adoptLanding(foot, a2.clone());
+    a2.copy(foot.forward); this.store(foot.landing, hit); this.adoptLanding(foot, toesScratch.copy(a2));
   }
 
   private toRenderSpace(point: Vector3): void { if (this.body.frame) point.applyMatrix4(a7.copy(toSimulation).invert()); }
@@ -1054,7 +1059,7 @@ export class PlayerAnimator {
     foot.planted = true; foot.released = false; foot.stepping = false; foot.progress = 0;
     foot.forward.set(0, 0, 1).applyQuaternion(this.rig.rotation[LEG[s]!.foot]!); flatten(foot.forward, foot.contact.normal).normalize();
     // Toes mostly follow travel, whatever the keyed splay.
-    if (this.speed > 1) { a3.copy(this.velocity); flatten(a3, foot.contact.normal).normalize(); foot.forward.lerp(a3, 0.4).normalize(); }
+    if (this.speed > 1) { a3.copy(this.velocity); flatten(a3, foot.contact.normal).normalize(); foot.forward.lerp(a3, approach(30, this.frameTime)).normalize(); }
     foot.forwardLocal.copy(foot.forward); if (foot.contact.frame) foot.forwardLocal.transformDirection(a7.copy(this.matrixOf(foot.contact.frame)).invert());
     return true;
   }
@@ -1095,7 +1100,7 @@ export class PlayerAnimator {
     a3.copy(foot.landing.world).addScaledVector(foot.landing.normal, SOLE);
     foot.target.copy(foot.from).lerp(a3, e).addScaledVector(WORLD_UP, Math.sin(Math.PI * t) * 0.065);
     foot.normal.copy(foot.fromNormal).lerp(foot.landing.normal, e).normalize(); foot.forward.lerp(toes, approach(14, dt)).normalize();
-    foot.pitch = lerp(foot.pitch, -0.35 * Math.sin(Math.PI * Math.min(1, t * 1.3)), 0.4);
+    foot.pitch = lerp(foot.pitch, -0.35 * Math.sin(Math.PI * Math.min(1, t * 1.3)), approach(30, dt));
     if (t >= 1) { this.adoptLanding(foot, toes); this.footfall(foot, s); }
   }
   private beginStep(foot: Limb, duration: number): void {
@@ -1135,7 +1140,7 @@ export class PlayerAnimator {
     rig.position[leg.toe]!.copy(BALL_OFFSET).applyQuaternion(footRotation).add(rig.position[leg.foot]!);
     // Toes stay flat while the heel rises.
     const bend = foot.planted ? Math.min(0, pitch) : this.pose[leg.toe * 3]!;
-    foot.toeBend = lerp(foot.toeBend, bend, 0.45);
+    foot.toeBend = lerp(foot.toeBend, bend, approach(36, this.frameTime));
     rig.rotation[leg.toe]!.copy(footRotation).multiply(q0.setFromAxisAngle(AXIS_X, foot.toeBend));
   }
 
@@ -1379,7 +1384,9 @@ export class PlayerAnimator {
   // ---------------------------------------------------------------- drawing a stay
 
   private drawLimbs(dt: number): void {
-    const c = this.body, rig = this.rig, axis = c.drawAxis, flat = smoothstep(0.55, 0.9, axis.y);
+    const c = this.body, rig = this.rig, axis = this.gripAxis, flat = smoothstep(0.55, 0.9, axis.y);
+    // The grip is simulated; key and hands belong to the rock as it is drawn.
+    this.grip.copy(c.drawGrip); axis.copy(c.drawAxis); if (c.frame) { a7.copy(this.matrixOf(c.frame)).multiply(c.frame.inverse); this.grip.applyMatrix4(a7); axis.transformDirection(a7); }
     this.beginWishes();
     // --- feet braced against the surface
     for (const s of [0, 1] as const) {
@@ -1408,21 +1415,32 @@ export class PlayerAnimator {
   }
   private onKey = 0; private readonly vaultCentre = new Vector3();
 
+  private readonly shaftLocal = new Vector3(0, 1, 0); private readonly grip = new Vector3(); private readonly gripAxis = new Vector3();
   private readonly gripPosition = new Vector3(); private readonly gripRotation = new Quaternion();
   private keyFromGrip(): void {
-    const c = this.body, chest = this.rig.position[B.spine2]!;
-    a1.copy(c.drawGrip).sub(chest); // from the chest to the ring
-    a1.normalize().addScaledVector(c.drawAxis, -0.35).normalize();
+    const chest = this.rig.position[B.spine2]!;
+    a1.copy(this.grip).sub(chest); // from the chest to the ring
+    a1.normalize().addScaledVector(this.gripAxis, -0.35).normalize();
     // The shaft passes beside the right ear: turned about the ring until hood and wood both have room.
-    a3.copy(this.rig.position[B.head]!).addScaledVector(a5.set(0, 1, 0).applyQuaternion(this.rig.rotation[B.head]!), 0.09).sub(c.drawGrip);
+    a3.copy(this.rig.position[B.head]!).addScaledVector(a5.set(0, 1, 0).applyQuaternion(this.rig.rotation[B.head]!), 0.09).sub(this.grip);
     for (let turn = 0; turn < 3; turn++) {
-      const along = clamp(-a3.dot(a1), 0, KEY_REACH); a5.copy(a1).multiplyScalar(-along); const clear = a5.sub(a3).length(), beside = -a5.dot(across); if (along < 0.05 || (beside >= 0 && clear >= HOOD_ROOM)) break;
-      a1.addScaledVector(across, (HOOD_ROOM * 1.02 - Math.min(beside, clear)) / along).normalize(); // the lower end goes to the right, so the direction towards the ring leans left
+      const along = clamp(-a3.dot(a1), 0, KEY_REACH); a5.copy(a1).multiplyScalar(-along).sub(a3); // from the head to the nearest place on the shaft
+      const beside = -a5.dot(across), apart = Math.sqrt(Math.max(0, a5.lengthSq() - beside * beside)), wanted = Math.sqrt(Math.max(0, HOOD_ROOM * HOOD_ROOM - apart * apart));
+      // Fades out where the shaft is well in front of the face or behind the hood: a rule with a border would make the key snap there.
+      const push = Math.max(0, wanted * 1.03 - beside) * (1 - smoothstep(HOOD_ROOM, HOOD_ROOM * 2, apart)) * smoothstep(0.02, 0.2, along);
+      a1.addScaledVector(across, push / Math.max(along, 0.1)).normalize(); // the lower end goes to the right, so the direction towards the ring leans left
     }
-    basisY.copy(a1); basisX.copy(c.drawAxis).multiplyScalar(-1); basisX.addScaledVector(basisY, -basisX.dot(basisY)); if (basisX.lengthSq() < 1e-4) basisX.copy(this.renderUp).addScaledVector(basisY, -this.renderUp.dot(basisY)); basisX.normalize();
+    // The hook turns about its ring no faster than arms can swing it, seen from the rock: with the chest close to the ring its direction changes at a touch.
+    const frame = this.body.frame; if (frame) a7.copy(this.matrixOf(frame)); else a7.identity();
+    if (this.lastMode === 'draw') {
+      a5.copy(this.shaftLocal).transformDirection(a7); const angle = a5.angleTo(a1), most = SHAFT_TURN * this.frameTime;
+      if (angle > most) { a3.crossVectors(a5, a1); if (a3.lengthSq() < 1e-6) a3.copy(across); a1.copy(a5.applyAxisAngle(a3.normalize(), most)); }
+    }
+    this.shaftLocal.copy(a1).transformDirection(a7.invert());
+    basisY.copy(a1); basisX.copy(this.gripAxis).multiplyScalar(-1); basisX.addScaledVector(basisY, -basisX.dot(basisY)); if (basisX.lengthSq() < 1e-4) basisX.copy(this.renderUp).addScaledVector(basisY, -this.renderUp.dot(basisY)); basisX.normalize();
     basisZ.crossVectors(basisX, basisY);
     this.gripRotation.setFromRotationMatrix(a7.makeBasis(basisX, basisY, basisZ));
-    this.gripPosition.set(-0.07, -0.57, 0).applyQuaternion(this.gripRotation).add(c.drawGrip);
+    this.gripPosition.set(-0.07, -0.57, 0).applyQuaternion(this.gripRotation).add(this.grip);
   }
   /** The key rides on the back and swings into the hands to draw a stay. */
   private placeKey(dt: number): void {

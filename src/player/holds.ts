@@ -137,7 +137,7 @@ export class HoldPlanner {
   constructor(readonly rig: Rig, readonly world: PhysicsWorld, readonly matrixOf: (frame: MovingFrame) => Matrix4, readonly minimumGrip: number) {}
 
   /** Lets go of everything at once, without any motion of its own: another part of the animator takes the limbs over. */
-  drop(): void { for (const limb of this.limbs) { limb.state = Hold.Free; limb.weight = 0; limb.progress = 1; limb.wait = 0; } this.lag.set(0, 0, 0); this.strain = 0; }
+  drop(): void { for (const limb of this.limbs) { limb.state = Hold.Free; limb.weight = 0; limb.progress = 1; limb.wait = 0; limb.idle = 0; limb.buried = 0; limb.aside = 0; limb.frame = null; limb.fromFrame = null; } this.lag.set(0, 0, 0); this.strain = 0; this.crowded = 0; this.crowding = 0; }
   get holding(): boolean { return this.limbs.some((limb) => limb.state !== Hold.Free || limb.weight > 0); }
 
   /**
@@ -196,8 +196,11 @@ export class HoldPlanner {
       if (moved < 1e-3) break;
     }
     // The last hand on the rock holds, whatever the body wants: one arm's give more before it is torn off.
-    if (limit > 0.2 && (this.limbs[0].state === Hold.Planted) !== (this.limbs[1].state === Hold.Planted)) limit = Math.max(limit, LAST_HAND);
-    let size = lag.length(); if (size > limit) { lag.multiplyScalar(limit / size); size = limit; }
+    let size = lag.length(); const left = this.limbs[0].state === Hold.Planted, right = this.limbs[1].state === Hold.Planted;
+    // Where the way back would tear off both hands in one frame, one lets go and the other is the last.
+    if (limit > 0.2 && left && right && size > limit) { const give = limit / size, first = this.overreach(0, this.limbs[0], give), second = this.overreach(1, this.limbs[1], give); if (Math.min(first, second) > 0.006) { this.letGo(this.limbs[first > second ? 0 : 1]); limit = Math.max(limit, LAST_HAND); } }
+    else if (limit > 0.2 && left !== right) limit = Math.max(limit, LAST_HAND);
+    if (size > limit) { lag.multiplyScalar(limit / size); size = limit; }
     // A hold that is swapped for another must not yank the body: it gives way as fast as it moves, and a little more.
     v0.copy(lag).sub(before); const change = v0.length(), most = (this.velocity.length() + BODY_GIVE) * dt; if (change > most) { lag.copy(before).addScaledVector(v0, most / change); size = lag.length(); }
     this.strain = smoothstep(0.35, 1, size / Math.max(limit, 1e-3));
@@ -219,8 +222,9 @@ export class HoldPlanner {
 
   // ---------------------------------------------------------------- who moves next
 
-  private overreach(i: LimbIndex, limb: HeldLimb): number {
-    return this.endOf(i, limb, v0).distanceTo(this.rig.position[CHAINS[i].root]!) - (i < 2 ? ARM * 0.996 + SHOULDER_GIVE + 0.004 : LEG * 0.997);
+  /** How much too far away a hold is, were the body to stand `carried` times its lag farther along. */
+  private overreach(i: LimbIndex, limb: HeldLimb, carried = 0): number {
+    return this.endOf(i, limb, v0).addScaledVector(this.lag, -carried).distanceTo(this.rig.position[CHAINS[i].root]!) - (i < 2 ? ARM * 0.996 + SHOULDER_GIVE + 0.004 : LEG * 0.997);
   }
 
   private decide(dt: number, beat: number, sudden: boolean): void {
@@ -230,7 +234,9 @@ export class HoldPlanner {
       let chosen = -1, most = 1;
       for (const i of pair) {
         const limb = limbs[i], wish = wishes[i], other = limbs[pair[0] === i ? pair[1] : pair[0]]!;
-        if (!wish.active) { if (limb.state !== Hold.Free) this.letGo(limb); continue; }
+        // A hand that is shaken loose, or wants a rest, waits until the other one has arrived.
+        const awaited = hands && !sudden && limb.state === Hold.Planted && other.state === Hold.Moving && wishes[pair[0] === i ? pair[1] : pair[0]]!.active;
+        if (!wish.active && !awaited) { if (limb.state !== Hold.Free) this.letGo(limb); continue; }
         if (limb.state === Hold.Moving) continue;
         if (limb.state === Hold.Free) {
           limb.idle = wish.seek ? limb.idle + dt : 0; if (limb.wait > 0 || !wish.seek) continue;

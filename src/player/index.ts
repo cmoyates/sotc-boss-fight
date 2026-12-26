@@ -67,6 +67,7 @@ export function createPlayer({ world, events, scene, materials, modelUrl }: Play
     get stamina() { return controller.stamina; }, get strain() { return controller.strain; },
     get heightAboveGround() { return controller.heightAboveGround; }, get modeTime() { return controller.modeTime; }, object,
   };
+  const environment = { velocity: controller.velocity, planePoint: null as Vector3 | null, planeNormal, gravityScale: 1 };
   const player: Player = {
     view, params, controller, animator, skeleton, cloth, materials: playerMaterials, model: null, ready: Promise.resolve(),
     step(dt, input, cameraYaw) { animator.focus = input.focus; controller.step(dt, input, cameraYaw); animator.headPosition.addScaledVector(controller.velocity, dt); },
@@ -79,7 +80,7 @@ export function createPlayer({ world, events, scene, materials, modelUrl }: Play
       let touching: Vector3 | null = null;
       if (controller.hasSupport) { touching = plane.copy(animator.renderPosition); planeNormal.copy(controller.groundNormal); }
       else if (controller.mode === 'climb') { touching = controller.anchorWorld(plane); controller.normalWorld(planeNormal); }
-      cloth.update(dt, animator.rig, { velocity: controller.velocity, planePoint: touching, planeNormal, gravityScale: 1 });
+      environment.planePoint = touching; cloth.update(dt, animator.rig, environment);
     },
     teleport(position, yaw) { controller.teleport(position, yaw); animator.reset(); animator.renderPosition.copy(controller.position); },
     setStays(stays) { controller.stays = stays; },

@@ -4,11 +4,11 @@ import { scrub, survey, type ContactResult } from './contacts';
 /** Hands and feet stay where they are put, on the real creature, as drawn. Run contacts.ts itself for the full tables. */
 const quantile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))] ?? 0;
 
-for (const walking of [false, true]) {
-  describe(walking ? 'climbing the walking creature' : 'climbing the standing creature', () => {
+for (const doing of ['standing', 'walking', 'shaking'] as const) {
+  describe(`climbing the ${doing} creature`, () => {
     let result: ContactResult;
     test('no planted hand or foot moves over the rock, in any mode', async () => {
-      result = await survey({ starts: 18, seconds: 9, walking });
+      result = await survey({ starts: 18, seconds: 9, walking: doing === 'walking', shaking: doing === 'shaking' });
       expect(result.holds.length).toBeGreaterThan(400);
       for (const kind of ['climb', 'hang', 'vault', 'draw']) expect(result.rows[kind]?.frames ?? 0).toBeGreaterThan(100);
       const moved = result.holds.filter((hold) => hold.total > 0.001);
@@ -27,17 +27,27 @@ for (const walking of [false, true]) {
       expect(climb.planted / climb.frames).toBeGreaterThan(2.1);
     });
     test('a limb is still or it swings: nothing creeps along the rock', () => { expect(result.creeps.length).toBeLessThan(10); });
+    test('nothing slides, and joints keep to their paths', () => {
+      for (const kind of ['climb', 'hang'] as const) { const row = result.rows[kind]!; expect(row.sliding / row.contactFrames).toBeLessThan(0.1); expect(row.noneStill / row.compared).toBeLessThan(0.14); }
+      const frames = Object.values(result.rows).reduce((sum, row) => sum + row.frames, 0);
+      expect(result.jumps.filter((jump) => jump.metres > 0.25).length / frames).toBeLessThan(0.015);
+      expect(result.jumps.filter((jump) => jump.change.endsWith('>draw') && jump.joint.startsWith('hand') && jump.since > 0.5 && jump.metres > 0.12).length).toBeLessThan(4);
+    });
+    test('the body stays where it is fixed', () => { expect(result.anchorAway).toBeLessThan(3); });
     test('the body goes round the rock, not through it', () => {
       const { climb, hang, vault } = result.rows as Record<'climb' | 'hang' | 'vault', ContactResult['rows'][string]>;
-      for (const row of [climb, hang]) { expect(row.bodyBuried / row.frames).toBeLessThan(0.03); expect(row.kneeBuried / row.frames).toBeLessThan(0.05); }
+      // Flung about in a hang, the body touches more.
+      for (const row of [climb, hang]) { expect(row.bodyBuried / row.frames).toBeLessThan(doing === 'shaking' ? 0.06 : 0.03); expect(row.kneeBuried / row.frames).toBeLessThan(0.05); }
       expect(vault.bodyBuried / vault.frames).toBeLessThan(0.12);
     });
   });
 }
 
 test('between two simulated steps, however slowly they are drawn, a hold stays within half a millimetre', async () => {
-  const { holds, worst, rockMoved } = await scrub();
+  const { holds, worst, rockMoved, draws, keyWorst } = await scrub();
   expect(holds).toBeGreaterThan(40);
   expect(rockMoved).toBeGreaterThan(0.004); // the rock really was moving
   expect(worst).toBeLessThan(0.0005);
+  expect(draws).toBeGreaterThan(1);
+  expect(keyWorst).toBeLessThan(0.0005);
 }, 30_000);
