@@ -85,7 +85,8 @@ export class Rig {
       const { name, radius } = joint.spec;
       if (!radius) continue;
       const render = parts.get(name) ?? joint.fallback;
-      const collision = parts.get(name + '#c') ?? (parts.has(name) ? render : joint.fallback);
+      // What is touched is what is drawn: the coarse mesh lies up to a third of a metre off it, and hands and feet would float or sink.
+      const collision = render;
       joint.mesh.geometry = render;
       if (joint.collider?.geometry === collision) continue;
       if (joint.collider) this.world.remove(joint.collider);

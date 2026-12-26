@@ -45,7 +45,7 @@ export async function stage() {
     parts: Record<string, { bone: string; breakable: boolean }>;
   };
   for (const [name, info] of Object.entries(index.parts)) {
-    const geometry = parts.get(`${name}#c`);
+    const geometry = parts.get(name);
     if (!info.breakable || !geometry) continue;
     world.add(new Collider(geometry, { frame: creature.debug.rig.bones[info.bone]!.frame, material: 'stone', ...surfaceArrays(geometry) }));
   }
@@ -76,7 +76,7 @@ async function work(worker: number, workers: number): Promise<Result[]> {
   // Every worker draws the same list and takes its share, so the points do not depend on the number of workers.
   const chosen: { group: string; local: Vector3; normal: Vector3; material: string; collider: Collider }[] = [];
   for (const [group, pattern] of groups) {
-    const colliders = world.movers.filter((m) => m.geometry.name.endsWith('#c') && pattern.test(m.geometry.name.replace('#c', '')));
+    const colliders = world.movers.filter((m) => pattern.test(m.geometry.name));
     const next = random(977 + group.length * 31 + group.charCodeAt(0));
     let found = 0;
     for (let tries = 0; tries < 4000 && found < perGroup; tries++) {

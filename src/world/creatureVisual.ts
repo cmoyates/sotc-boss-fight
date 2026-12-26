@@ -110,7 +110,7 @@ export class CreatureVisual {
       joint.mesh.add(mesh); mesh.updateMatrixWorld(true);
       const coarse = parts.get(`${name}#c`) ?? geometry;
       this.dress(mesh, coarse, this.material); this.plant(mesh);
-      const collider = this.world.add(new Collider(coarse, { frame: joint.frame, ...surfaceArrays(coarse) }));
+      const collider = this.world.add(new Collider(geometry, { frame: joint.frame, ...surfaceArrays(geometry) }));
       this.plates.set(name, { mesh, collider, bone: info.bone });
     }
     const spike = parts.get('stay');

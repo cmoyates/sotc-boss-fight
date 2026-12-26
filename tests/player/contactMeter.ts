@@ -6,7 +6,7 @@ import { Matrix4, Vector3 } from 'three';
 import type { MovingFrame, PhysicsWorld, SurfaceHit } from '../../src/contracts';
 import type { PlayerAnimator } from '../../src/player/animator';
 import type { PlayerController } from '../../src/player/controller';
-import { BONE_INDEX } from '../../src/player/skeleton';
+import { BONE_INDEX, FOREARM, SHIN, THIGH, UPPER_ARM } from '../../src/player/skeleton';
 
 export const LIMBS = ['handL', 'handR', 'footL', 'footR'] as const;
 /** Two points on the skin of each limb, so that turning on the spot is seen as well: palm and finger roots, ball and toe tip. */
@@ -23,7 +23,7 @@ export interface Hold {
   /** Distance of the palm or sole from the surface: greatest outside, greatest inside, metres. */
   gap: number; sunk: number;
 }
-export interface MeterRow { frames: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; strain: number[] }
+export interface MeterRow { frames: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[] }
 interface Track { active: boolean; hold: Hold; first: Vector3[]; last: Vector3[]; before: Vector3[]; seen: boolean; frame: MovingFrame | null }
 
 export class ContactMeter {
@@ -45,7 +45,7 @@ export class ContactMeter {
     this.time += dt;
     const { mode } = this.body, kind = mode === 'hang' && this.body.ledge ? 'ledge' : mode;
     if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw' && mode !== 'vault') { for (const name of LIMBS) this.finish(name); for (const name of LIMBS) this.tracks[name]!.seen = false; return; }
-    const row = (this.rows[kind] ??= { frames: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, strain: [] }); row.frames++;
+    const row = (this.rows[kind] ??= { frames: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [] }); row.frames++;
     let hands = 0, feet = 0;
     LIMBS.forEach((name, i) => {
       const isHand = i < 2, limb = isHand ? this.animator.hands[i]! : this.animator.feet[i - 2]!, track = this.tracks[name]!, frame = limb.contact.frame;
@@ -67,19 +67,18 @@ export class ContactMeter {
       const { hold } = track; hold.seconds += dt;
       this.points.forEach((p, k) => { hold.total = Math.max(hold.total, p.distanceTo(track.first[k]!)); hold.step = Math.max(hold.step, p.distanceTo(track.last[k]!)); track.last[k]!.copy(p); });
       hold.gap = Math.max(hold.gap, gap); hold.sunk = Math.max(hold.sunk, -gap);
-      // How far the bone falls short of its hold because the limb is not long enough.
-      const upper = isHand ? BONE_INDEX[`upperArm${name.at(-1) as 'L'}`] : BONE_INDEX[`thigh${name.at(-1) as 'L'}`], end = isHand ? BONE_INDEX[`hand${name.at(-1) as 'L'}`] : BONE_INDEX[`foot${name.at(-1) as 'L'}`];
-      row.strain.push(this.animator.rig.position[upper]!.distanceTo(this.animator.rig.position[end]!));
+      // A hold that does not move is worth nothing if the arm is drawn out to it like rubber.
+      const letter = name.at(-1) as 'L', upper = this.at(isHand ? `upperArm${letter}` : `thigh${letter}`), middle = this.at(isHand ? `forearm${letter}` : `shin${letter}`), end = this.at(isHand ? `hand${letter}` : `foot${letter}`);
+      row.stretch.push(Math.abs(middle.distanceTo(end) - (isHand ? FOREARM : SHIN)) + Math.abs(upper.distanceTo(middle) - (isHand ? UPPER_ARM : THIGH)));
     });
     if (hands < 2) row.handsUp++; if (feet < 2) row.feetUp++; if (hands === 0) row.bothHandsUp++; if (feet === 0) row.bothFeetUp++;
   }
+  private at(bone: keyof typeof BONE_INDEX): Vector3 { return this.animator.rig.position[BONE_INDEX[bone]]!; }
   end(): void { for (const name of LIMBS) this.finish(name); }
   private readonly held: Record<string, Vector3> = Object.fromEntries(LIMBS.map((name) => [name, new Vector3(1e9, 0, 0)]));
 
   private isPlanted(limb: PlayerAnimator['hands'][number], isHand: boolean, kind: string): boolean {
-    if (kind === 'vault') return isHand ? limb.weight > 0.9 : false;
-    if (limb.weight < 0.95) return false;
-    return limb.planted || (!isHand && kind === 'ledge' && limb.stepping);
+    void isHand; void kind; return limb.planted;
   }
   /** Signed distance to the surface of a point given in the space of `frame`. */
   private gapAt(point: Vector3, frame: MovingFrame | null): number {
@@ -102,6 +101,6 @@ export function report(holds: Hold[], rows: Record<string, MeterRow>): string {
     const of = (key: 'total' | 'step' | 'gap' | 'sunk', q: number) => mm(quantile(list.map((h) => h[key]), q));
     lines.push(`${mode.padEnd(6)} ${kind}  ${String(list.length).padStart(6)} | ${' '.repeat(16)}${of('total', 0.5)} ${of('total', 0.95)} ${of('total', 1)} | ${' '.repeat(10)}${of('step', 0.95)} ${of('step', 1)} | ${' '.repeat(6)}${of('gap', 0.5)} ${of('gap', 0.95)} ${of('gap', 1)} | ${' '.repeat(5)}${of('sunk', 0.95)} ${of('sunk', 1)} | ${percent(list.filter((h) => h.total > 0.01).length, list.length)}`);
   }
-  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.frames)}, both ${percent(row.bothHandsUp, row.frames)}; a foot ${percent(row.feetUp, row.frames)}, both ${percent(row.bothFeetUp, row.frames)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames`);
+  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.frames)}, both ${percent(row.bothHandsUp, row.frames)}; a foot ${percent(row.feetUp, row.frames)}, both ${percent(row.bothFeetUp, row.frames)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
   return lines.join('\n');
 }

@@ -157,13 +157,13 @@ const basis = new Matrix4();
  */
 export function solveTwoBone(
   rig: Rig, upper: number, lower: number, end: number, upperLength: number, lowerLength: number,
-  target: Vector3, pole: Vector3, foldsForward: boolean,
+  target: Vector3, pole: Vector3, foldsForward: boolean, softness = 0.965,
 ): number {
   const root = rig.position[upper]!;
   toTarget.copy(target).sub(root);
   const wanted = Math.max(toTarget.length(), 1e-4);
   // Stop just short of straight so the joint never snaps, easing in over the last few centimetres.
-  const reach = upperLength + lowerLength, soft = reach * 0.965;
+  const reach = upperLength + lowerLength, soft = reach * softness;
   const eased = wanted > soft ? soft + (reach * 0.998 - soft) * (1 - Math.exp(-(wanted - soft) / (reach * 0.998 - soft))) : wanted;
   const distance = Math.max(eased, Math.abs(upperLength - lowerLength) + 0.03);
   toTarget.multiplyScalar(1 / wanted);

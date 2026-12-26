@@ -1211,7 +1211,7 @@ export class PlayerController {
       .addScaledVector(sideScratch, this.input.moveX * p.climbSide);
     const pull = 0.4 + 1.2 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
     v4.multiplyScalar((0.55 + 0.45 * this.climbGrip) * (0.55 + 0.45 * smoothstep(0, 0.35, this.stamina)) * pull
-      * (this.input.sprint ? 1.35 : 1) * (1 - 0.8 * this.handLoose) * (1 - 0.94 * this.shaken));
+      * (this.input.sprint ? 1.35 : 1) * (1 - 0.8 * this.handLoose) * (1 - 0.94 * this.shaken) * (1 - 0.75 * this.heldBack));
     const commanded = v4.length() / pull;
     this.climbVelocity.lerp(v4, approach(12, dt));
     if (stick < 0.05 && this.climbVelocity.lengthSq() < 0.0009) this.climbVelocity.set(0, 0, 0);
@@ -1790,6 +1790,8 @@ export class PlayerController {
 
   // ================================================================ stamina
 
+  /** 0..1, set by the animator: hands and feet have not caught up, so the climb waits for them. Never needed headless. */
+  heldBack = 0;
   /** Seconds the climber has kept still on moss. */
   mossTime = 0;
   private updateStamina(dt: number): void {
