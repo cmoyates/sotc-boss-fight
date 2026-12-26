@@ -1850,7 +1850,7 @@ export class PlayerController {
       this.drawFloor = Number.isNaN(floor) || Number.isNaN(this.drawFloor) ? floor : lerp(this.drawFloor, floor, approach(8, dt));
     } else this.drawFloor = NaN;
     this.drawStanding = !Number.isNaN(this.drawFloor);
-    const lean = (this.drawStanding ? 0.12 + 0.5 * effort : 0.4 + 0.3 * effort), blend = keep ? 0.3 : approach(10, dt);
+    const lean = (this.drawStanding ? 0.12 + 0.5 * effort : 0.42 + 0.38 * effort), blend = keep ? 0.3 : approach(10, dt);
     v4.copy(this.drawStanding ? WORLD_UP : v3).multiplyScalar(1 - flat * 0.75).addScaledVector(axis, lerp(lean, 1, flat)).normalize();
     this.up.lerp(v4, blend).normalize();
     v4.copy(axis).multiplyScalar(flat - 1).addScaledVector(v3, -flat); if (this.drawStanding) v4.setY(0).normalize().addScaledVector(v2, -0.35);
@@ -1860,8 +1860,9 @@ export class PlayerController {
       v4.copy(shaft).addScaledVector(v2, 0.5).addScaledVector(axis, 0.12 - this.drawTravel * 0.45); v4.y = this.drawFloor;
       v5.copy(v4).addScaledVector(this.up, CENTRE);
     } else {
-      v5.copy(shaft).addScaledVector(v2, lerp(0.34, 0, flat)).addScaledVector(v3, lerp(-0.5, 0.6 + 0.1 * effort, flat))
-        .addScaledVector(axis, lerp(0.05 + 0.3 * effort, -0.1 + 0.16 * effort, flat));
+      v5.copy(shaft).addScaledVector(v2, lerp(0.34, 0, flat)).addScaledVector(v3, lerp(-0.92, 0.6 + 0.1 * effort, flat))
+        .addScaledVector(axis, lerp(-0.36 + 0.2 * effort - 0.4 * this.drawTravel, // below the shaft, knees bent, no farther out than the legs reach
+           -0.1 + 0.16 * effort, flat));
     }
     // A real step, or reach, to the spike: the hook is over the shaft before the body has arrived.
     if (keep) {

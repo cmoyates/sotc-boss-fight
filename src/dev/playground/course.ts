@@ -1,6 +1,6 @@
 /** The practice field: one of everything the player has to be good at. Yaw 0 looks towards -Z. */
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Vector3,
+  BoxGeometry, CylinderGeometry, BufferAttribute, BufferGeometry, Color, IcosahedronGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SurfaceMaterial } from '../../contracts';
@@ -156,7 +156,7 @@ export class Course {
     const back = this.mover('back', new BoxGeometry(8, 9, 2), { material: 'moss', colour: '#7a8242' }, (t) => at(24, 4, 100, X, -0.22 + 0.05 * Math.sin(t * 0.9))); this.station('stay', 24, 0, 103.6);
     const stay: Stay = { name: 'knee', frame: back.frame, localPosition: new Vector3(0, -0.6, 1), localDirection: new Vector3(0, 0, 1), length: 1.5, progress: 0 };
     this.stays.push(stay);
-    const spike = new Mesh(new BoxGeometry(0.09, 0.09, 2).translate(0, 0, -0.9), new MeshStandardMaterial({ color: '#a8763c', metalness: 0.7, roughness: 0.4 })); spike.castShadow = true; back.mesh.add(spike); this.spikes.push(spike);
+    const spike = new Mesh(new CylinderGeometry(0.25, 0.2, 2.3, 14).rotateX(Math.PI / 2), /* as thick and as long outside as the creature's */ new MeshStandardMaterial({ color: '#a8763c', metalness: 0.7, roughness: 0.4 })); spike.castShadow = true; back.mesh.add(spike); this.spikes.push(spike);
   }
 
   step(dt: number): void {
