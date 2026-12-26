@@ -25,7 +25,7 @@ def compose(core, far, circuit, road_x):
         asset, part, x, z, yaw=0, *, y=None, pitch=0, roll=0, scale=1, collide=True, radius=0, perch=0
     ):
         nature = asset in ("rocks", "trees")
-        folder = "nature" if nature else "ruins"
+        folder = "terrain" if asset == "plinth" else "nature" if nature else "ruins"
         if y is None:
             y = ground(x, z)
         position = [round(float(k), 3) for k in (x, y, z)]
@@ -168,6 +168,13 @@ def compose(core, far, circuit, road_x):
         ("wall_collapsed", 69, 225, -0.43),
     ]:
         add("wall", part, x, z, a, radius=4 if part != "arch_giant" else 0)
+    # A second broken arch closes the return axis behind the upraised hand.
+    add("wall", "arch_giant", 19, 249, pi, scale=[1.38, 0.86, 1], perch=22)
+    # The collapsed west aisle crosses the sightline to the drinking bend.
+    add("wall", "wall_arch", -9, 152, 1.32, scale=0.83, radius=4)
+    add("wall", "wall_collapsed", -14, 142, 0.95, radius=4)
+    # A fallen drum briefly cuts the east ford out of the descent.
+    add("pillars", "pillar_drum", 12, 95, 1.35, radius=3)
     for i in range(4):
         a = (i - 1.5) * 0.7
         add("wall", "amphitheatre_terrace", -142 - 24 * cos(a), -28 + 24 * sin(a), pi / 2 + a)
@@ -245,5 +252,19 @@ def compose(core, far, circuit, road_x):
                 collide=i < 2,
                 radius=2 if i < 2 else 0,
             )
+    # An open line from the palm to the south face. The socket sits just
+    # beyond the crown so holding grip up the wall leads straight into draw.
+    x, z = 23, 223
+    yaw = atan2(18 - x, 232 - z)
+    add("plinth", "stay_plinth", x, z, yaw, radius=2)
+    socket = [x - 0.5 * sin(yaw), ground(x, z) + 3.46, z - 0.5 * cos(yaw)]
+    practice = {"position": [round(v, 3) for v in socket], "direction": [0, 1, 0]}
     print(len(props), "props,", len(trees), "trees")
-    return {"props": props, "circuit": circuit, "birds": birds, "trees": trees, "obstacles": obstacles}
+    return {
+        "practiceStay": practice,
+        "props": props,
+        "circuit": circuit,
+        "birds": birds,
+        "trees": trees,
+        "obstacles": obstacles,
+    }
