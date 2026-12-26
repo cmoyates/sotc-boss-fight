@@ -1,7 +1,7 @@
 import { Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { createAudioEngine } from '../audio';
 import { createCameraRig, type TollCameraRig } from '../camera';
-import type { AudioState, InputFrame } from '../contracts';
+import type { AudioState, InputFrame, SurfaceHit } from '../contracts';
 import { createEventBus } from '../core/events';
 import { windState } from '../core/wind';
 import { createCreature, type Creature } from '../creature';
@@ -14,6 +14,7 @@ import { showTitleCard } from '../ui/titleCard';
 import { CreatureVisual } from '../world/creatureVisual';
 import { createRingerMaterials, PlayerVisual } from '../world/playerVisual';
 import { createMotes, Particles } from '../world/particles';
+import { Rain } from '../world/rain';
 import { Stage, type StageData } from '../world/stage';
 import { WorldEffects } from './effects';
 import { Encounter, type Places } from './encounter';
@@ -25,6 +26,7 @@ import { Sifting } from './sifting';
 import { Wildlife } from './wildlife';
 
 export const FIXED_STEP = 1 / 120;
+const UP = new Vector3(0, 1, 0);
 const MAX_STEPS = 10;
 
 export interface GameOptions { capture: boolean; places: Places; circuit?: number[][]; obstacles?: Obstacle[]; roosts?: number[][]; practiceStay?: { position: number[]; direction: number[] } }
@@ -45,6 +47,7 @@ export class Game {
   readonly effects: WorldEffects;
   readonly particles: Particles;
   readonly motes;
+  readonly rain: Rain;
   readonly encounter: Encounter;
   readonly ruin: Ruin; private readonly sifting: Sifting;
   private readonly practice: PracticeStay | null;
@@ -71,7 +74,8 @@ export class Game {
     this.rig = createCameraRig({ world: physics, events: this.events, settings: this.settings, getDevice: () => this.input.device, near: 0.2, far: 16000 });
     this.haptics = createHaptics({ events: this.events, settings: this.settings, getGamepad: () => this.input.getActiveGamepad() as never });
     this.particles = new Particles(pipeline.frameUniforms, (x, z) => physics.terrainHeight(x, z)); this.motes = createMotes(pipeline.frameUniforms);
-    pipeline.effectScene.add(this.particles.mesh, this.motes.mesh);
+    this.rain = new Rain(pipeline.frameUniforms); pipeline.uStreaks.value = this.rain.uStreaks.value; pipeline.afterDepth = (target) => this.rain.update(target);
+    pipeline.effectScene.add(this.particles.mesh, this.motes.mesh, this.rain.drops, this.rain.splashes);
     this.effects = new WorldEffects(this.events, this.stage, this.particles, () => this.creature.view);
     this.sifting = new Sifting(this.events, this.creature, this.particles);
     this.ruin = new Ruin(this.events, this.stage, this.creature, this.player, this.particles, this.creatureVisual);
@@ -155,17 +159,29 @@ export class Game {
     if (this.rig.photoMode) this.rig.updatePhoto(realDelta, this.lookInput); else if (dt > 0) this.rig.update(dt, this.lookInput, this.player.view, this.creature.view);
     this.lookInput.lookX = this.lookInput.lookY = 0;
     this.encounter.render(dt, this.stage.pipeline.sky);
-    this.effects.update(dt, this.player.view.velocity); this.sifting.update(dt, this.camera.position);
+    const weatherDelta = dt * this.encounter.weather.state.fall;
+    this.stage.disturbance.ringing = this.encounter.stage === 'remain';
+    this.effects.update(dt, this.player.view.velocity); this.sifting.update(weatherDelta, this.camera.position);
     this.ruin.render(alpha);
     const camera = this.camera; camera.updateMatrixWorld();
     this.wildlife.render(alpha, camera.position);
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
-    this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
+    this.shelter(dt, camera.position);
+    this.particles.update(weatherDelta, camera.position); this.motes.uDrift.value += weatherDelta * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);
     this.playerVisual.beforeRender(); this.stage.render(camera, dt); this.playerVisual.afterRender();
     if (this.encounter.finished && !this.leaving) { this.leaving = true; location.reload(); }
+  }
+
+  private readonly overhead: SurfaceHit = { point: new Vector3(), normal: new Vector3(), distance: 0, material: 'stone', grip: 0, frame: null };
+  private sheltered = false; private shelterClock = 0;
+  /** Under the creature, or under an arch, no drops fall past the lens. */
+  private shelter(dt: number, eye: Vector3): void {
+    if (this.encounter.weather.state.rain < 0.01) return;
+    this.shelterClock -= dt; if (this.shelterClock <= 0) { this.shelterClock = 0.15; this.sheltered = this.stage.physics.raycast(eye, UP, 70, this.overhead); }
+    this.rain.uShelter.value += ((this.sheltered ? 1 : 0) - this.rain.uShelter.value) * (1 - Math.exp(-dt * 6));
   }
 
   private updateAudio(dt: number, camera: PerspectiveCamera): void {
