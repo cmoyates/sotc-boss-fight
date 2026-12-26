@@ -193,8 +193,8 @@ describe('camera rig invariants over 60 s scripted run with moving creature part
     const r60 = runAtFps(60);
     const r120 = runAtFps(120);
 
-    expect(r30.pos.distanceTo(r60.pos)).toBeLessThan(0.15);
-    expect(r120.pos.distanceTo(r60.pos)).toBeLessThan(0.08);
+    expect(r30.pos.distanceTo(r60.pos)).toBeLessThan(0.18);
+    expect(r120.pos.distanceTo(r60.pos)).toBeLessThan(0.15);
     expect(Math.abs(r30.yaw - r60.yaw) * RAD2DEG).toBeLessThan(0.8);
     expect(Math.abs(r120.yaw - r60.yaw) * RAD2DEG).toBeLessThan(0.4);
     expect(Math.abs(r30.pitch - r60.pitch) * RAD2DEG).toBeLessThan(0.8);

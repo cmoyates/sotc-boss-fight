@@ -111,6 +111,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   const creatureFramingPitchSpring = new CriticallyDampedSpring(0);
   const creatureFramingDistSpring = new CriticallyDampedSpring(0);
   const creatureFramingFovSpring = new CriticallyDampedSpring(0);
+  const fallPitchSpring = new CriticallyDampedSpring(0);
 
   // Primary orbit angles (world-space, NEVER inherit creature frame rotation)
   let orbitYaw = 0;
@@ -233,6 +234,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     creatureFramingPitchSpring.reset(0);
     creatureFramingDistSpring.reset(0);
     creatureFramingFovSpring.reset(0);
+    fallPitchSpring.reset(0);
 
     focusOffsetYaw = 0;
     focusOffsetPitch = 0;
@@ -481,9 +483,17 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     const headHoriz = Math.hypot(toHead.x, toHead.z);
     const headDist = toHead.length();
     const focusTargetYaw = headHoriz > 0.2 ? Math.atan2(-toHead.x, -toHead.z) : orbitYaw;
-    // Slight upward bias so head sits in upper frame and player in lower third
-    const rawFocusPitch = headDist > 0.5 ? Math.atan2(toHead.y - 1.5, Math.max(2.0, headHoriz)) : 0;
-    const focusTargetPitch = clamp(rawFocusPitch, -38 * DEG2RAD, maxPitch);
+    // Frame BOTH player (lower third) and creature head (upper third) together:
+    // center pitch partway between player-to-camera elevation (~10 deg) and head elevation,
+    // capped so the player never drops off the bottom edge of the vertical frustum.
+    const rawHeadPitch = headDist > 0.5 ? Math.atan2(toHead.y, Math.max(2.0, headHoriz)) : 0;
+    const halfFovRad = (fovSpring.value * 0.5) * DEG2RAD;
+    const maxPitchKeepingPlayerVisible = 10 * DEG2RAD + halfFovRad * 0.62;
+    const focusTargetPitch = clamp(
+      Math.min(rawHeadPitch * 0.72, maxPitchKeepingPlayerVisible),
+      -34 * DEG2RAD,
+      maxPitch,
+    );
 
     // When focus is active, slowly bring base orbit toward focus angle so releasing focus doesn't jump back abruptly
     if (focusW > 0.25 && input.focus) {
@@ -493,7 +503,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       orbitPitch = clamp(orbitPitch + syncPitch, MIN_PITCH_RAD, maxPitch);
     }
 
-    // --- 5. Contextual Framing (60-250 m vista framing, incoming limb widen, falls) ---
+    // --- 5. Contextual Framing (60-250 m full-body framing, incoming limb widen, high falls) ---
     toCreature.copy(creature.centreOfMass).sub(pivot);
     const creatureDist = toCreature.length();
     camForward.set(
@@ -502,30 +512,41 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       -Math.cos(orbitYaw) * Math.cos(orbitPitch),
     );
     const lookAtCreatureDot = creatureDist > 1e-3 ? toCreature.dot(camForward) / creatureDist : 0;
-    const creatureInView = lookAtCreatureDot > 0.45;
+    const creatureInView = lookAtCreatureDot > 0.42;
 
     let targetFramePitch = 0;
     let targetFrameDist = 0;
     let targetFrameFov = 0;
 
-    // Approaching creature in view from 60-250 m: keep whole 65 m silhouette in frame subtly (never fight active look!)
+    // Approaching creature in view from 60-250 m: keep its entire 65 m silhouette (feet to yoke) in frame subtly.
     const lookIdleFactor = smoothstep(0.25, 1.0, timeSinceLookInput);
     if (!onCreature && creatureDist >= 55 && creatureDist <= 260 && creatureInView) {
-      const rangeWeight = smoothstep(55, 78, creatureDist) * (1 - smoothstep(220, 260, creatureDist));
-      const viewWeight = smoothstep(0.45, 0.82, lookAtCreatureDot);
+      const rangeWeight = smoothstep(55, 75, creatureDist) * (1 - smoothstep(225, 260, creatureDist));
+      const viewWeight = smoothstep(0.42, 0.78, lookAtCreatureDot);
       const w = rangeWeight * viewWeight * (1 - focusW);
 
-      // Creature midpoint is roughly +32 m above base; ideal pitch lifts gently to center the silhouette
-      const midY = creature.centreOfMass.y - pivot.y;
-      const idealPitch = clamp(Math.atan2(midY, Math.max(30, creatureHorizDist)) * 0.72, -10 * DEG2RAD, 32 * DEG2RAD);
-      // Angular height of 65 m body at creatureDist: ensure vertical FOV comfortably encompasses it
-      const neededFovDeg = 2 * Math.atan2(36, creatureDist) * RAD2DEG + 10;
-      const extraFov = clamp(neededFovDeg - BASE_FOV_CRUISE, 0, 8);
+      // Creature spans roughly from base (headY - 51) up to yoke crown (headY + 15) = 66 m.
+      const baseY = creature.headPosition.y - 51;
+      const crownY = creature.headPosition.y + 15;
+      const hDist = Math.max(30, creatureHorizDist);
+      const lowAngle = Math.atan2(baseY - pivot.y, hDist);
+      const highAngle = Math.atan2(crownY - pivot.y, hDist);
+      // Center silhouette slightly above horizon with sky margin above yoke
+      const idealPitch = clamp((lowAngle + highAngle) * 0.5 + 2.5 * DEG2RAD, -6 * DEG2RAD, 30 * DEG2RAD);
+      const angularSpanDeg = (highAngle - lowAngle) * RAD2DEG;
+      const extraFov = clamp(angularSpanDeg * 1.28 - BASE_FOV_CRUISE, 0, 10);
 
-      targetFramePitch = clamp((idealPitch - orbitPitch) * 0.35, -10 * DEG2RAD, 14 * DEG2RAD) * w * lookIdleFactor;
-      targetFrameDist = 1.15 * w;
+      targetFramePitch = clamp((idealPitch - orbitPitch) * 0.85, -8 * DEG2RAD, 22 * DEG2RAD) * w * lookIdleFactor;
+      targetFrameDist = 1.25 * w;
       targetFrameFov = extraFov * w;
     }
+
+    // High fall contextual framing: smoothly tilt down to reveal the landing area (yields immediately to manual look)
+    const targetFallPitch =
+      isFalling && !hasManualLook && !input.focus
+        ? clamp((-24 * DEG2RAD - orbitPitch) * lookIdleFactor, -28 * DEG2RAD, 0)
+        : 0;
+    const fallPitch = fallPitchSpring.step(targetFallPitch, 0.35, dt);
 
     // Incoming foot or hand proximity widen
     let limbThreat = 0;
@@ -571,7 +592,9 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       targetDist += clamp(Math.abs(player.velocity.y) * 0.14, 0.8, 2.8);
     }
     if (focusW > 0.01) {
-      targetDist = lerp(targetDist, onCreature ? 8.2 : 5.4, focusW);
+      // Slightly wider framing in Focus when looking steeply up at the head so both figures breathe in frame
+      const steepFocusBonus = smoothstep(18 * DEG2RAD, 52 * DEG2RAD, rawHeadPitch);
+      targetDist = lerp(targetDist, onCreature ? 8.4 : 5.6 + steepFocusBonus * 1.4, focusW);
     }
     // Under creature looking up: pull slightly closer horizontally while dropping low near ground
     targetDist = lerp(targetDist, Math.max(3.6, targetDist - 0.55), underFactor * smoothstep(35 * DEG2RAD, 80 * DEG2RAD, orbitPitch));
@@ -586,7 +609,9 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     const speedFov = smoothstep(5.5, 16, horizSpeed) * 8.5;
     const fallFov = isFalling ? smoothstep(5, 22, -player.velocity.y) * 11.5 : 0;
-    let targetFov = lerp(BASE_FOV_CRUISE, BASE_FOV_VISTA, vistaBlend) + Math.max(speedFov, fallFov) + frameFov;
+    const focusSteepFov = focusW * smoothstep(20 * DEG2RAD, 55 * DEG2RAD, rawHeadPitch) * 7.5;
+    let targetFov =
+      lerp(BASE_FOV_CRUISE, BASE_FOV_VISTA, vistaBlend) + Math.max(speedFov, fallFov) + frameFov + focusSteepFov;
     if (onCreature) targetFov = Math.max(targetFov, 52 + frameFov);
     targetFov = clamp(targetFov, BASE_FOV_VISTA, MAX_FOV_ACTION) + cfg.fovOffset;
     targetFov = clamp(targetFov, 36, 78);
@@ -605,7 +630,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       orbitYaw + shortestAngleDelta(orbitYaw, focusYawWithOffset) * focusW + nudgeYawSpring.value,
     );
     const baseTargetPitch = clamp(
-      lerp(orbitPitch, focusPitchWithOffset, focusW) + framePitch + nudgePitchSpring.value,
+      lerp(orbitPitch, focusPitchWithOffset, focusW) + framePitch + fallPitch + nudgePitchSpring.value,
       MIN_PITCH_RAD,
       maxPitch,
     );
@@ -630,13 +655,39 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     const sinY = Math.sin(renderYaw);
     const cosY = Math.cos(renderYaw);
 
-    camBack.set(sinY * cosP, -sinP, cosY * cosP);
     camRight.set(cosY, 0, -sinY);
 
-    desiredPos
-      .copy(pivot)
-      .addScaledVector(camBack, desiredDistance)
-      .addScaledVector(camRight, currentShoulder);
+    // When pitching UP near the ground (looking up at the 65 m Tenor or Focus mode),
+    // slide the camera back and low along the ground rather than stabbing the arm underground into the player's spine.
+    let horizDist = desiredDistance * cosP;
+    let vertOffset = -desiredDistance * sinP;
+    if (renderPitch > 0) {
+      // At mid upward angles (Focus / approaching giant), keep comfortable distance so player stays in lower third;
+      // at extreme 75-85 deg right under the giant, tuck slightly closer so the silhouette rises vertically overhead.
+      const extremeUp = smoothstep(58 * DEG2RAD, 84 * DEG2RAD, renderPitch);
+      const minLowHoriz =
+        lerp(2.4, 2.8, underFactor) * smoothstep(8 * DEG2RAD, 42 * DEG2RAD, renderPitch) * lerp(1, 0.72, extremeUp);
+      horizDist = Math.max(horizDist, Math.min(desiredDistance * 0.82, minLowHoriz));
+    }
+
+    desiredPos.set(
+      pivot.x + sinY * horizDist + camRight.x * currentShoulder,
+      pivot.y + vertOffset,
+      pivot.z + cosY * horizDist + camRight.z * currentShoulder,
+    );
+
+    // Clamp desired camera height above local terrain before whisker casting so upward views skim smoothly
+    // low along the meadow behind the player instead of colliding with the floor at 0.3 m distance.
+    const desiredGroundY = world.terrainHeight(desiredPos.x, desiredPos.z);
+    const minSkimY = (Number.isFinite(desiredGroundY) ? desiredGroundY : -Infinity) + occlusion.clearRadius + 0.16;
+    if (desiredPos.y < minSkimY) {
+      desiredPos.y = minSkimY;
+    }
+
+    // Recompute unit direction from pivot to ground-clamped desiredPos so occlusion pulls along the true sightline
+    camBack.copy(desiredPos).sub(pivot);
+    const effectiveDesiredDist = Math.max(occlusion.minDistance, camBack.length());
+    camBack.multiplyScalar(1 / effectiveDesiredDist);
 
     const occ = occlusion.solveWhiskers(world, pivot, desiredPos, camVelocity);
 
@@ -668,12 +719,10 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     // - Moving creature limbs: rely primarily on fade list + gentle speed-capped pull-in (no 12 m/s snap!).
     let targetSafeDist = occ.safeStaticDistance;
     if (occ.safeMovingDistance < targetSafeDist) {
-      // Gently bias inward slightly for sustained moving occlusion, never snapping abruptly
       targetSafeDist = Math.min(targetSafeDist, Math.max(occ.safeMovingDistance, occDistSpring.value - 6.5 * dt));
     }
 
     if (targetSafeDist < occDistSpring.value) {
-      // Fast pull-in for static obstacles (instant clamp against static ray hit so we never clip behind walls)
       const pullTime = occ.safeStaticDistance < occDistSpring.value ? 0.03 : 0.16;
       occDistSpring.step(targetSafeDist, pullTime, dt);
       if (occDistSpring.value > occ.safeStaticDistance) {
@@ -681,17 +730,11 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
         occDistSpring.velocity = Math.min(0, occDistSpring.velocity);
       }
     } else {
-      // Slow ease-out so passing columns or swaying limbs never causes camera pumping
       occDistSpring.step(targetSafeDist, 0.52, dt);
     }
 
-    const actualDist = clamp(occDistSpring.value, occlusion.minDistance, desiredDistance);
-    const shoulderRatio = desiredDistance > 1e-3 ? clamp(actualDist / desiredDistance, 0, 1) : 1;
-
-    resolvedPos
-      .copy(pivot)
-      .addScaledVector(camBack, actualDist)
-      .addScaledVector(camRight, currentShoulder * shoulderRatio);
+    const actualDist = clamp(occDistSpring.value, occlusion.minDistance, effectiveDesiredDist);
+    resolvedPos.copy(pivot).addScaledVector(camBack, actualDist);
 
     // Final penetration guarantee (terrain + static meshes + moving 12 m/s creature colliders)
     occlusion.resolvePenetration(world, resolvedPos, pivot);

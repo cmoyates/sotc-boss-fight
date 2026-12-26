@@ -157,11 +157,11 @@ export function createScriptedPlayer(createVisuals = true): ScriptedPlayerContro
       mode = 'ground';
       landedTriggered = false;
     } else if (time < 11.0) {
-      // Phase 2: Fast colonnade weave between stone pillars (z = 42 -> 8)
+      // Phase 2: Fast colonnade weave close past stone pillars (aisle clear x = 9.7..14.3)
       currentPhase = 'colonnade';
       const u = (time - 5.0) / 6.0;
       const z = 42 - u * 34;
-      const x = 12 + Math.sin(u * Math.PI * 3.2) * 3.1;
+      const x = 12 + Math.sin(u * Math.PI * 3.0) * 1.85;
       const y = world.terrainHeight(x, z);
       // Small hop around u = 0.55 to exercise lazy vertical hop spring
       const hopPhase = (u - 0.52) / 0.14;
@@ -229,14 +229,14 @@ export function createScriptedPlayer(createVisuals = true): ScriptedPlayerContro
       strain = 0.25 + 0.25 * Math.sin(time * 2.1);
       up.set(0, 1, 0).lerp(tmpNormal, 0.25).normalize();
     } else if (time < 51.0) {
-      // Phase 6: High hang near the top of the chest (~46 m) while forearmR sweeps at 12+ m/s!
+      // Phase 6: High hang on exterior front-right chest surface (~46 m) while forearmR sweeps at 12+ m/s across sightline
       currentPhase = 'hang_sweep';
       onFrame = 'chest';
       const boneMat = creature.boneMatrix('chest');
       const u = (time - 42.0) / 9.0;
-      tmpLocal.set(-2.4 + Math.sin(u * Math.PI) * 1.6, 2.2, 5.4);
+      tmpLocal.set(-3.2 + Math.sin(u * Math.PI) * 1.2, 2.2, 6.25);
       position.copy(tmpLocal).applyMatrix4(boneMat);
-      tmpNormal.set(-0.2, 0.1, 1).normalize().transformDirection(boneMat);
+      tmpNormal.set(-0.35, 0.1, 1).normalize().transformDirection(boneMat);
       supportHit.point.copy(position);
       supportHit.normal.copy(tmpNormal);
       supportHit.frame = creature.frame('chest');
