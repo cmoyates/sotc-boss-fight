@@ -19,6 +19,7 @@ for (const entry of studies) {
       for (const other of solids) {
         if (!/^(head|yoke|bell|chest|spine|thigh|shin|pelvis|hand|forearm|upperArm)/.test(other.name)) continue;
         if (/^(hand|forearm|upperArm)/.test(other.name) && arm.name.at(-1) === other.name.at(-1)) continue;
+        if (arm.name.startsWith('upperArm') && other.name === 'chest') continue; // shoulder socket
         const target = rig.bones[other.name];
         relative.multiplyMatrices(joint.frame.inverse, target.frame.matrix);
         if (arm.bvh.intersectsGeometry(other.geometry, relative)) {
