@@ -126,6 +126,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     s.albedo = mix(metal, verdigris, patina) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5); s.normal = normalize(mix(n2, ln, 0.35));
   } else if (id == 9) { s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6); s.roughness = 0.82;
   } else if (id == 10) { float grain = texture(uDetail, vec2(p.x + p.z, p.y * 0.12) * 1.7).b; s.albedo = mix(vec3(0.115, 0.085, 0.06), vec3(0.30, 0.245, 0.185), grain * 0.75 + edge * 0.3); s.roughness = 0.86;
+  } else if (id == 11) { // stone that has not seen the light until now
+    s.albedo = mix(vec3(0.62, 0.43, 0.25), vec3(0.76, 0.60, 0.40), fine.x) * (0.62 + 0.38 * ao) * (0.88 + 0.24 * micro.x); s.albedo = mix(s.albedo, vec3(0.30, 0.19, 0.105), crevice * 0.6); s.roughness = 0.94;
   } else if (id == 3) { s.albedo = mix(vec3(0.21, 0.205, 0.195), stone * 0.72, 0.42); }
   // Moss creeps in from its painted mask through the height detail, so its border is never a smooth gradient.
   float cover = smoothstep(0.42, 0.62, moss + (fine.x - 0.5) * 0.55 + (large.x - 0.5) * 0.35 + crevice * 0.18);

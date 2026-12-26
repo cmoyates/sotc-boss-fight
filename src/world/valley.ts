@@ -10,6 +10,7 @@ interface Layout {
   birds: [number, number, number][];
   trees: [number, number, number][];
   obstacles: Obstacle[];
+  practiceStay?: { position: number[]; direction: number[] };
 }
 export interface Valley extends StageData { layout: Layout; spawn: Vector3; spawnYaw: number }
 

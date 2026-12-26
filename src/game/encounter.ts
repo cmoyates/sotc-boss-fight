@@ -8,6 +8,8 @@ import type { Pipeline } from '../render/pipeline';
 import { globals } from '../render/globals';
 import type { CreatureVisual } from '../world/creatureVisual';
 import type { PlayerSystem, Stay } from './playerSystem';
+import type { PracticeStay } from './practice';
+import type { Ruin } from './ruin';
 
 const ease = (value: number, target: number, rate: number, dt: number) => value + (target - value) * (1 - Math.exp(-rate * dt));
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -44,6 +46,7 @@ export class Encounter {
   constructor(
     private readonly events: EventBus, private readonly creature: Creature, private readonly player: PlayerSystem,
     private readonly visual: CreatureVisual, private readonly pipeline: Pipeline, private readonly places: Places,
+    private readonly practice: PracticeStay | null, private readonly ruin: Ruin,
   ) {
     const { view } = creature;
     this.stays = STAYS.map((spec) => ({
@@ -51,8 +54,9 @@ export class Encounter {
       localDirection: new Vector3(...spec.dir).normalize(), length: spec.length, progress: 0,
     }));
     this.tongue = { name: 'tongue', frame: view.frame('tongue'), localPosition: new Vector3(0, -7.6, 0.75), localDirection: new Vector3(0, -0.55, 0.83).normalize(), length: 2.4, progress: 0 };
-    player.setStays([...this.stays]);
+    player.setStays(this.available());
     player.onDraw = (name) => {
+      if (name === 'practice') { if (this.practice!.stay.progress >= 1) { this.practice!.drawn(this.ruin); player.setStays(this.available()); } return; }
       const stay = name === 'tongue' ? this.tongue : this.stays.find((s) => s.name === name)!;
       if (stay.progress >= 1) { this.creature.setDrawn(name as StayName); player.setStays(this.available()); } else this.creature.pullStay(name as StayName, stay.progress);
     };
@@ -66,7 +70,7 @@ export class Encounter {
   }
   get count(): number { const { drawn } = this.creature.view; return +drawn.knee + +drawn.shoulder + +drawn.crown; }
   private available(): Stay[] {
-    const left = this.stays.filter((stay) => stay.progress < 1);
+    const left = this.stays.filter((stay) => stay.progress < 1); if (this.practice && this.practice.stay.progress < 1) left.push(this.practice.stay);
     return this.stage === 'surrender' && this.tongueOffered && this.tongue.progress < 1 ? [this.tongue] : left;
   }
   get tongueOffered(): boolean { return this.kneeling > SETTLE; }
@@ -87,7 +91,7 @@ export class Encounter {
   }
 
   step(dt: number, input: InputFrame): void {
-    this.stageTime += dt;
+    this.stageTime += dt; this.practice?.step(dt);
     const { view } = this.creature, position = this.player.view.position;
     if (this.stage === 'surrender') {
       // It walks to the water first. Until it has knelt there, the bell stays out of reach.
@@ -124,6 +128,7 @@ export class Encounter {
   /** Wind, sky and light. The wind is the creature's breath: it swells and falls with it and stops when it stops. */
   render(dt: number, sky: Sky): void {
     if (this.arrival < 1) this.arrival = Math.min(1, this.arrival + dt / this.arrivalSeconds);
+    this.practice?.render();
     const { view } = this.creature, over = this.stage === 'silence' || this.stage === 'choice' || this.stage === 'leave', t = this.stageTime;
     const breath = 0.86 + 0.24 * Math.sin(view.breath * Math.PI * 2) + 0.45 * view.distress;
     const inhale = this.stage === 'leave' ? smooth(1.2, 11, t) : 0;

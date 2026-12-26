@@ -9,7 +9,7 @@ import { createMaterial, createSculptMaterial, SCULPT_SURFACE, trackMotion, type
 import { FAR_LAYER, NEAR_LAYER, type Shadows } from '../render/shadows';
 
 /** A part that has just left the body, drawn in world space from now on. */
-export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate'; name: string; bone: string }
+export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate'; name: string; bone: string | null }
 
 interface PartInfo { bone: string; breakable: boolean; optional: boolean }
 

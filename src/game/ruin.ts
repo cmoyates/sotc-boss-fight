@@ -115,15 +115,15 @@ export class Ruin {
   }
 
   /** A plate or a stay leaves the body with the speed the body had. */
-  private release({ mesh, shadow, kind, bone }: ReleasedPart): void {
-    const { bodies, emitters } = this.destruction, frame = this.creature.view.frame(bone), geometry = mesh.geometry;
+  release({ mesh, shadow, kind, bone }: ReleasedPart): void {
+    const { bodies, emitters } = this.destruction, frame = bone ? this.creature.view.frame(bone) : null, geometry = mesh.geometry;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
-    geometry.boundingBox!.getSize(size); geometry.boundingBox!.getCenter(centre).applyMatrix4(mesh.matrixWorld);
     mesh.matrixWorld.decompose(position, turn, scale);
-    position.setFromMatrixPosition(frame.matrix); away.subVectors(centre, position); away.y = 0; away.normalize();
+    geometry.boundingBox!.getSize(size).multiply(scale); geometry.boundingBox!.getCenter(centre).applyMatrix4(mesh.matrixWorld);
+    if (frame) position.setFromMatrixPosition(frame.matrix); else position.copy(this.player.view.position); away.subVectors(centre, position); away.y = 0; away.normalize();
     let id: number;
     if (kind === 'stay') { // a bronze pin with a ring: long, heavy, never breaks, stays where it lands
-      id = bodies.spawn(DRUM, centre, turn, 1.5, size.y, 1.5, 3600);
+      id = bodies.spawn(DRUM, centre, turn, size.x * 0.6, size.y, size.x * 0.6, 3600);
       if (id < 0) return;
       bodies.setMaterial(id, 0.5, 0.22, 0.04); away.set(0, 1, 0).applyQuaternion(turn).multiplyScalar(4);
     } else {
@@ -135,8 +135,10 @@ export class Ruin {
       if (id < 0) return;
       bodies.setBreakSpeed(id, 7); away.multiplyScalar(2.6);
     }
-    frame.velocityAt(centre, velocity).add(away);
-    bodies.setVelocity(id, velocity, still.copy(frame.angularVelocity)); bodies.setGhost(id, 0.6);
+    if (frame) frame.velocityAt(centre, velocity).add(away); else velocity.copy(away).multiplyScalar(0.5);
+    // Without a moving body to throw it, it topples off to one side.
+    if (frame) still.copy(frame.angularVelocity); else still.set(1.1, 0.2, 0.7);
+    bodies.setVelocity(id, velocity, still); bodies.setGhost(id, 0.6);
     this.view.follow(id, mesh, shadow); emitters.shedChips(frame, centre, away.normalize(), kind === 'stay' ? 14 : 22, 1.6, 0.5, 3);
   }
 
