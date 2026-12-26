@@ -265,7 +265,7 @@ export class Mixer {
     glide(this.buses.world.gain, duck('world') * this.life * (1 - 0.35 * this.contact), 0.03);
     // When the wind has stopped there is nothing left to carry an echo, only stone nearby.
     glide(this.spaces.valley.output.gain, (0.25 + 0.75 * this.life) * (1 - 0.55 * this.contact) * 0.5, 0.4);
-    glide(this.spaces.ribcage.output.gain, 0.22 * Math.max(this.insideChest, this.contact * 0.35) * this.life, 0.2);
+    glide(this.spaces.ribcage.output.gain, 0.18 * Math.max(this.insideChest, this.contact * 0.35) * this.life, 0.2);
 
     // Twenty times a second is plenty for things that move at walking pace, however large they are.
     for (const voice of this.voices.values()) if ((voice.id + this.frame) % 3 === 0) this.placeVoice(voice, false);
