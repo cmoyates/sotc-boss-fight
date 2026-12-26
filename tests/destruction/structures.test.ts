@@ -4,7 +4,7 @@ import { createEventBus } from '../../src/core/events';
 import { Frame, World, makeHit } from '../../src/physics/world';
 import { ASLEEP, AWAKE, FREE } from '../../src/world/destruction/bodies';
 import { Destruction } from '../../src/world/destruction';
-import { STEP, count, upright, wall, worldOf } from './scene';
+import { STEP, count, totalEnergy, upright, wall, worldOf } from './scene';
 
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 function setup(world: World = worldOf()) {
@@ -61,6 +61,7 @@ describe('leaning pillar', () => {
       const p = v().setFromMatrixPosition(frame.matrix); extent.push(p.x.toFixed(1)); expect(p.y).toBeGreaterThan(1.2); expect(frame.velocityAt(p, v()).length()).toBe(0);
       if (world.raycast(v(p.x, 12, p.z), v(0, -1, 0), 20, hit) && hit.frame === frame) standable++;
     }
+    const sideways = pillar.frames.slice(1).map((f) => Math.abs(f.matrix.elements[14]!)); expect(Math.max(...sideways)).toBeGreaterThan(1.5);
     console.log(`asleep ${(slept - landed).toFixed(1)} s after landing; drums at x = ${extent.join(' ')}; most dangerous ${danger.toFixed(1)} m/s`);
     expect(slept - landed).toBeLessThan(12); expect(slept).toBeGreaterThan(0); expect(standable).toBe(pillar.frames.length - 1); expect(danger).toBeGreaterThan(8);
     destruction.reset(); expect(pillar.state).toBe('intact');
@@ -74,9 +75,11 @@ describe('campanile top', () => {
     const tower = destruction.addTower('t', { base: v(0, 40, 0) });
     tower.hit(v(4, 45, 0), v(-3e4, 0, 0)); run(destruction, 1); expect(tower.state).toBe('intact');
     const at = v(4.2, 45, 0.5); tower.hit(at, v(-6e5, 0, 0));
+    let highest = 0, energy = totalEnergy(destruction.bodies), rise = 0;
     let tilted = 0, fell = 0, broke = 0, slept = 0, lowest = 1; const up = v();
     run(destruction, 40, (t) => {
       up.set(0, 1, 0).transformDirection(tower.platform.frame.matrix); if (tower.state !== 'broken') lowest = Math.min(lowest, up.y);
+      if (tower.state !== 'broken') { highest = Math.max(highest, tower.platform.frame.matrix.elements[13]!); const now = totalEnergy(destruction.bodies); rise = Math.max(rise, now - energy); energy = Math.min(energy, now); }
       if (!tilted && up.y < 0.995) tilted = t;
       if (!fell && tower.platform.frame.bodyId >= 0) fell = t;
       if (!broke && tower.state === 'broken') broke = t;
@@ -86,6 +89,8 @@ describe('campanile top', () => {
     const order = tower.looseOrder.map((i) => tower.blockCentres[i]!.distanceTo(at)); let inversions = 0;
     for (let i = 1; i < order.length; i++) if (order[i]! < order[i - 1]! - 0.15) inversions++;
     console.log(`tilts at ${tilted.toFixed(2)} s, falls free at ${fell.toFixed(2)} s, breaks at ${broke.toFixed(2)} s, asleep ${(slept - broke).toFixed(1)} s later; order inversions ${inversions}/${order.length}; breaks ${breaks.map((b) => b.size.toFixed(1))}`);
+    console.log(`platform never above ${highest.toFixed(2)} m (rests at 49.40), largest energy rise ${((rise / energy) * 100).toFixed(3)} %`);
+    expect(highest).toBeLessThan(49.6);
     expect(order.length).toBe(60); expect(inversions).toBe(0); expect(tilted).toBeGreaterThan(0); expect(fell).toBeGreaterThan(tilted); expect(broke).toBeGreaterThan(fell); expect(slept - broke).toBeLessThan(12);
     destruction.reset(); run(destruction, 1); expect(tower.state).toBe('intact');
     const hit = makeHit(); expect(world.raycast(v(0, 60, 0), v(0, -1, 0), 30, hit)).toBe(true); expect(hit.frame).toBe(tower.platform.frame); expect(hit.point.y).toBeCloseTo(49.8, 3);

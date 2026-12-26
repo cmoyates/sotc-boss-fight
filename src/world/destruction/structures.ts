@@ -151,9 +151,14 @@ export class ToppleStructure implements Structure {
     for (let i = 0; i < this.drums.length; i++) {
       const id = this.bodyIds[i]!;
       bodies.getPosition(id, pose); hinge.velocityAt(pose, velocity);
-      // Small differences open the joints.
-      velocity.addScaledVector(hinge.axis, random.signed() * 0.5).addScaledVector(hinge.toward, random.signed() * 0.4);
-      bodies.makeDynamic(id, velocity, hinge.spin); this.drums[i]!.attach(id, dt);
+      // The joints open: drums spread along the pillar, slew and roll apart, the far ones most.
+      const share = (i + 0.5) / this.drums.length;
+      const fall = velocity.length();
+      velocity.multiplyScalar(0.6).addScaledVector(hinge.axis, random.signed() * (0.8 + 0.16 * fall)).addScaledVector(hinge.toward, 0.2 * fall + random.signed() * 0.7);
+      velocity.y += 0.6 * fall + random.next() * 0.12 * fall; // the blow is spent; what is left throws the drum about
+      arm.copy(hinge.spin).multiplyScalar(0.4).addScaledVector(UP, random.signed() * (0.3 + 1.1 * share));
+      bodies.setSolitary(id, 0.35);
+      bodies.makeDynamic(id, velocity, arm); this.drums[i]!.attach(id, dt);
       if (i % 2 === 0) emitters.shedChips(null, pose, UP, 5, this.radius, 0.45, 2.5);
     }
     this.hinge.transform(this.centre, this.restTurn, pose, turn);
@@ -186,10 +191,15 @@ export interface CrumbleOptions {
   toughness?: number;
 }
 
+/** The platform is let go early: the script knows nothing of the blocks it would sink into. */
+const RELEASE_ANGLE = 0.2;
 const HIT_REACH = 4.5; // m over which a hit fades
 const CRACK_SPEED = 9, CASCADE_SPEED = 3.5; // m/s
 
-/** Four walls of blocks carrying a platform. Loosens from the hit outward; the platform tips to the weak side and falls. */
+/**
+ * Four walls of blocks carrying a platform. Loosens from the hit outward; the platform tips to the weak side and falls.
+ * Now and then the platform comes to rest whole on the rubble; it can still be stood on, and still breaks if it falls later.
+ */
 export class CrumbleTower implements Structure {
   state: StructureState = 'intact';
   readonly platform: SolidPiece;
@@ -271,11 +281,11 @@ export class CrumbleTower implements Structure {
     const { bodies, random, emitters } = this.context;
     this.loose[i] = 1; this.looseCount++; this.looseOrder.push(i); this.blockColliders[i]!.enabled = false;
     const id = this.bodyIds[i]!, centre = this.blockCentres[i]!, distance = centre.distanceTo(this.hitPoint), near = Math.exp(-distance / HIT_REACH);
-    // Outward with a share of the blow; a block far from the hit only slips out.
-    arm.copy(centre).sub(this.platformRest).setY(0).normalize();
-    velocity.copy(this.hitDirection).multiplyScalar(3.5 * near).addScaledVector(arm, random.range(0.3, 1.1));
+    // Dry masonry would just stand there, so each block is squeezed out of the wall; about one in five drops inside.
+    arm.set(0, 0, 1).applyQuaternion(this.blockTurn[i]!);
+    velocity.copy(this.hitDirection).multiplyScalar(3.5 * near).addScaledVector(arm, random.next() < 0.2 ? -random.range(0.8, 1.6) : random.range(1.5, 3));
     bodies.makeDynamic(id, velocity, arm.set(random.signed(), random.signed(), random.signed()).multiplyScalar(0.8));
-    bodies.setGhost(id, 0.1);
+    bodies.setSolitary(id, 0.45);
     bodies.wakeNear(centre.x, centre.y, centre.z, 1.5);
     if (this.looseCount % 3 === 0) emitters.shedChips(null, centre, UP, 4, 0.8);
     if (this.course[i] === this.courses - 1) { this.topLoose++; this.weakSide.add(arm.copy(centre).sub(this.platformRest).setY(0).normalize()); }
@@ -298,11 +308,12 @@ export class CrumbleTower implements Structure {
   }
 
   private movePlatform(dt: number): void {
-    if (this.state === 'broken') { for (const quarter of this.quarters) quarter.sync(dt); return; }
+    for (const quarter of this.quarters) quarter.sync(dt);
     if (this.platformBody < 0) return;
     const { bodies } = this.context, hinge = this.hinge;
     if (this.platform.frame.bodyId >= 0) {
       this.platform.sync(dt);
+      if (this.state === 'falling' && bodies.isAsleep(this.platformBody)) this.state = 'broken'; // came to rest whole on the rubble
       // Jostling with the blocks still under it must not break it before it has really fallen.
       if (this.time - this.freeAt > 0.7 && this.freeAt >= 0) { bodies.setBreakSpeed(this.platformBody, 6); this.freeAt = -1; }
       return;
@@ -329,7 +340,7 @@ export class CrumbleTower implements Structure {
       hinge.transform(this.platformRest, this.platformTurn, pose, turn);
       bodies.setPose(this.platformBody, pose, turn);
       this.platform.pose(matrix.compose(pose, turn, one), dt);
-      if (hinge.angle > 0.5 || this.topLoose === this.topCount) {
+      if (hinge.angle > RELEASE_ANGLE || this.topLoose === this.topCount) {
         hinge.velocityAt(pose, velocity);
         bodies.makeDynamic(this.platformBody, velocity, hinge.spin); bodies.setGhost(this.platformBody, 0.4); this.freeAt = this.time;
         this.platform.frame.bodyId = this.platformBody;

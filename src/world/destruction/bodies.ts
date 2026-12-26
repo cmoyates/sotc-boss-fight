@@ -21,6 +21,13 @@ export const PAIR_RADIUS = 0.6;
 const SMALL_RADIUS = 0.35;
 const SLOP = 0.004;
 const MAX_PUSH_SPEED = 3;
+/** Overlapping bodies part gently: a fast push would lift whatever lies on top. */
+const MAX_PAIR_PUSH_SPEED = 0.8;
+/**
+ * A moving frame has no mass, so a piece caught between it and the ground would build up impulses without limit and shoot
+ * out on release. Its push is capped at this many times the weight of the piece; beyond that the piece just sinks in.
+ */
+const FRAME_LOAD = 25;
 const RESTITUTION_SPEED = 0.7;
 const WAKE_SPEED = 0.25;
 const LOWEST = -2000;
@@ -52,11 +59,11 @@ export interface Danger { position: Vector3; velocity: Vector3; speed: number; m
 const X = 0, Q = 3, V = 7, W = 10, X0 = 13, Q0 = 16, INV_M = 20, INV_I = 21, SCALE = 24, RADIUS = 27, FRICTION = 28,
   RESTITUTION = 29, MASS = 30, QUIET = 31, CONTACT_TIME = 32, AGE = 33, BREAK_SPEED = 34, LIFE = 35, FADE = 36, R = 37, WI = 46,
   PV = 52, PW = 55, COOLDOWN = 58, WET = 59, GHOST = 60, ROLLING = 61, THIN = 62, CLEAR = 63, STEP = 64, PHASE = 65,
-  DENSITY = 66, HALF = 67, LOAD = 70, IMPACT = 71, FULL_RATE = 72, EXPENDABLE = 73, PLANE_AGE = 74, ENERGY = 75, KINETIC = 76, STRIDE = 77;
+  DENSITY = 66, HALF = 67, LOAD = 70, IMPACT = 71, FULL_RATE = 72, EXPENDABLE = 73, PLANE_AGE = 74, ENERGY = 75, KINETIC = 76, SOLITARY = 77, STRIDE = 78;
 
 // Offsets into a contact record.
 const RA = 0, RB = 3, N = 6, T1 = 9, T2 = 12, MN = 15, M1 = 16, M2 = 17, LN = 18, L1 = 19, L2 = 20, LP = 21, SN = 22, S1 = 23,
-  S2 = 24, GAP = 25, PUSH = 26, VN0 = 27, MU = 28, REST = 29, CA = 30, IA = 39, CB = 48, IB = 57, CONTACT_STRIDE = 66;
+  S2 = 24, GAP = 25, PUSH = 26, VN0 = 27, MU = 28, REST = 29, CA = 30, IA = 39, CB = 48, IB = 57, CAP = 66, CONTACT_STRIDE = 67;
 
 // Offsets into `scratch`.
 const GN = 0, GROUND = 3, GAP_A = 4, GAP_B = 5, AXIS = 6, BEST = 9, PAIR_N = 10, CLOSING = 13, POINT = 14, PAIR_GAP = 17, MID = 18;
@@ -231,6 +238,9 @@ export class DebrisBodies {
   setBreakSpeed(id: number, speed: number): void { this.b[id * STRIDE + BREAK_SPEED] = speed; }
   /** Ignore colliders (not terrain) for a moment, for pieces born inside the part they fall off. */
   setGhost(id: number, seconds: number): void { this.b[id * STRIDE + GHOST] = seconds; }
+
+  /** Ignore other bodies for a moment, so packed masonry can come apart instead of locking. */
+  setSolitary(id: number, seconds: number): void { this.b[id * STRIDE + SOLITARY] = seconds; }
 
   /** Hold a body in place; it takes no part in the simulation until release or makeDynamic. */
   makeKinematic(id: number): void {
@@ -465,6 +475,7 @@ export class DebrisBodies {
     this.savePrevious(o);
     b[o + AGE]! += h; b[o + LOAD] = 0; b[o + IMPACT] = 0;
     if (b[o + GHOST]! > 0) b[o + GHOST]! -= h;
+    if (b[o + SOLITARY]! > 0) b[o + SOLITARY]! -= h;
     if (b[o + COOLDOWN]! > 0) b[o + COOLDOWN]! -= h;
     let gravity = GRAVITY;
     const water = this.world.waterHeight(b[o]!, b[o + 2]!), depth = water - (b[o + 1]! - radius);
@@ -543,7 +554,7 @@ export class DebrisBodies {
     const p = this.planes, n = hit.normal, q = hit.point;
     p[at] = n.x; p[at + 1] = n.y; p[at + 2] = n.z; p[at + 3] = n.x * q.x + n.y * q.y + n.z * q.z;
     if (hit.frame) hit.frame.velocityAt(q, velocityOut); else velocityOut.set(0, 0, 0);
-    p[at + 4] = velocityOut.x; p[at + 5] = velocityOut.y; p[at + 6] = velocityOut.z;
+    p[at + 4] = velocityOut.x; p[at + 5] = velocityOut.y; p[at + 6] = velocityOut.z; p[at + 7] = hit.frame ? 1 : 0;
   }
 
   private worldContacts(i: number, o: number): void {
@@ -610,15 +621,15 @@ export class DebrisBodies {
     const key = i * SLOTS + point * 2 + slot, b = this.b, c = this.c, o = i * STRIDE, k = this.contactCount * CONTACT_STRIDE, w = (i * MAX_POINTS + point) * 3;
     const points = this.worldPoints, warm = this.warm, scratch = this.scratch;
     for (let a = 0; a < 3; a++) { c[k + RA + a] = points[w + a]! - b[o + a]!; c[k + RB + a] = 0; c[k + LN + a] = warm[key * 3 + a]!; }
-    if (plane === PLANES_PER_BODY) for (let a = 0; a < 3; a++) { c[k + N + a] = scratch[GN + a]!; c[k + SN + a] = 0; }
-    else { const p = this.planes, q = (i * PLANES_PER_BODY + plane) * PLANE; for (let a = 0; a < 3; a++) { c[k + N + a] = p[q + a]!; c[k + SN + a] = p[q + 4 + a]!; } }
+    if (plane === PLANES_PER_BODY) for (let a = 0; a < 3; a++) { c[k + N + a] = scratch[GN + a]!; c[k + SN + a] = 0; c[k + CAP] = 0; }
+    else { const p = this.planes, q = (i * PLANES_PER_BODY + plane) * PLANE; for (let a = 0; a < 3; a++) { c[k + N + a] = p[q + a]!; c[k + SN + a] = p[q + 4 + a]!; } c[k + CAP] = p[q + 7]!; }
     c[k + GAP] = scratch[GAP_A + slot]!; c[k + MU] = b[o + FRICTION]!; c[k + REST] = b[o + RESTITUTION]!;
     this.addContact(i, -1, key);
   }
 
   /**
    * Finishes the record at the end of the list. The caller has filled in RA, RB, N, the surface velocity (in SN..S2), the
-   * gap in metres, friction, restitution and the warm-start impulses.
+   * gap in metres, friction, restitution, the warm-start impulses, and CAP = 1 when the surface belongs to a moving frame.
    */
   private addContact(a: number, partner: number, key: number): void {
     const index = this.contactCount++, c = this.c, k = index * CONTACT_STRIDE, b = this.b, o = a * STRIDE, h = b[o + STEP]!;
@@ -659,8 +670,9 @@ export class DebrisBodies {
       if (row === 0) c[k + VN0] = speed;
     }
     c[k + LP] = 0;
+    c[k + CAP] = c[k + CAP] === 0 ? Infinity : b[o + MASS]! * (GRAVITY * h * FRAME_LOAD + Math.max(0, -c[k + VN0]!) * 1.5);
     c[k + GAP] = gap > 0 ? gap / h : 0;
-    c[k + PUSH] = gap < -SLOP ? Math.min(MAX_PUSH_SPEED, (0.2 * (-gap - SLOP)) / h) : 0;
+    c[k + PUSH] = gap < -SLOP ? Math.min(partner >= 0 ? MAX_PAIR_PUSH_SPEED : MAX_PUSH_SPEED, (0.2 * (-gap - SLOP)) / h) : 0;
   }
 
   /** Applies the stored impulses of all three rows. */
@@ -692,7 +704,7 @@ export class DebrisBodies {
       const old = c[k + LN + row]!;
       let next = 0;
       if (row === 0) {
-        next = Math.max(0, old - c[k + MN]! * (speed + (rebound ? c[k + REST]! * c[k + VN0]! : c[k + GAP]!)));
+        next = Math.min(c[k + CAP]!, Math.max(0, old - c[k + MN]! * (speed + (rebound ? c[k + REST]! * c[k + VN0]! : c[k + GAP]!))));
         limit = c[k + MU]! * next;
       } else if (row === 1) { one = next = Math.max(-limit, Math.min(limit, old - c[k + M1]! * speed)); }
       else {
@@ -885,6 +897,7 @@ export class DebrisBodies {
 
   private collide(a: number, j: number): void {
     const b = this.b, o = a * STRIDE, p = j * STRIDE;
+    if (b[o + SOLITARY]! > 0 || b[p + SOLITARY]! > 0) return;
     const dx = b[o]! - b[p]!, dy = b[o + 1]! - b[p + 1]!, dz = b[o + 2]! - b[p + 2]!, reach = b[o + RADIUS]! + b[p + RADIUS]!;
     const scratch = this.scratch, h = Math.max(b[o + STEP]!, b[p + STEP]!);
     const closing = Math.sqrt((b[o + V]! - b[p + V]!) * (b[o + V]! - b[p + V]!) + (b[o + V + 1]! - b[p + V + 1]!) * (b[o + V + 1]! - b[p + V + 1]!) + (b[o + V + 2]! - b[p + V + 2]!) * (b[o + V + 2]! - b[p + V + 2]!)) * h + 0.02;
@@ -964,7 +977,7 @@ export class DebrisBodies {
       c[k + RA + e] = scratch[POINT + e]! - b[o + e]!; c[k + RB + e] = scratch[POINT + e]! - b[p + e]!; c[k + N + e] = scratch[PAIR_N + e]! * sign;
       c[k + SN + e] = 0; c[k + LN + e] = at < 0 ? 0 : this.oldPairValues[at + e]!;
     }
-    c[k + GAP] = scratch[PAIR_GAP]!; c[k + MU] = Math.sqrt(b[o + FRICTION]! * b[p + FRICTION]!); c[k + REST] = Math.min(b[o + RESTITUTION]!, b[p + RESTITUTION]!);
+    c[k + CAP] = 0; c[k + GAP] = scratch[PAIR_GAP]!; c[k + MU] = Math.sqrt(b[o + FRICTION]! * b[p + FRICTION]!); c[k + REST] = Math.min(b[o + RESTITUTION]!, b[p + RESTITUTION]!);
     this.addContact(a, j, key);
   }
 

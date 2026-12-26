@@ -11,7 +11,7 @@ const side = new Vector3(), across = new Vector3(), rotation = new Quaternion(),
 /** Speed at which a falling plate shatters. A 1.3 m drop is enough. */
 export const PLATE_BREAK_SPEED = 5;
 /** Largest number of loose pieces one footstep throws. */
-const HEAVE_PIECES = 46;
+const HEAVE_PIECES = 54;
 
 export class DebrisEmitters {
   constructor(private readonly bodies: DebrisBodies, private readonly random: Random, private readonly events: EventBus | null) {}
@@ -71,11 +71,11 @@ export class DebrisEmitters {
       // Outward from the nearest edge: normal of the superellipse.
       let nx = Math.sign(c) * Math.abs(c) ** 3 / halfWidth, nz = Math.sign(s) * Math.abs(s) ** 3 / halfLength;
       const length = Math.hypot(nx, nz); nx /= length; nz /= length;
-      const lively = Math.sqrt(impact) * (1 - scale * 0.7), out = r.range(1.2, 3.6) * lively;
-      velocity.set((nx * cos + nz * sin) * out + r.signed() * 0.4, r.range(2, 5) * lively, (-nx * sin + nz * cos) * out + r.signed() * 0.4);
+      const lively = Math.sqrt(impact) * (1 - scale * 0.7), out = r.range(1.6, 4.6) * lively;
+      velocity.set((nx * cos + nz * sin) * out + r.signed() * 0.4, r.range(2.4, 6.4) * lively, (-nx * sin + nz * cos) * out + r.signed() * 0.4);
       bodies.setVelocity(id, velocity, spin.set(r.signed(), r.signed(), r.signed()).multiplyScalar(6));
       if (clod) bodies.setMaterial(id, 0.9, 0.02, 0.18);
-      bodies.setExpendable(id, clod ? r.range(6, 14) : r.range(12, 26));
+      bodies.setExpendable(id, clod ? r.range(5, 10) : r.range(8, 16));
       made++;
     }
     return made;

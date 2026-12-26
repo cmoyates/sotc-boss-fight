@@ -169,7 +169,7 @@ function wornMesh(p: Polyhedron, look: Finish, random: Random): BufferGeometry {
     for (let i = 0; i < count; i++) {
       const before = inward[(i + count - 1) % count]!, after = inward[i]!;
       const corner = add(at(i), add(before, after), bevel / (1 + dot(before, after)));
-      const tilt = add(n, unit(sub(corner, centre)), 0.22);
+      const tilt = add(n, unit(sub(corner, centre)), 0.12);
       const id = put(corner, tilt, 1, 0.78, moss());
       cornerId.set(`${f}:${loop[i]}`, id);
       ring.push(id);
@@ -245,11 +245,11 @@ function fracturedShape(key: string, seed: number, look: Finish): PieceShape {
   for (let attempt = 0; attempt < 400; attempt++) {
     const random = new Random(seed * 7919 + attempt * 104729);
     let p = boxPolyhedron(0.5, random.range(0.3, 0.46), random.range(0.26, 0.42));
-    const cuts = 4 + random.integer(4);
+    const cuts = 5 + random.integer(4);
     for (let i = 0; i < cuts; i++) {
       const n = unit([random.signed(), random.signed(), random.signed()]);
       const support = Math.max(...p.vertices.map((v) => dot(v, n)));
-      p = cut(p, n, support * random.range(0.6, 0.86));
+      p = cut(p, n, support * random.range(0.52, 0.8));
     }
     const edges = p.faces.reduce((sum, loop) => sum + loop.length, 0) / 2;
     let shortest = Infinity;
