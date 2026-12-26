@@ -14,7 +14,7 @@ export const FAST_BLENDING = {
 } as const;
 
 const DROPS = 7000;
-const SPLASH_COLUMNS = 96, SPLASH_ROWS = 16;
+const SPLASH_COLUMNS = 64, SPLASH_ROWS = 10;
 
 const SCENE_DISTANCE = /* glsl */ `
 uniform sampler2D uDepth;
@@ -25,15 +25,15 @@ const DROP_VERTEX = /* glsl */ `${HEADER}${COMMON}${WIND}
 uniform mat4 projectionMatrix; uniform mat4 viewMatrix; uniform float uPixelAngle; uniform float uShelter; uniform vec3 uPlayerPosition; in vec3 position; in vec2 aSeed;
 out vec2 vQuad; out vec3 vWorld; flat out vec4 vDrop; flat out vec3 vCentre; // thinness, hanging 0..1, seed, distance
 void main() {
-  vec3 r = hash32(aSeed * 91.7), q = hash32(aSeed * 37.3 + 5.0); const vec3 SPAN = vec3(24.0, 16.0, 24.0); float falling = uRainMotion.z, pace = 0.85 + 0.3 * q.y;
+  vec3 r = hash32(aSeed * 91.7), q = hash32(aSeed * 37.3 + 5.0); const vec3 SPAN = vec3(17.0, 13.0, 17.0); float falling = uRainMotion.z, pace = 0.85 + 0.3 * q.y;
   vec3 p = r * SPAN; p.y -= uRainMotion.x * pace; p.xz += WIND_DIR * uRainMotion.y * (0.9 + 0.2 * q.z); p = mod(p - uCameraPosition + SPAN * 0.5, SPAN) - SPAN * 0.5;
   vec3 centre = uCameraPosition + p, velocity = vec3(WIND_DIR.x, 0.0, WIND_DIR.y) * uWindStrength * falling * mix(3.5, 7.5, uRainMotion.w) + vec3(0.0, -9.5 * pace * falling - 0.02, 0.0);
-  float eye = length(p), hanging = 1.0 - smoothstep(0.02, 0.35, falling), bead = 0.0028 + 0.0042 * q.x * q.x, streak = length(velocity) * 0.019;
-  vec3 along = normalize(velocity), side = normalize(cross(along, p / max(eye, 0.01))), over = mix(along, normalize(cross(side, p)), hanging); // a bead at rest is round from everywhere
-  float halfWidth = mix(0.0017, bead, hanging), halfLength = max(streak * 0.5, halfWidth), least = uPixelAngle * eye * mix(0.62, 0.9, hanging), width = max(halfWidth, least);
+  float eye = length(p), hanging = 1.0 - smoothstep(0.02, 0.35, falling), bead = 0.0036 + 0.0056 * q.x * q.x, streak = length(velocity) * (0.012 + 0.005 * q.y);
+  vec3 along = normalize(velocity), side = normalize(cross(p / max(eye, 0.01), along)), over = mix(along, normalize(cross(side, p)), hanging); // both streak and bead must face the lens
+  float halfWidth = mix(0.0017 + 0.0010 * q.x, bead, hanging), halfLength = max(streak * 0.5, halfWidth), least = uPixelAngle * eye * mix(0.62, 0.9, hanging), width = max(halfWidth, least);
   // Keep the lens clear, and leave the air round the climber's body free: they have already walked through it.
   vec2 fromPlayer = centre.xz - uPlayerPosition.xz; bool touching = hanging > 0.0 && dot(fromPlayer, fromPlayer) < 0.12 && abs(centre.y - uPlayerPosition.y - 0.4) < 1.1;
-  float fade = smoothstep(0.35, 1.1, eye) * smoothstep(12.0, 8.5, length(p.xz)) * smoothstep(8.0, 6.0, abs(p.y)) * mix(1.0, smoothstep(3.0, 9.0, eye), uShelter); if (touching || fade <= 0.0) width = halfLength = 0.0;
+  float fade = smoothstep(0.35, 1.1, eye) * (1.0 - smoothstep(6.5, 8.5, length(p.xz))) * (1.0 - smoothstep(5.0, 6.5, abs(p.y))) * mix(1.0, smoothstep(3.0, 9.0, eye), uShelter); if (touching || fade <= 0.0) width = halfLength = 0.0;
   vDrop = vec4(clamp(halfWidth / max(width, 1e-5), 0.0, 1.0) * fade, hanging, q.z, eye); vQuad = position.xy; vCentre = centre; vWorld = centre + side * position.x * width + over * position.y * max(halfLength, width); gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0));
 }`;
 
@@ -44,11 +44,11 @@ void main() {
   vec3 d = (vCentre - uCameraPosition) / eye; float mu = saturate(dot(d, uSunDirection)), shadow = sunShadowHard(vCentre) * cloudShadow(vCentre);
   // Falling: a smear of sky. A drop gathers light from everywhere, so it is as bright as the air above it.
   vec3 air = airColor(normalize(vec3(d.x, 0.45, d.z)), 4.0), glow = uSunColor * shadow * (0.012 + 0.22 * pow(mu, 9.0)); float across = 1.0 - vQuad.x * vQuad.x, ends = 1.0 - vQuad.y * vQuad.y;
-  float alpha = across * smoothstep(0.0, 0.5, ends) * 0.42 * vDrop.x; vec3 color = air * 1.15 + glow;
+  float alpha = across * ends * 0.36 * vDrop.x * mix(0.38, 1.0, smoothstep(0.9, 2.6, eye)); vec3 color = air * 1.22 + glow;
   if (vDrop.y > 0.0) { // Hanging: a lens that holds the valley upside down.
     float r2 = dot(vQuad, vQuad); vec3 n = vec3(vQuad, sqrt(max(0.0, 1.0 - r2))); vec4 centre = uViewProjection * vec4(vCentre, 1.0); vec2 middle = centre.xy / centre.w * 0.5 + 0.5, through = clamp(middle - vQuad * vec2(0.13, 0.22) * (0.5 + 0.8 * r2), 0.002, 0.998);
-    vec3 scene = textureLod(uColor, through, 0.0).rgb; vec3 bead = scene * mix(1.12, 0.30, smoothstep(0.45, 1.0, r2)) + air * 0.55 * pow(1.0 - n.z, 3.0); vec2 lit = vQuad - normalize(vec2(-0.4, 0.75)) * 0.55; bead += (air * 1.6 + glow * 5.0) * smoothstep(0.30, 0.0, length(lit));
-    float body = smoothstep(1.0, 0.80, r2) * vDrop.x * vDrop.x; color = mix(color, bead, vDrop.y); alpha = mix(alpha, body, vDrop.y); }
+    vec3 scene = textureLod(uColor, through, 0.0).rgb; vec3 bead = scene * mix(1.12, 0.30, smoothstep(0.45, 1.0, r2)) + air * 0.55 * pow(1.0 - n.z, 3.0); vec2 lit = vQuad - normalize(vec2(-0.4, 0.75)) * 0.55; bead += (air * 1.6 + glow * 5.0) * (1.0 - smoothstep(0.0, 0.42, length(lit)));
+    float body = (1.0 - smoothstep(0.63, 1.0, r2)) * vDrop.x; color = mix(color, bead, vDrop.y); alpha = mix(alpha, body, vDrop.y); }
   if (alpha < 0.004) discard; outColor = vec4(color * alpha, alpha);
 }`;
 
@@ -68,7 +68,7 @@ const SPLASH_VERTEX = /* glsl */ `${HEADER}${COMMON}
 uniform mat4 projectionMatrix; uniform mat4 viewMatrix; uniform sampler2D uStrikes; uniform float uBeat; uniform float uPixelAngle; in vec3 position; out vec2 vQuad; flat out vec4 vSplash; flat out vec3 vCentre; // age, seed, fade, distance
 void main() {
   int column = gl_InstanceID % ${SPLASH_COLUMNS}, row = gl_InstanceID / ${SPLASH_COLUMNS}; vec4 strike = texelFetch(uStrikes, ivec2(column, row), 0); float age = fract((uBeat - float(row)) / ${SPLASH_ROWS}.0), eye = distance(strike.xyz, uCameraPosition);
-  float size = strike.w * mix(0.018, 0.048, sqrt(age)), least = uPixelAngle * eye * 1.3, fade = size / max(size, least); size = max(size, least); if (strike.w == 0.0) size = 0.0;
+  float size = strike.w * mix(0.009, 0.032, sqrt(age)), least = uPixelAngle * eye * 1.3, fade = size / max(size, least); size = max(size, least); if (strike.w == 0.0) size = 0.0;
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec3 p = strike.xyz + right * position.x * size + vec3(0.0, 1.0, 0.0) * (position.y * 0.5 + 0.5) * size * 1.5;
   vQuad = position.xy; vCentre = strike.xyz; vSplash = vec4(age, fract(strike.w * 57.3), fade * smoothstep(26.0, 16.0, eye), eye); gl_Position = projectionMatrix * (viewMatrix * vec4(p, 1.0));
 }`;
@@ -77,10 +77,16 @@ const SPLASH_FRAGMENT = /* glsl */ `${FULL_FRAGMENT}${SCENE_DISTANCE}
 in vec2 vQuad; flat in vec4 vSplash; flat in vec3 vCentre; out vec4 outColor;
 void main() {
   vec2 screen = gl_FragCoord.xy / uResolution; if (sceneDistance(screen) < vSplash.w - 0.06) discard; float age = vSplash.x, seed = vSplash.y, light = 0.0;
-  // A crown of a few beads thrown up and out, each on its own small arc.
-  for (int i = 0; i < 6; i++) { float k = float(i) + seed * 6.0, a = (float(i) + 0.5) / 6.0 * 2.0 - 1.0 + 0.2 * sin(k * 7.0), lift = 0.75 + 0.5 * fract(sin(k * 12.9) * 43.7); vec2 at = vec2(a * (0.25 + 0.65 * age), -1.0 + lift * 4.6 * age * (1.02 - age) + 0.08); float size = 0.15 * (1.0 - 0.5 * age); light += smoothstep(size, size * 0.3, length((vQuad - at) * vec2(1.0, 0.8))); }
+  // One jet breaks into two unequal beads. Each lands at a different time.
+  for (int i = 0; i < 2; i++) {
+    float phase = fract(seed * 31.0 + float(i) * 0.61);
+    float flight = age / (0.53 + 0.46 * phase);
+    vec2 at = vec2((fract(seed * 13.0 + float(i) * 0.5) - 0.5) * 1.7 * flight, -0.94 + (2.2 + 4.8 * phase) * flight * (1.0 - flight));
+    vec2 delta = (vQuad - at) * vec2(1.0, 0.48 + 0.5 * age);
+    light += 1.0 - smoothstep(0.002, 0.034, dot(delta, delta));
+  }
   light += 0.55 * smoothstep(0.35, 0.0, age) * smoothstep(0.45, 0.0, length(vec2(vQuad.x * 0.8, (vQuad.y + 0.9) * 1.6))); // the flash of the blow itself
-  float alpha = saturate(light) * vSplash.z * 0.62 * (1.0 - age * age); if (alpha < 0.01) discard; vec3 d = normalize(vCentre - uCameraPosition);
+  float alpha = saturate(light) * vSplash.z * 0.48 * (1.0 - age * age); if (alpha < 0.01) discard; vec3 d = normalize(vCentre - uCameraPosition);
   vec3 color = airColor(normalize(vec3(d.x, 0.5, d.z)), 4.0) * 1.2 + uSunColor * sunShadowHard(vCentre) * cloudShadow(vCentre) * (0.05 + 0.25 * pow(saturate(dot(d, uSunDirection)), 6.0)); outColor = vec4(color * alpha, alpha);
 }`;
 

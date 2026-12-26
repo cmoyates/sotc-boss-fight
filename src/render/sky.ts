@@ -140,12 +140,15 @@ vec4 stormDeck(vec3 d, vec3 above, vec3 horizon, vec3 sun, float dither) {
 }
 void main() {
   vec3 d = skyDirection(vUv); vec3 clear = textureLod(uSkyClear, vUv, 0.0).rgb;
+  // The last strip of sun under the deck turns pearl grey in the downpour.
+  float storm = smoothstep(0.50, 0.94, uDeck);
+  clear = mix(clear, vec3(0.69, 0.77, 0.86) * luminance(clear), storm);
   if (d.y < 0.012) { outColor = vec4(clear, 1.0); return; }
   // Curved layer so clouds stack toward the horizon.
   const float R = 1200.0e3; float b = R * d.y; float t0 = -b + sqrt(b * b + 2.0 * R * CLOUD_BASE), t1 = -b + sqrt(b * b + 2.0 * R * CLOUD_TOP);
   float mu = dot(d, uSkySun), phase = mix(hg(mu, 0.8), hg(mu, -0.2), 0.45) + 0.055;
-  vec3 sun = uSkySunColor * vec3(1.0, 0.9, 0.78) * 1.9, up = textureLod(uSkyClear, skyUv(vec3(0.0, 1.0, 0.0)), 5.0).rgb, side = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.12, d.z))), 5.0).rgb;
-  float dither = hash12(gl_FragCoord.xy); vec3 skyline = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.05, d.z))), 4.0).rgb; vec4 deck = stormDeck(d, up, mix(vec3(luminance(skyline)), skyline, 0.45), sun, dither);
+  vec3 sun = uSkySunColor * mix(vec3(1.0, 0.9, 0.78), vec3(0.60, 0.74, 0.96), storm) * 1.9, up = textureLod(uSkyClear, skyUv(vec3(0.0, 1.0, 0.0)), 5.0).rgb, side = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.12, d.z))), 5.0).rgb;
+  float dither = hash12(gl_FragCoord.xy); vec3 skyline = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.05, d.z))), 4.0).rgb; vec4 deck = stormDeck(d, up, mix(vec3(0.71, 0.81, 0.94) * luminance(skyline), skyline, 0.45 * (1.0 - storm)), sun, dither);
   if (deck.a < 0.02) { outColor = vec4(deck.rgb + clear * deck.a, deck.a); return; }
   vec3 light = vec3(0.0); float transmittance = 1.0, depthSum = 0.0, weight = 0.0, end = min(t1, 27000.0), t = max(t0, 6500.0) + dither * 60.0;
   for (int i = 0; i < 120 && t < end && transmittance > 0.01; i++) {

@@ -75,8 +75,12 @@ export class Weather {
 
   step(dt: number, input: WeatherInput): void {
     const { state } = this, target = weatherTarget(input);
-    for (const key of ['cloud', 'haze', 'rain', 'squall', 'warmth'] as const) state[key] += (target[key] - state[key]) * (1 - Math.exp((-2.2 * dt) / PACE[key]));
     this.still(input);
+    for (const key of ['cloud', 'haze', 'rain', 'squall', 'warmth'] as const) {
+      // A change in density would create or erase drops in midair.
+      const elapsed = key === 'rain' ? dt * state.fall : dt;
+      state[key] += (target[key] - state[key]) * (1 - Math.exp((-2.2 * elapsed) / PACE[key]));
+    }
     // Nothing soaks in and nothing dries while the world is stopped.
     const running = state.fall * dt;
     state.wetness = clamp(state.wetness + running * (Math.min(1, state.rain * 2.2) * (1.02 - state.wetness) * (3 / SOAK) - (state.rain < 0.05 ? 1 / DRY : 0)));

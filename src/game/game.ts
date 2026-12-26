@@ -166,7 +166,8 @@ export class Game {
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.shelter(dt, camera.position);
-    this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
+    const weatherDelta = dt * this.encounter.weather.state.fall;
+    this.particles.update(weatherDelta, camera.position); this.motes.uDrift.value += weatherDelta * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);
     this.playerVisual.beforeRender(); this.stage.render(camera, dt); this.playerVisual.afterRender();

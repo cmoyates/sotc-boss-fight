@@ -23,8 +23,19 @@ test('nothing jumps from one step to the next', () => {
 test('in the silence the rain hangs, and comes down when the bell is struck', () => {
   const weather = new Weather(); weather.settle(at('silence', { drawn: 3 }));
   expect(run(weather, at('silence', { drawn: 3 }), 30).fall).toBe(0); expect(weather.state.rain).toBeGreaterThan(0.2);
-  const wet = weather.state.wetness; run(weather, at('choice', { drawn: 3, eyeOpen: 1 }), 30); expect(weather.state.wetness).toBe(wet);
+  const wet = weather.state.wetness, suspended = weather.state.rain; run(weather, at('choice', { drawn: 3, eyeOpen: 1 }), 30); expect(weather.state.wetness).toBe(wet); expect(weather.state.rain).toBe(suspended);
   expect(run(weather, at('remain', { drawn: 3 }), 3).fall).toBe(1);
+});
+test('the last drops fall before the stone and its hollows dry out', () => {
+  const weather = new Weather();
+  weather.settle(at('surrender', { drawn: 3 }));
+  const clearing = at('remain', { drawn: 3 });
+  run(weather, clearing, 60);
+  expect(weather.state.rain).toBeLessThan(0.01);
+  expect(weather.state.wetness).toBeGreaterThan(0.7);
+  run(weather, clearing, 300);
+  expect(weather.state.wetness).toBe(0);
+  expect(weather.state.puddles).toBe(0);
 });
 test('there is never light from the sun and the eye at once', () => {
   const weather = new Weather(), light = new Vector3(); let darkest = Infinity;

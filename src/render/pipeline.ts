@@ -92,7 +92,7 @@ void main() {
   if (uReset > 0.5 || any(lessThan(previous, vec2(0.0))) || any(greaterThan(previous, vec2(1.0)))) { outColor = vec4(expand(fromY(centre)), 1.0); return; }
   vec3 history = toY(squash(historyBicubic(previous))); vec3 middle = 0.5 * (lo + hi), extent = 0.5 * (hi - lo) + 1e-5, offset = history - middle; vec3 unit = abs(offset / extent); float outside = max(unit.x, max(unit.y, unit.z)); if (outside > 1.0) history = middle + offset / outside;
   // What crosses the picture faster than a frame has no history: it is shown as it is.
-  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), 0.85 * (1.0 - textureLod(uColor, vUv, 0.0).a)); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
+  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), saturate(2.4 * (1.0 - textureLod(uColor, vUv, 0.0).a))); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
 }`;
 
 const BLOOM_DOWN = /* glsl */ `${HEADER}
