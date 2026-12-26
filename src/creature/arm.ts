@@ -77,7 +77,7 @@ export class Arm {
     } else this.planted = false;
     if (mood === 'drink' && side === 'R') {
       const scoop = smooth((elapsed - 6) / 5) * (1 - smooth((elapsed - 14) / 5));
-      action.copy(centre).addScaledVector(forward, 27).addScaledVector(lateral, -9);
+      action.copy(centre).addScaledVector(forward, 23).addScaledVector(lateral, -9);
       action.y += 11.9;
       force.copy(view.headPosition).addScaledVector(forward, 4).addScaledVector(lateral, -4);
       force.y -= 7;
@@ -87,10 +87,10 @@ export class Arm {
       curl = 0.39 + 0.38 * scoop;
     } else if (mood === 'rest' && side === 'R') {
       action.copy(tower).addScaledVector(forward, -6);
-      action.y += 3;
+      action.y += 2;
       action.addScaledVector(lateral, -3);
       goal.lerp(action, focus);
-      pitch = -1.34 * focus;
+      pitch = -1.16 * focus;
     } else if (carried) {
       action.copy(view.headPosition).addScaledVector(forward, 12 + shake * 2).addScaledVector(lateral, sign * (7 + shake * 3));
       action.y -= 7;
