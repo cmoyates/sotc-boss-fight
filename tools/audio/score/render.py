@@ -8,7 +8,7 @@ import re
 import numpy as np
 from scipy.io import wavfile
 
-from instruments import Hall, RATE, LOOP, sing
+from instruments import BEAT, Hall, RATE, LOOP, sing
 from parts import PARTS, part
 from cues import CUES, cue
 
@@ -127,17 +127,51 @@ def manifest():
     assert size < 16_000_000
 
 
-if __name__ == '__main__' and 'solo' in sys.argv:
-    hall = Hall(14, 107)
+def preview():
+    # Audition the actual decoded masters. Beat 32 brings in the whole choir.
+    mix = np.zeros((245*RATE,2),np.float32)
+    climb = 29
+    first,second,third = [climb+beat*BEAT for beat in (48,64,80)]
+    time = np.arange(round((third+1)*RATE))/RATE
+    def curve(*points):
+        return np.interp(time,*zip(*points)).astype(np.float32)
+    duck = curve((0,1),(23.93,1),(24.04,0),(28.9,0),(29.1,.56),(30.5,.85),
+                 (43,.85),(44,.49),(51,.56),(56,1),
+                 (first-.16,1),(first+.12,.21),(first+5,.25),(first+9,.92),
+                 (second-.14,.92),(second+.11,.2),(second+5,.27),(second+9,.81),
+                 (third-.09,.81),(third+.21,0))
+    for index,(name,_,_,_,stay) in enumerate(PARTS):
+        track = decode(name,LOOP,GUARD)
+        quiet = [.81,0,0,.66,0,.55,0,.68][index]
+        source = track[(np.arange(len(time))-climb*RATE)%len(track)]
+        gain = curve((0,0),(7,quiet),(24,quiet),(29,1),(57,1))
+        if name in ('choir','highStrings'):
+            gain *= curve((29,.1),(42,.82),(54,1))
+        if stay:
+            cut = dict(knee=first,shoulder=second,crown=third)[stay]
+            gain *= curve((cut,1),(cut+.14,0))
+        mix[:len(time)] += source*(gain*duck)[:,None]
+    durations = {name:duration for name,duration,*_ in CUES}
+    for name,start,volume in [('firstSight',.1,1),('firstNotice',24,1),('firstGrab',29,.63),
+                              ('heightReached',climb+16*BEAT,.93),('nearMiss',53,.57),
+                              ('stayDrawn1',first,1),('stayDrawn2',second,1),('stayDrawn3',third,1),
+                              ('surrender',108,1),('remain',175,1)]:
+        source = decode(name,durations[name])
+        offset = round(start*RATE)
+        mix[offset:offset+len(source)] += source*volume
+    print('preview',meter(mix))
+    encode(Path('progress/score-preview.m4a'),mix)
+
+
+def solo():
+    hall = Hall(14,107)
     sing(hall,.3)
     audition('solo',hall.mix())
-elif __name__ == '__main__' and 'parts' in sys.argv:
-    parts(sys.argv[2:])
-elif __name__ == '__main__' and 'mock' in sys.argv:
-    mock()
-elif __name__ == '__main__' and 'stems' in sys.argv:
-    stems()
-elif __name__ == '__main__' and 'cues' in sys.argv:
-    stingers(sys.argv[2:])
-elif __name__ == '__main__' and 'manifest' in sys.argv:
-    manifest()
+
+
+if __name__ == '__main__':
+    commands = dict(solo=solo,parts=lambda: parts(sys.argv[2:]),mock=mock,stems=stems,
+                    cues=lambda: stingers(sys.argv[2:]),manifest=manifest,preview=preview,verify=verify)
+    if len(sys.argv)<2 or sys.argv[1] not in commands:
+        raise SystemExit('Choose one of '+', '.join(commands))
+    commands[sys.argv[1]]()
