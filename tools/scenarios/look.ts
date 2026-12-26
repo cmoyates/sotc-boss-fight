@@ -5,6 +5,11 @@ const VIEWS: [string, number[], number[], number][] = [
 ];
 export default async ({ page, frames, shot, out }: CaptureContext) => {
   await frames(120);
+  await shot(`${out}-spawn.png`);
+  console.log(await page.evaluate(() => {
+    const { game } = (window as any).__toll;
+    return JSON.stringify({ missing: [...game.stage.props.missing], feet: ['footL', 'footR'].map((name) => game.creature.view.boneMatrix(name).elements.slice(12, 15)), player: game.player.view.mode });
+  }));
   for (const [name, eye, target, fov] of VIEWS) {
     await page.evaluate(([eye, target, fov]) => {
       const { game } = (window as any).__toll, bone = game.creature.view.boneRenderMatrix('pelvis').elements;

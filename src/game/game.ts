@@ -4,6 +4,7 @@ import type { AudioEngine, AudioState, InputFrame } from '../contracts';
 import { createEventBus } from '../core/events';
 import { windState } from '../core/wind';
 import { createCreature, type Creature } from '../creature';
+import type { Obstacle } from '../creature/gait';
 import { createEmptyInputFrame, createHaptics, createInput } from '../input';
 import { globals } from '../render/globals';
 import { createMaterial, trackMotion } from '../render/materials';
@@ -18,7 +19,7 @@ import { createStandInPlayer, type PlayerSystem } from './playerSystem';
 export const FIXED_STEP = 1 / 120;
 const MAX_STEPS = 10;
 
-export interface GameOptions { capture: boolean; places: Places; circuit?: number[][] }
+export interface GameOptions { capture: boolean; places: Places; circuit?: number[][]; obstacles?: Obstacle[] }
 
 /** Owns the clock. Everything that simulates advances in 1/120 s steps; everything that is seen is interpolated. */
 export class Game {
@@ -51,7 +52,7 @@ export class Game {
     const standIn = createStandInPlayer(physics, this.events, scene); this.player = standIn;
     const cloth = createMaterial({ name: 'stand-in', surface: 'void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vec3(0.52, 0.045, 0.02); s.roughness = 0.8; }' });
     standIn.body.material = cloth.color; trackMotion(standIn.body); pipeline.shadows.addCaster(standIn.body, standIn.body.geometry, cloth.shadow);
-    this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, player: () => this.player.view });
+    this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, obstacles: options.obstacles, player: () => this.player.view });
     this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows);
     this.rig = createCameraRig({ world: physics, events: this.events, settings: this.settings, getDevice: () => this.input.device, near: 0.2, far: 16000 });
     this.haptics = createHaptics({ events: this.events, settings: this.settings, getGamepad: () => this.input.getActiveGamepad() as never });

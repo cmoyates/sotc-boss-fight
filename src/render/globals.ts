@@ -1,7 +1,8 @@
 import { Matrix4, Texture, Vector2, Vector3, Vector4 } from 'three';
 
 export const SUN_DIRECTION = new Vector3(-0.6, 0.3, -0.74).normalize();
-const moonAzimuth = (12 * Math.PI) / 180, moonElevation = (19 * Math.PI) / 180;
+/** Seen from the spawn, the moon stands in the notch between the gate pylons. */
+const moonAzimuth = (4 * Math.PI) / 180, moonElevation = (13 * Math.PI) / 180;
 export const MOON_DIRECTION = new Vector3(
   Math.sin(moonAzimuth) * Math.cos(moonElevation), Math.sin(moonElevation), -Math.cos(moonAzimuth) * Math.cos(moonElevation),
 );

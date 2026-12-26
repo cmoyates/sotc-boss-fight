@@ -5,8 +5,9 @@ import { createSculptMaterial, trackMotion, type GameMaterial } from '../render/
 import { FAR_LAYER, NEAR_LAYER, type Shadows } from '../render/shadows';
 
 export interface PropPlacement {
-  asset: string; part: string; position: [number, number, number]; quaternion: [number, number, number, number]; scale: number; collide?: boolean;
+  asset: string; part: string; position: [number, number, number]; quaternion: [number, number, number, number]; scale: number | [number, number, number]; collide?: boolean;
 }
+const largestScale = ({ scale }: PropPlacement): number => (Array.isArray(scale) ? Math.max(...scale) : scale ?? 1);
 
 interface Batch {
   mesh: InstancedMesh; coarse: InstancedMesh | null; near: InstancedMesh; far: InstancedMesh;
@@ -49,7 +50,7 @@ export class Props {
       const geometry = assets.get(asset)?.get(part), coarse = assets.get(asset)?.get(`${part}#c`);
       if (!geometry) { this.missing.add(key); continue; }
       const material = asset.includes('rocks') ? this.rockMaterial : this.material;
-      const matrices = list.map((p) => new Matrix4().compose(position.fromArray(p.position), quaternion.fromArray(p.quaternion), scale.setScalar(p.scale ?? 1)));
+      const matrices = list.map((p) => new Matrix4().compose(position.fromArray(p.position), quaternion.fromArray(p.quaternion), Array.isArray(p.scale) ? scale.fromArray(p.scale) : scale.setScalar(p.scale ?? 1)));
       const make = (g: BufferGeometry, m: GameMaterial['color']) => {
         const mesh = new InstancedMesh(g, m, matrices.length);
         matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
@@ -62,7 +63,7 @@ export class Props {
       const near = make(coarse ?? geometry, material.shadow), far = make(coarse ?? geometry, material.shadow);
       near.layers.set(NEAR_LAYER); far.layers.set(FAR_LAYER); shadows.scene.add(near, far);
       const sphere = geometry.boundingSphere!;
-      const centres = matrices.map((m) => sphere.center.clone().applyMatrix4(m)), radii = list.map((p) => sphere.radius * (p.scale ?? 1));
+      const centres = matrices.map((m) => sphere.center.clone().applyMatrix4(m)), radii = list.map((p) => sphere.radius * largestScale(p));
       this.batches.push({ mesh, coarse: low, near, far, matrices, centres, radii, reach: Math.max(45, sphere.radius * 9) });
       list.forEach((placement, i) => {
         if (placement.collide === false) return;
