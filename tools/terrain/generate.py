@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -110,73 +111,162 @@ def incise(h):
     for _ in range(4):
         receiver = ids.copy()
         grade = np.zeros_like(h)
-        for dz, dx in [(0,1),(1,0),(0,-1),(-1,0),(1,1),(1,-1),(-1,1),(-1,-1)]:
-            fall = (h - np.roll(h, (dz, dx), (0, 1))) / (12 * np.hypot(dx,dz))
+        for dz, dx in [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)]:
+            fall = (h - np.roll(h, (dz, dx), (0, 1))) / (12 * np.hypot(dx, dz))
             steeper = fall > grade
-            receiver[steeper] = ids[steeper] - dz*h.shape[1] - dx
+            receiver[steeper] = ids[steeper] - dz * h.shape[1] - dx
             grade[steeper] = fall[steeper]
-        receiver[[0,-1],:] = ids[[0,-1],:]
-        receiver[:,[0,-1]] = ids[:,[0,-1]]
+        receiver[[0, -1], :] = ids[[0, -1], :]
+        receiver[:, [0, -1]] = ids[:, [0, -1]]
         downstream = receiver.ravel()
-        area = np.ones(h.size, dtype='f')
+        area = np.ones(h.size, dtype="f")
         for _ in range(9):
             active = downstream != ids.ravel()
             area += np.bincount(downstream[active], area[active], minlength=h.size)
             downstream = downstream[downstream]
         # Stream power cuts tributaries. Sediment spreads at breaks of slope.
         power = np.log1p(area.reshape(h.shape)) * np.sqrt(grade)
-        cut = 3.8 * np.clip(power-0.9, 0, 4)
+        cut = 3.8 * np.clip(power - 0.9, 0, 4)
         fans = blur(cut, 4) * ramp(0.64, 0.06, grade)
-        h += fans - 0.42*blur(cut,1) - 0.58*blur(cut,2.8)
+        h += fans - 0.42 * blur(cut, 1) - 0.58 * blur(cut, 2.8)
     return h
 
 
 def far_field():
     n = 1025
-    x,z = np.meshgrid(np.linspace(-6144,6144,n,dtype='f'),np.linspace(-6144,6144,n,dtype='f'))
-    radius = np.hypot(x,z)
-    h = 46 + 13*noise(n,22,81)
+    x, z = np.meshgrid(np.linspace(-6144, 6144, n, dtype="f"), np.linspace(-6144, 6144, n, dtype="f"))
+    radius = np.hypot(x, z)
+    h = 46 + 13 * noise(n, 22, 81)
     # Offset successive divides across the valley. The broken lower folds
     # run obliquely into the basin, well below the long glacial headwall.
-    east = x + 74*noise(n,42,12) + 21*noise(n,10,17)
-    south = z + 108*noise(n,48,23) + 32*noise(n,12,29)
+    east = x + 74 * noise(n, 42, 12) + 21 * noise(n, 10, 17)
+    south = z + 108 * noise(n, 48, 23) + 32 * noise(n, 12, 29)
     for width, divide in [
-        (1060,[(-5500,-2450,770),(-3600,-3150,970),(-2770,-4060,1210),(-1860,-4290,1360),(-1370,-4180,1240),(-550,-4520,830),(330,-4650,550),(1500,-4190,900),(2420,-3930,1270),(3800,-4390,1020),(4950,-3160,810)]),
-        (640,[(-4230,-1530,650),(-2510,-2310,690),(-1680,-2640,950),(-1370,-2780,1110),(-900,-3120,895),(-480,-3210,540),(125,-3570,440)]),
-        (750,[(450,-3710,510),(1280,-2980,690),(1950,-2690,845),(2750,-2120,570),(3210,-2090,820),(4600,-1230,560)]),
-        (400,[(-2780,-590,530),(-1520,-1350,510),(-960,-1310,425),(-312,-1608,400),(155,-2260,215)]),
-        (420,[(380,-2250,250),(980,-1930,450),(1690,-1360,520),(2350,-1200,490)]),
-        (310,[(1850,-370,350),(1150,-850,325),(624,-1044,354),(420,-1460,235)]),
-        (270,[(-1490,170,295),(-830,-580,260),(-320,-835,175),(-100,-1110,145)]),
-        (1180,[(-3650,-3100,810),(-3840,0,1160),(-2850,1960,920),(-1850,3200,1230),(1250,3830,980),(2980,2450,1100),(3700,0,840),(4000,-2700,970)]),
-        (580,[(-2700,-1420,620),(-1650,530,490),(-2100,1300,700),(-680,1760,435),(1050,2530,640),(1790,1260,590),(1510,130,410),(2040,-1100,610)])
+        (
+            1060,
+            [
+                (-5500, -2450, 770),
+                (-3600, -3150, 970),
+                (-2770, -4060, 1210),
+                (-1860, -4290, 1360),
+                (-1370, -4180, 1240),
+                (-550, -4520, 830),
+                (330, -4650, 550),
+                (1500, -4190, 900),
+                (2420, -3930, 1270),
+                (3800, -4390, 1020),
+                (4950, -3160, 810),
+            ],
+        ),
+        (
+            640,
+            [
+                (-4230, -1530, 650),
+                (-2510, -2310, 690),
+                (-1680, -2640, 950),
+                (-1370, -2780, 1110),
+                (-900, -3120, 895),
+                (-480, -3210, 540),
+                (125, -3570, 440),
+            ],
+        ),
+        (
+            750,
+            [
+                (450, -3710, 510),
+                (1280, -2980, 690),
+                (1950, -2690, 845),
+                (2750, -2120, 570),
+                (3210, -2090, 820),
+                (4600, -1230, 560),
+            ],
+        ),
+        (
+            400,
+            [
+                (-2780, -590, 530),
+                (-1520, -1350, 510),
+                (-960, -1310, 425),
+                (-312, -1608, 400),
+                (155, -2260, 215),
+            ],
+        ),
+        (420, [(380, -2250, 250), (980, -1930, 450), (1690, -1360, 520), (2350, -1200, 490)]),
+        (
+            310,
+            [
+                (1850, -370, 350),
+                (1150, -850, 273),
+                (875, -1040, 280),
+                (624, -1044, 265),
+                (420, -1460, 235),
+            ],
+        ),
+        (270, [(-1490, 170, 295), (-830, -580, 260), (-320, -835, 175), (-100, -1110, 145)]),
+        (
+            1180,
+            [
+                (-3650, -3100, 810),
+                (-3840, 0, 1160),
+                (-2850, 1960, 920),
+                (-1850, 3200, 1230),
+                (1250, 3830, 980),
+                (2980, 2450, 1100),
+                (3700, 0, 840),
+                (4000, -2700, 970),
+            ],
+        ),
+        (
+            580,
+            [
+                (-2700, -1420, 620),
+                (-1650, 530, 490),
+                (-2100, 1300, 700),
+                (-680, 1760, 435),
+                (1050, 2530, 640),
+                (1790, 1260, 590),
+                (1510, 130, 410),
+                (2040, -1100, 610),
+            ],
+        ),
     ]:
-        for (ax,az,ay),(bx,bz,by) in zip(divide,divide[1:]):
-            dx,dz = bx-ax,bz-az
-            t = np.clip(((east-ax)*dx+(south-az)*dz)/(dx*dx+dz*dz),0,1)
-            distance = np.hypot(east-ax-dx*t,south-az-dz*t)
-            crest = ay + (by-ay)*t - 0.075*width*np.sin(t*np.pi)
-            h = np.maximum(h,crest*np.exp(-(distance/width)**1.45))
+        for (ax, az, ay), (bx, bz, by) in pairwise(divide):
+            dx, dz = bx - ax, bz - az
+            t = np.clip(((east - ax) * dx + (south - az) * dz) / (dx * dx + dz * dz), 0, 1)
+            distance = np.hypot(east - ax - dx * t, south - az - dz * t)
+            crest = ay + (by - ay) * t - 0.075 * width * np.sin(t * np.pi)
+            h = np.maximum(h, crest * np.exp(-((distance / width) ** 1.45)))
     # Branching ribs lose relief as they spread into the troughs.
-    ribs = 0.56-abs(noise(n,18,351))
-    h += (h**0.74)*(0.76*ribs+0.25*noise(n,8,33)+0.11*noise(n,3,32))
+    ribs = 0.56 - abs(noise(n, 18, 351))
+    h += (h**0.74) * (0.76 * ribs + 0.25 * noise(n, 8, 33) + 0.11 * noise(n, 3, 32))
+    # Buttresses under the two distant vigils, extending down strike.
+    for px, pz, peak, grade in [(-312, -1608, 385, -0.42), (624, -1044, 331, 0.27)]:
+        span = x - px
+        offset = z - pz - grade * span + 19 * noise(n, 12, 401)
+        shoulder = peak - 0.26 * abs(span) - 0.72 * abs(offset) - 0.05 * span
+        h = np.maximum(h, shoulder + 8 * ribs)
     h = incise(h)
     # Align the low pass with the moon as observed from the palm. Attenuate
     # relief smoothly instead of clipping summit heights along a sight plane.
-    distance = np.hypot(x-18,z-232)
-    angle = abs(np.degrees(np.arctan2(x-18,232-z))-4)
-    pass_height = 18+distance*(0.051+0.006*angle)
-    h = mix(h, 0.14*h+0.78*pass_height, ramp(22,0,angle))
-    h = np.maximum(h,270*ramp(4100,5200,radius))
-    h = mix(h,6,ramp(5330,6050,np.maximum(abs(x),abs(z))))
-    h = mix(50+11*noise(n,11,44)-38*hill((x-52)/80)*ramp(-150,-360,z),
-            h,ramp(550,715,radius))
-    h = erode(h.astype('f'),12,23)[0]
-    for px,pz in [(-312,-1608),(624,-1044)]:
-        summit = h[512+pz//12,512+px//12]
-        h = mix(h,summit,ramp(83,24,np.hypot(x-px,z-pz)))
-    h = np.minimum(h,1280)+140*np.tanh(np.maximum(h-1280,0)/140)
-    return np.maximum(h,4)
+    distance = np.hypot(x - 18, z - 232)
+    angle = abs(np.degrees(np.arctan2(x - 18, 232 - z)) - 4)
+    pass_height = 18 + distance * (0.051 + 0.006 * angle)
+    # Let the left ridge come forward while the right recedes in haze.
+    pass_width = 19 + 2.4 * np.tanh((x - 18) / 240)
+    h = mix(h, 0.14 * h + 0.78 * pass_height, ramp(pass_width, 0, angle))
+    h = np.maximum(h, 270 * ramp(4100, 5200, radius))
+    h = mix(h, 6, ramp(5330, 6050, np.maximum(abs(x), abs(z))))
+    h = mix(
+        50 + 11 * noise(n, 11, 44) - 38 * hill((x - 52) / 80) * ramp(-150, -360, z),
+        h,
+        ramp(550, 715, radius),
+    )
+    h = erode(h.astype("f"), 12, 23)[0]
+    for px, pz in [(-312, -1608), (624, -1044)]:
+        summit = h[512 + pz // 12, 512 + px // 12]
+        h = mix(h, summit, ramp(83, 24, np.hypot(x - px, z - pz)))
+    h = np.minimum(h, 1280) + 140 * np.tanh(np.maximum(h - 1280, 0) / 140)
+    return np.maximum(h, 4)
 
 
 def resample_border(far):
@@ -194,27 +284,28 @@ def road_x(z):
 
 def gate_spur(h, x, z, broad, mid, fine):
     """Inclined resistant beds break back at the ravines on both sides of the cut."""
-    side = np.sign(x-46)
-    along = abs(x-46) + side*(z+260)*0.12
+    side = np.sign(x - 46)
+    along = abs(x - 46) + side * (z + 260) * 0.12
     # Bound the edit to the spur. Leave the foundations and approach unchanged.
-    mask = ramp(43,65,along)*ramp(164,113,along)*ramp(-186,-212,z)*ramp(-335,-296,z)
-    crest = 90 + 6*broad + 7*np.sin(along*0.066+side) - 16*ramp(112,160,along)
-    strike = along + 0.15*(z+265) + 1.7*mid
+    mask = ramp(43, 65, along) * ramp(164, 113, along) * ramp(-186, -212, z) * ramp(-335, -296, z)
+    crest = 90 + 6 * broad + 7 * np.sin(along * 0.066 + side) - 16 * ramp(112, 160, along)
+    strike = along + (0.21 * side + 0.12 * np.sin(along / 13)) * (z + 265) + 1.7 * mid
     runnels = np.zeros_like(x)
-    for centre, depth, width in [(62,10,4),(79,17,6),(99,19,4),(116,9,3),(142,12,7)]:
-        runnels += depth*hill((strike-centre-side*3)/width)
+    for centre, depth, width in [(62, 10, 4), (79, 17, 6), (99, 19, 4), (116, 9, 3), (142, 12, 7)]:
+        runnels += depth * hill((strike - centre - side * 3) / width)
     # The head scarp, return wall and talus share a set of joints.
-    face = -z - 217 + 7*side + 5*broad + 2.4*mid + 0.72*fine
-    cut = np.minimum(face,(along-55)*1.19+1.9*mid) - 0.65*runnels
-    bench = 18 + 15*ramp(-29,6,cut)
-    for i,(base,lift,width) in enumerate([(0,18,5),(11,13,3.7),(19,21,6),(32,10,4)]):
-        dip = 2.3*np.sin(0.12*along+i+side)+0.067*(along-92)+0.64*mid
-        ledge = ramp(base,base+width,cut+dip)
-        bench += lift*ledge
-    cliff = np.minimum(bench,crest) - runnels*ramp(-4,24,cut)
-    cliff += (1.4*mid+0.8*fine)*ramp(-17,13,cut)
-    fan = 6*hill((face+7)/14)*ramp(1,12,runnels)
-    return mix(h,cliff+fan,mask)
+    face = -z - 217 + 7 * side + 5 * broad + 2.4 * mid + 0.72 * fine
+    cut = np.minimum(face, (along - 55) * 1.19 + 1.9 * mid) - 0.65 * runnels
+    bench = 18 + 15 * ramp(-29, 6, cut)
+    for i, (base, lift, width) in enumerate([(0, 18, 5), (11, 13, 3.7), (19, 21, 6), (32, 10, 4)]):
+        dip = 2.3 * np.sin(0.12 * along + i + side) + 0.067 * (along - 92) + 0.64 * mid
+        ledge = ramp(base, base + width, cut + dip)
+        bench += lift * ledge
+    crest += 5 * np.sin(strike * 0.14 + side) - side * 0.12 * (along - 76)
+    cliff = np.minimum(bench, crest) - runnels * ramp(-4, 24, cut)
+    cliff += (1.4 * mid + 0.8 * fine) * ramp(-17, 13, cut)
+    fan = 6 * hill((face + 7) / 14) * ramp(1, 12, runnels)
+    return mix(h, blur(cliff + fan, 1.6), mask)
 
 
 def core_field(far):
