@@ -117,7 +117,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     Scan flakes = scanAround(SCAN_RUSTY_METAL_04, 1.0, p, px, py, w, 2.3); relief = flakes.height; tilt = flakes.tilt * 0.9; open = flakes.open;
     float patina = smoothstep(0.38, 0.62, fine.y * 0.55 + broad.a * 0.55 + crevice * 0.45 - edge * 0.70 + (relief - 0.5) * 0.75);
     vec3 metal = mix(vec3(0.42, 0.27, 0.14), vec3(0.26, 0.17, 0.10), large.x), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.75 + 0.5 * micro.x);
-    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), flakes.tint, 0.45) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5) + 0.30 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(n2, ln, 0.35) + tilt);
+    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.5), 0.5) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5) + 0.30 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(n2, ln, 0.35) + tilt);
   } else if (id == 9) {
     Scan bark = scanAround(SCAN_BARK_WILLOW, 1.0, p, px, py, w, 1.6); relief = bark.height; tilt = bark.tilt * 1.2; open = bark.open;
     s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = 0.82; s.normal = normalize(n2 + tilt);
