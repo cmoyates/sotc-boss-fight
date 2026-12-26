@@ -40,6 +40,9 @@ def dress(p, d, x, y, seed=0, course=.95, length=1.8, relief=.04, amount=1.0, mi
     """Ashlar that has partly weathered back to living rock, so the eye gets somewhere to rest. `flat` masks
     floors and meadows, where wall joints would run together like slices of cake."""
     keep = smoothstep(-.12, .12, noise(p, 7.0, seed + 50) + (.75 - worn)); keep = keep if flat is None else keep * (1 - flat); return weather(p, d, seed, amount) + ashlar(x, y, course, length, seed, relief=relief, missing=missing) * keep
+def bearing(p, centre, seed, course=.82):
+    """Joints of a ball that turns about the X axis: courses run round the axle, like the drum of a mill."""
+    k = p - np.asarray(centre, F); r = np.linalg.norm(k, axis=1); hub = np.hypot(k[:, 1], k[:, 2]); return .16 * np.exp(-((hub - 1.35) / .14) ** 2) - .12 * smoothstep(1.2, .9, hub) + smoothstep(1.4, 1.7, hub) * ashlar(k[:, 0] + 20, np.arctan2(k[:, 1], -k[:, 2]) * r + 20, course, 1.5, seed, joint=.13, depth=.1, relief=.05, missing=.02)
 @jit
 def _ruin(p, sx, sy, scale, seed, out):
     for i in range(len(p)):

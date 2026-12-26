@@ -36,8 +36,9 @@ def posed(pieces, pose, lift):
     def field(p):
         d = np.full(len(p), 1e3, F)
         for q, R, t in parts:
-            local = ((p - t.astype(F)) @ R.astype(F)).astype(F); far = aabb(local, q.lo, q.hi); near = far < np.minimum(d, 1.0); d = np.minimum(d, np.maximum(far, .3))
-            if near.any(): value = q.field(local[near]); base = np.where(far[near] > 0, 1e3, d[near]); d[near] = np.where(value < base, value, d[near])
+            local = ((p - t.astype(F)) @ R.astype(F)).astype(F); far = aabb(local, q.lo, q.hi); near = far < np.minimum(d, 1.0); reach = np.maximum(far, .3)      # outside its bounds a part is at least this far away
+            if near.any(): reach[near] = q.field(local[near])
+            d = np.minimum(d, reach)
         return d
     return field
 
