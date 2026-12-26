@@ -19,7 +19,8 @@ test('each solid bone has one replaceable mover and rendering does not advance i
   const frame = creature.view.frame('handL');
   creature.attachParts(new Map([['handL', sculpt], ['handL#c', proxy]]));
   expect(rig.bones.handL.mesh.geometry).toBe(sculpt);
-  expect(world.movers.find(item => item.frame === frame)?.geometry).toBe(proxy);
+  // Touched is what is drawn; the coarse mesh is for everything that may be approximate.
+  expect(world.movers.find(item => item.frame === frame)?.geometry).toBe(sculpt);
   creature.attachParts(new Map());
   expect(world.movers.length).toBe(BONES.length - 1);
   expect(creature.view.frame('handL')).toBe(frame);
