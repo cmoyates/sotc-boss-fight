@@ -44,9 +44,9 @@ export class WorldSounds {
     if (this.wet) this.land(this.wet);
     this.dry = this.wet = null;
     this.wind = approach(this.wind, state.wind, dt, 0.5);
-    const wind = Math.abs(this.wind);
+    const wind = Math.abs(this.wind) * (state.stage === 'surrender' ? 0.65 : 1);
     // Below zero the air runs the other way: at the very end the valley breathes in, towards the eye.
-    const indraught = Math.max(0, -this.wind);
+    const indraught = Math.max(0, -this.wind) * 0.72;
     const speed = player.velocity.length();
     const height = Math.max(player.heightAboveGround, mixer.listener.y - 25);
     const high = ramp(height, 8, 50);

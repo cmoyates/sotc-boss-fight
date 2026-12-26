@@ -154,7 +154,9 @@ describe('the end', () => {
     session.director.notify('stayDrawn');
     plans.push(...session.run(3)); // 29 s
     expect(session.stingers()).toEqual([]);
-    plans.push(...session.run(3));
+    plans.push(...session.run(5)); // The eye has finished opening.
+    expect(session.stingers()).toEqual([]);
+    plans.push(...session.run(1, { stage: 'choice' }));
     expect(session.stingers()).toEqual(['skyTone']);
     for (const plan of plans) expect(audible(plan)).toEqual([]);
   });

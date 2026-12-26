@@ -182,6 +182,10 @@ export interface AudioState {
   player: PlayerView;
   creature: CreatureView;
   stage: GameStage;
+  /** Elapsed encounter time in this stage, including time before audio was unlocked. */
+  stageTime?: number;
+  /** The last fade to black. The bell can still be heard after this reaches one. */
+  endingFade?: number;
   /** 0..1 overall wind strength, 0 after the end. */
   wind: number;
   /** 0..1 how much of the listener's surroundings is tall grass / water / stone. */
