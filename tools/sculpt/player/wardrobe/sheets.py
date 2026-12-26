@@ -15,6 +15,10 @@ def pull_in(points, name):
     """Hides the top of the trousers and sleeves under the tunic."""
     p = points.copy()
     if name == "hood":
+        # Ease the crown seam into the cap so it lies flat instead of peaking.
+        crown = smoothstep(1.71, 1.81, p[..., 1])
+        p[..., 1] -= .018 * crown
+        p[..., 2] += .020 * crown * smoothstep(-.06, -.14, p[..., 2])
         tuck = smoothstep(1.53, 1.41, p[..., 1])
         p[..., 2] += .045 * tuck * smoothstep(-.04, -.10, p[..., 2])
         p[..., 1] += .055 * tuck ** 2

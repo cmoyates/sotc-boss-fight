@@ -165,6 +165,18 @@ def bandage(tile, name, limb, a, b, region, seed, width, pitch, segments, tail):
     for k, (offset, up) in enumerate(zip(across, lift)): along = centre + offset * width; radius = surface_radius(limb, a + axis * along[:, None], direction); points[:, k] = a + axis * along[:, None] + direction * (radius + up * wave[:, k])[:, None]
     down = np.gradient(points, axis=1); around = np.gradient(points, axis=0); normals = np.cross(down, around); normals *= np.sign((normals * direction[:, None]).sum(-1, keepdims=True)); normals /= np.linalg.norm(normals, axis=-1, keepdims=True); normals[:, 0] = normals[:, 0] * .3 - axis * .95; normals[:, 0] /= np.linalg.norm(normals[:, 0], axis=-1, keepdims=True)
     metres = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points[:, 3], axis=0), axis=1))]) + rng.uniform(0, 1); strips = [(points, normals, metres, (across + .5), shade)]
+    # A continuous inner winding fills the triangular gaps when the elbow bends.
+    angle_in = np.linspace(0, 2 * np.pi, 15)
+    length_in = np.linspace(-.004, length + .004, 13)
+    rays = np.cos(angle_in)[:, None] * side + np.sin(angle_in)[:, None] * ahead
+    centres = a + length_in[:, None] * axis
+    axis_points = np.repeat(centres, len(rays), axis=0)
+    directions = np.tile(rays, (len(centres), 1))
+    radius = surface_radius(limb, axis_points, directions)
+    inside = axis_points + directions * (radius - .0008)[:, None]
+    shape = (len(centres), len(rays), 3)
+    strips.append((inside.reshape(shape), directions.reshape(shape), length_in + .05,
+                   np.linspace(.08, .92, len(rays)), np.full(len(rays), .66)))
     if tail:
         at = int(rows * .62) + int(rng.integers(0, segments)); start, out = points[at, 3], direction[at]; tangent = around[at, 3] / np.linalg.norm(around[at, 3]); s = np.linspace(0, 1, 13)[:, None]; spine = start + out * (.004 + .013 * s ** 2 + .004 * np.sin(s * 5)) + tangent * tail * .55 * np.sin(s * 1.3) + axis * tail * .8 * s ** 1.6; half = width * .42 * (1 - .25 * s); wide = np.cross(np.gradient(spine, axis=0), out); wide /= np.linalg.norm(wide, axis=1)[:, None]; k = np.linspace(-1, 1, 5); grid = spine[:, None] + wide[:, None] * (half * k[None])[..., None] + out * (.0022 * np.cos(k * 2.4 + 1))[None, :, None]; n = np.cross(np.gradient(grid, axis=1), np.gradient(grid, axis=0)); n *= np.sign((n @ out).mean()); n /= np.linalg.norm(n, axis=-1, keepdims=True); m = s[:, 0] * tail * 1.1 + .2
         strips += [(grid + n * .0009, n, m, (k + 1) / 2, np.ones(5)), (grid - n * .0009, -n, m, (k + 1) / 2, np.full(5, .75))]
@@ -174,7 +186,7 @@ def bandage(tile, name, limb, a, b, region, seed, width, pitch, segments, tail):
         for q in np.unique(piece):
             r = np.flatnonzero(piece == q); r = np.append(r, r[-1] + 1); g = grid[r]; idx = np.arange(len(r) * c).reshape(len(r), c) + first; aa, bb, cc, dd = idx[:-1, :-1].ravel(), idx[1:, :-1].ravel(), idx[1:, 1:].ravel(), idx[:-1, 1:].ravel(); tri = np.concatenate([np.stack([aa, dd, bb], 1), np.stack([bb, dd, cc], 1)]); gv, gn = g.reshape(-1, 3), nn[r].reshape(-1, 3); l = tri - first
             if ((np.cross(gv[l[:, 1]] - gv[l[:, 0]], gv[l[:, 2]] - gv[l[:, 0]]) * gn[l[:, 0]]).sum(1)).sum() < 0: tri = tri[:, ::-1]
-            mu = m[r][:, None] * np.ones(c); ku = np.ones(len(r))[:, None] * k; v.append(gv); n.append(gn); t.append(tri); uv.append(np.stack([(mu - q * WIND_WIDE) / WIND_WIDE, ku], -1).reshape(-1, 2)); grain.append(np.stack([mu, ku * width], -1).reshape(-1, 2)); tone.append(np.tile(sh, len(r))); first += len(gv)
+            mu = m[r][:, None] * np.ones(c); ku = np.ones(len(r))[:, None] * k; v.append(gv); n.append(gn); t.append(tri); uv.append(np.stack([np.clip((mu - q * WIND_WIDE) / WIND_WIDE, 0, 1), ku], -1).reshape(-1, 2)); grain.append(np.stack([mu, ku * width], -1).reshape(-1, 2)); tone.append(np.tile(sh, len(r))); first += len(gv)
     v, n, t = np.concatenate(v), np.concatenate(n), np.concatenate(t); tile.meshes.append(Mesh(name, v, n, t, np.concatenate(uv), np.concatenate(grain), BANDAGE, weigh(v, t, region), np.concatenate(tone), np.zeros(len(v))))
 
 # ---------------------------------------------------------------- sculpted pieces
