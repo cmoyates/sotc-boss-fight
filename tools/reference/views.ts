@@ -24,7 +24,7 @@ export interface ReferenceView {
 }
 
 export const VIEWS: ReferenceView[] = [
-  { name: 'spawn', title: 'Spawn' },
+  { name: 'spawn', title: 'Spawn', play: 1.6 },
   { name: 'meadow', title: 'The meadow', play: 76, ringer: { x: 38, z: 128, yaw: -0.2 }, camera: { fromRinger: [-1.1, 1.75, 4.6], toRinger: [5.2, 7.4, -20], fov: 60 } },
   { name: 'under', title: 'Under the creature', play: 96, ringer: { x: 66.5, z: 70, yaw: 0 }, camera: { fromRinger: [0.9, 1.5, 4.2], toRinger: [0.1, 4.6, -4], fov: 78 } },
   { name: 'shoulder', title: 'On its shoulder', play: 176, settle: 1, ringer: { bone: 'clavL', offset: [4, 3.8, 3], yaw: 0 }, camera: { fromRinger: [0.2, 2.3, 5.5], toRinger: [0.6, 1.1, -8], fov: 62 } },
