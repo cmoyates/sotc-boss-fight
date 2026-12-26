@@ -14,7 +14,7 @@ uniform mat4 projectionMatrix; uniform mat4 viewMatrix; in vec3 position; out ve
 void main() { vec3 p = vec3(position.x + LAKE.x, 0.0, position.y + LAKE.y); p.y = rippleAt(p.xz).r; vWorld = p; gl_Position = projectionMatrix * (viewMatrix * vec4(p, 1.0)); vCurrent = uViewProjection * vec4(p, 1.0); vPrevious = uPreviousViewProjection * vec4(p, 1.0); }`;
 
 const FRAGMENT = /* glsl */ `${FULL_FRAGMENT}${WIND}${RIPPLE_SAMPLE}${RAIN_RINGS}
-in vec3 vWorld; in vec4 vCurrent; in vec4 vPrevious; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
+in vec3 vWorld; in vec4 vCurrent; in vec4 vPrevious; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; layout(location = 2) out vec4 outSurface;
 uniform sampler2D uOpaque; uniform sampler2D uReflection; uniform mat4 uReflectionMatrix; uniform vec4 uReflectionWindow; uniform sampler2D uDetail;
 vec2 waveSlope(vec2 xz, float g) {
   // Capillary ripples ride the wind; calm patches stay mirror-flat.
@@ -64,6 +64,12 @@ void main() {
   float foam = smoothstep(gate, gate + 0.095, lace) * froth * 0.46;
   color = mix(color, vec3(0.62, 0.62, 0.58) * (uSunColor * 0.20 * shadow + ambientLight(vec3(0, 1, 0)) * 0.85), foam);
   outColor = vec4(color, 1.0 - saturate(luminance(specular) / max(luminance(color), 1e-4))); outNormalVelocity = vec4(octEncode(n), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
+  // Let local reflections fill only the rough lapping edge and choppy waves where the planar mirror fades or distorts.
+  float shoreSsr = (1.0 - smoothstep(0.01, 0.12, depth)) * (1.0 - foam) * smoothstep(0.0, 0.012, depth);
+  float chopSsr = smoothstep(0.11, 0.28, length(slope)) * (1.0 - foam) * (1.0 - smoothstep(16.0, 48.0, eye));
+  float waterSsr = saturate(max(shoreSsr * 0.65, chopSsr * 0.35));
+  float waterRough = clamp(0.05 + length(slope) * 1.4 + 0.04 * g, 0.05, 0.38);
+  outSurface = vec4(vec3(fresnel * waterSsr * mix(0.35, 1.0, film)), waterSsr > 0.01 ? waterRough * 0.75 : 0.74);
 }`;
 
 export const LAKE_BOUNDS = new Box3(new Vector3(LAKE_AREA.x - LAKE_AREA.half, -0.3, LAKE_AREA.z - LAKE_AREA.half), new Vector3(LAKE_AREA.x + LAKE_AREA.half, 0.3, LAKE_AREA.z + LAKE_AREA.half));

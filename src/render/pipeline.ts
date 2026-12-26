@@ -11,6 +11,7 @@ import { COMPOSITE, VOLUME } from './passes/air';
 import { COPY } from './passes/copy';
 import { BLOOM_DOWN, BLOOM_UP, EXPOSURE, FINAL } from './passes/lens';
 import { Motion } from './passes/motion';
+import { MIRROR } from './passes/mirror';
 import { BODY_COUNT, OCCLUSION, OCCLUSION_BLUR } from './passes/occlusion';
 import { TEMPORAL } from './passes/temporal';
 
@@ -18,7 +19,7 @@ export { BODY_COUNT };
 
 const halton = (index: number, base: number) => { let f = 1, r = 0; for (let i = index; i > 0; i = Math.floor(i / base)) { f /= base; r += f * (i % base); } return r; };
 
-export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; reflections: boolean; grain: number; motionBlur: number }
+export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; contactShadows: boolean; reflections: boolean; localReflections: boolean; grain: number; motionBlur: number }
 
 export class Pipeline {
   /** Opaque world. */
@@ -29,13 +30,14 @@ export class Pipeline {
   readonly effectScene = new Scene();
   readonly shadows = new Shadows();
   readonly sky: Sky;
-  readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1, motionBlur: 0 };
+  readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, contactShadows: true, reflections: true, localReflections: true, grain: 1, motionBlur: 0 };
   /** Saturation, contrast, warmth of the highlights, light from the eye. */
   readonly grade = new Vector4(1.17, 1.18, 1, 0);
   fade = 1; /** Lids closing over the picture, 0 open to 1 shut. */ lids = 0; exposureBias = 0.25;
   /** Extra uniforms for passes that read the frame so far. */
   readonly frameUniforms = {
-    uDepth: { value: null as unknown }, uColor: { value: null as unknown }, uNormalVelocity: { value: null as unknown },
+    uDepth: { value: null as unknown }, uColor: { value: null as unknown }, uNormalVelocity: { value: null as unknown }, uSurface: { value: null as unknown },
+    uJitteredViewProjection: { value: new Matrix4() }, uViewMatrix: { value: new Matrix4() }, uDepthParams: { value: new Vector4(0.1, 2000, 1, 1) },
     uOpaque: { value: null as unknown }, uReflection: { value: null as unknown }, uReflectionMatrix: { value: new Matrix4() }, uReflectionWindow: { value: new Vector4(0, 0, 1, 1) }, uPixelScale: { value: 1 },
     /** Radians covered by one pixel in the middle of the picture. */
     uPixelAngle: { value: 0.001 },
@@ -49,7 +51,7 @@ export class Pipeline {
   afterDepth: ((renderer: WebGLRenderer) => void) | null = null;
   private width = 0; private height = 0;
   private main!: WebGLRenderTarget; private composite!: WebGLRenderTarget; private opaque!: WebGLRenderTarget; private reflection!: WebGLRenderTarget;
-  private occlusionA!: WebGLRenderTarget; private occlusionB!: WebGLRenderTarget; private volume!: WebGLRenderTarget;
+  private occlusionA!: WebGLRenderTarget; private occlusionB!: WebGLRenderTarget; private mirror!: WebGLRenderTarget; private volume!: WebGLRenderTarget;
   private history!: WebGLRenderTarget[]; private bloomDown!: WebGLRenderTarget[]; private bloomUp!: WebGLRenderTarget[];
   private readonly exposure: WebGLRenderTarget[];
   private readonly motion = new Motion();
@@ -66,10 +68,11 @@ export class Pipeline {
     const shared = { ...globals, ...this.frameUniforms };
     const pass = (code: string, extra: Record<string, { value: unknown }> = {}) => new Pass(code, { ...shared, ...extra } as never);
     this.passes = {
-      occlusion: pass(OCCLUSION, { uBodyFrom: { value: this.bodyFrom }, uBodyTo: { value: this.bodyTo }, uProjectionScale: { value: [1, 1] } }),
+      occlusion: pass(OCCLUSION, { uBodyFrom: { value: this.bodyFrom }, uBodyTo: { value: this.bodyTo }, uProjectionScale: { value: [1, 1] }, uContactEnabled: { value: 1 } }),
       blur: pass(OCCLUSION_BLUR, { uSource: { value: null }, uDirection: { value: [0, 0] } }),
+      mirror: pass(MIRROR, { uHalfTexel: { value: [0, 0] } }),
       volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise, uValleyScale: this.uValleyScale, uValleyRelief: this.uValleyRelief }),
-      composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),
+      composite: pass(COMPOSITE, { uOcclusion: { value: null }, uMirrorSsr: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),
       temporal: pass(TEMPORAL, { uHistory: { value: null }, uJitter: { value: [0, 0] }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
       down: pass(BLOOM_DOWN, { uSource: { value: null }, uTexel: { value: [0, 0] }, uFirst: { value: 0 } }),
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
@@ -91,16 +94,17 @@ export class Pipeline {
     if (w === this.width && h === this.height && !resizeHistory) return;
     this.width = w; this.height = h;
     this.motion.resize(w, h);
-    for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.volume, ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
+    for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.mirror, this.volume, ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
     const colour = (tw: number, th: number, extra = {}) => new WebGLRenderTarget(tw, th, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, ...extra });
-    this.main = new WebGLRenderTarget(w, h, { count: 2, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
+    this.main = new WebGLRenderTarget(w, h, { count: 3, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
     this.main.textures[1]!.minFilter = this.main.textures[1]!.magFilter = NearestFilter;
+    this.main.textures[2]!.type = UnsignedByteType; this.main.textures[2]!.format = RGBAFormat; this.main.textures[2]!.minFilter = this.main.textures[2]!.magFilter = NearestFilter;
     const depth = new DepthTexture(w, h, FloatType); depth.format = DepthFormat; depth.minFilter = depth.magFilter = NearestFilter; this.main.depthTexture = depth;
-    this.composite = colour(w, h); this.opaque = colour(w / 2, h / 2);
-    this.reflection = new WebGLRenderTarget(w / 2, h / 2, { count: 2, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
+    this.composite = colour(w, h); this.opaque = colour(w / 2, h / 2, { minFilter: LinearMipmapLinearFilter, generateMipmaps: true });
+    this.reflection = new WebGLRenderTarget(w / 2, h / 2, { count: 1, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
     this.reflection.textures[0]!.minFilter = LinearMipmapLinearFilter; this.reflection.textures[0]!.generateMipmaps = true;
     const small = { type: UnsignedByteType, format: RGFormat }; this.occlusionA = colour(w / 2, h / 2, small); this.occlusionB = colour(w / 2, h / 2, small);
-    this.volume = colour(w / 2, h / 2);
+    this.mirror = colour(w / 2, h / 2); this.volume = colour(w / 2, h / 2);
     this.bloomDown = []; this.bloomUp = [];
     for (let i = 1; i <= 6; i++) { const bw = Math.max(2, w >> i), bh = Math.max(2, h >> i); this.bloomDown.push(colour(bw, bh)); if (i < 6) this.bloomUp.push(colour(bw, bh)); }
     // A render-scale change keeps the display-sized history intact.
@@ -138,28 +142,35 @@ export class Pipeline {
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     this.jittered.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     globals.uInverseViewProjection.value.copy(this.jittered).invert();
+    const tangent = Math.tan((camera.fov * Math.PI) / 360);
+    u.uJitteredViewProjection.value.copy(this.jittered);
+    u.uViewMatrix.value.copy(camera.matrixWorldInverse);
+    u.uDepthParams.value.set(camera.near, camera.far, tangent * camera.aspect, tangent);
 
     r.setRenderTarget(this.main); r.clear(true, true, false);
     r.render(this.scene, camera);
     this.sky.uniforms.uSkyMirror.value = 0;
     this.sky.drawPass.render(r, this.main);
 
-    u.uColor.value = this.main.textures[0]; u.uDepth.value = this.main.depthTexture; u.uNormalVelocity.value = this.main.textures[1];
+    u.uColor.value = this.main.textures[0]; u.uDepth.value = this.main.depthTexture; u.uNormalVelocity.value = this.main.textures[1]; u.uSurface.value = this.main.textures[2];
     p.copy.render(r, this.opaque);
     u.uOpaque.value = this.opaque.texture; u.uReflection.value = this.reflection.textures[0];
     r.setRenderTarget(this.main); r.render(this.waterScene, camera);
-    u.uPixelAngle.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / this.height; this.afterDepth?.(r);
+    u.uPixelAngle.value = (2 * tangent) / this.height; this.afterDepth?.(r);
 
+    const halfTexel = [2 / this.width, 2 / this.height];
     if (this.settings.occlusion) {
-      const tangent = Math.tan((camera.fov * Math.PI) / 360);
       p.occlusion.uniforms.uProjectionScale!.value = [0.5 / (tangent * camera.aspect), 0.5 / tangent];
+      p.occlusion.uniforms.uContactEnabled!.value = this.settings.contactShadows ? 1 : 0;
       p.occlusion.render(r, this.occlusionA);
-      p.blur.uniforms.uSource!.value = this.occlusionA.texture; p.blur.uniforms.uDirection!.value = [2 / this.width, 0]; p.blur.render(r, this.occlusionB);
-      p.blur.uniforms.uSource!.value = this.occlusionB.texture; p.blur.uniforms.uDirection!.value = [0, 2 / this.height]; p.blur.render(r, this.occlusionA);
+      p.blur.uniforms.uSource!.value = this.occlusionA.texture; p.blur.uniforms.uDirection!.value = [halfTexel[0], 0]; p.blur.render(r, this.occlusionB);
+      p.blur.uniforms.uSource!.value = this.occlusionB.texture; p.blur.uniforms.uDirection!.value = [0, halfTexel[1]]; p.blur.render(r, this.occlusionA);
     } else { r.setClearColor(0xffffff, 1); r.setRenderTarget(this.occlusionA); r.clear(); r.setClearColor(0, 0); }
+    if (this.settings.localReflections) { p.mirror.uniforms.uHalfTexel!.value = halfTexel; p.mirror.render(r, this.mirror); }
+    else { r.setClearColor(0, 0); r.setRenderTarget(this.mirror); r.clear(); }
     if (this.settings.volumetrics) p.volume.render(r, this.volume);
     else { r.setClearColor(0, 1); r.setRenderTarget(this.volume); r.clear(); r.setClearColor(0, 0); }
-    p.composite.uniforms.uOcclusion!.value = this.occlusionA.texture; p.composite.uniforms.uVolume!.value = this.volume.texture; p.composite.uniforms.uHalfTexel!.value = [2 / this.width, 2 / this.height];
+    p.composite.uniforms.uOcclusion!.value = this.occlusionA.texture; p.composite.uniforms.uMirrorSsr!.value = this.mirror.texture; p.composite.uniforms.uVolume!.value = this.volume.texture; p.composite.uniforms.uHalfTexel!.value = halfTexel;
     p.composite.render(r, this.composite);
     if (this.effectScene.children.length) { r.setRenderTarget(this.composite); r.render(this.effectScene, camera); }
 

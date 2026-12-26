@@ -122,7 +122,7 @@ export class Game {
   private applySettings(): void {
     const { quality, filmGrain, motionBlur, masterVolume, musicVolume, effectsVolume, renderScale } = this.settings.get(), { settings } = this.stage.pipeline;
     const scale: Record<QualityPreset, number> = { high: 1, medium: 0.8, low: 0.62 };
-    settings.renderScale = renderScale * scale[quality] * this.resolution.scale; settings.volumetrics = quality !== 'low'; settings.occlusion = quality !== 'low'; settings.reflections = quality !== 'low';
+    settings.renderScale = renderScale * scale[quality] * this.resolution.scale; settings.volumetrics = quality !== 'low'; settings.occlusion = quality !== 'low'; settings.reflections = quality !== 'low'; settings.contactShadows = settings.localReflections = quality !== 'low';
     settings.grain = filmGrain === 'animated' ? 1 : filmGrain === 'still' ? -1 : 0;
     settings.motionBlur = motionBlur === 'full' ? 1 : motionBlur === 'low' ? 0.55 : 0;
     this.audio.setVolumes({ master: masterVolume, music: musicVolume, effects: effectsVolume });

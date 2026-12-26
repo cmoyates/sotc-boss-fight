@@ -61,15 +61,26 @@ float cloudShadow(vec3 world) {
   return mix(1.0, d, uCloudShadowMap.w);
 }
 float sunShadowHard(vec3 world) { vec3 uvz; int c = selectCascade(world, uvz); return c < 0 ? 1.0 : cascadeTap(c, uvz); }
-float sunShadow(vec3 world, vec3 normal, float dither) {
-  vec3 uvz; int c = selectCascade(world, uvz); if (c < 0) return 1.0;
+float cascadePcf(int c, vec3 world, vec3 normal, float dither) {
   float texel = uShadowTexel[c];
   float slope = 1.0 - saturate(dot(normal, uSunDirection));
-  uvz = (uShadowMatrix[c] * vec4(world + normal * texel * (0.9 + 2.2 * slope) + uSunDirection * texel * 0.6, 1.0)).xyz;
+  vec3 uvz = (uShadowMatrix[c] * vec4(world + normal * texel * (0.9 + 2.2 * slope) + uSunDirection * texel * 0.6, 1.0)).xyz;
   float radius = (c == 0 ? 3.0 : c == 1 ? 2.2 : 1.8) / 2048.0;
   float sum = 0.0, angle = dither * 2.0 * PI; const int TAPS = 9;
   for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)); float a = angle + float(i) * 2.399963; sum += cascadeTap(c, vec3(uvz.xy + vec2(cos(a), sin(a)) * r * radius, uvz.z)); }
   return sum / float(TAPS);
+}
+float sunShadow(vec3 world, vec3 normal, float dither) {
+  vec3 uvz; int c = selectCascade(world, uvz); if (c < 0) return 1.0;
+  float s = cascadePcf(c, world, normal, dither);
+  // Smoothly blend only in the outer border of each cascade so seams never show on stone or grass.
+  float edge = max(abs(uvz.x - 0.5), abs(uvz.y - 0.5));
+  if (c < 3 && edge > 0.425) {
+    vec4 nextP = uShadowMatrix[c + 1] * vec4(world, 1.0);
+    if (all(lessThan(abs(nextP.xy - 0.5), vec2(0.485))) && nextP.z < 1.0)
+      s = mix(s, cascadePcf(c + 1, world, normal, dither), smoothstep(0.425, 0.485, edge));
+  }
+  return s;
 }
 `;
 
@@ -174,13 +185,21 @@ float opticalDepth(vec3 from, vec3 to) {
   return uFog.y * base * d * (abs(dy) > 1e-3 ? (1.0 - exp(-dy)) / dy : 1.0);
 }
 vec3 hazeColor(vec3 direction) {
-  vec3 flat_ = normalize(vec3(direction.x, max(direction.y, 0.0) * 0.6 + 0.045, direction.z));
+  vec3 flat_ = normalize(vec3(direction.x, max(direction.y, 0.0) * 0.55 + 0.04, direction.z));
   vec3 c = airColor(flat_, 3.0);
   float s = saturate(dot(direction, uSunDirection));
-  return c + uSunColor * (0.018 * pow(s, 6.0) + 0.03 * pow(s, 40.0));
+  // Hide the sun's forward-scatter glow behind an overcast storm deck, and broaden it around the 13-degree open eye.
+  float discVis = mix(1.0 - 0.85 * smoothstep(0.45, 0.92, uWeather.x), 1.0, uDread);
+  float tight = mix(40.0, 32.0, uDread);
+  return c + uSunColor * discVis * (0.018 * pow(s, 6.0) + 0.030 * pow(s, tight));
 }
-/** How strongly the air scatters each colour. Clear air favours blue; air full of drops takes every colour alike. */
-vec3 airScatter() { return mix(vec3(0.55, 1.0, 1.75), vec3(1.05, 1.1, 1.2), uWeather.x * uWeather.x); }
+/** How strongly the air scatters each colour. Clear air favours blue; storm drops scatter evenly; eye light leans pale silver-teal. */
+vec3 airScatter() {
+  vec3 clear = vec3(0.48, 0.96, 1.85);
+  vec3 storm = vec3(1.04, 1.09, 1.18);
+  vec3 eye = vec3(0.76, 1.02, 1.24);
+  return mix(mix(clear, storm, uWeather.x * uWeather.x), eye, uDread);
+}
 vec3 aerialPerspective(vec3 color, vec3 from, vec3 to) {
   float d = distance(from, to); vec3 dir = (to - from) / max(d, 1e-3);
   vec3 extinction = exp(-uFog.x * airScatter() * d - opticalDepth(from, to));

@@ -181,7 +181,7 @@ void main() { vec2 p = (vUv - 0.5) * 6000.0; float s = 0.0; for (int i = 0; i < 
 
 /** Draws sky, sun and the moon behind everything. */
 export const SKY_FRAGMENT = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}
-in vec2 vUv; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
+in vec2 vUv; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; layout(location = 2) out vec4 outSurface;
 uniform vec3 uMoonDirection; uniform float uMoonOpen; uniform float uMoonStir; uniform vec3 uMoonGaze; uniform float uSkyMirror; uniform vec3 uSkySun; uniform vec3 uSkySunColor;
 vec3 moonShading(vec2 q, float r, out float coverage) {
   // q in -1..1 on the disc. An almost ordinary pale day-moon with a seam across it.
@@ -219,7 +219,7 @@ void main() {
     c += vec3(0.9, 0.86, 0.78) * exp(-max(r - 1.0, 0.0) * 5.5) * 0.05 * (1.0 - cover) * sky.a; }
   float s = dot(d, uSkySun); c += uSkySunColor * uSkyTint * (smoothstep(0.99994, 0.99997, s) * 60.0 + 0.10 * pow(saturate(s), 900.0) + 0.02 * pow(saturate(s), 60.0)) * sky.a * smoothstep(0.0, 0.5, sky.a);
   outColor = vec4(c, uSkyMirror); vec4 previous = uPreviousViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0), current = uViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0);
-  outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
+  outSurface = vec4(0.0, 0.0, 0.0, 0.74); outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
 }`;
 
 const DOME_WIDTH = 6144, DOME_HEIGHT = 1024, STRIPS = 256;

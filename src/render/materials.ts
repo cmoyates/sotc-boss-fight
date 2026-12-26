@@ -71,7 +71,7 @@ void main() {
 
 const fragmentShader = (o: MaterialOptions) => /* glsl */ `${FULL_FRAGMENT}${WIND}${DETAIL}${SCANS}
 in vec3 vWorld; in vec3 vNormal; in vec3 vLocal; in vec3 vLocalNormal; in vec4 vSurface; in vec3 vColor; in vec2 vUv; in vec4 vCurrent; in vec4 vPrevious; flat in float vInstance; flat in mat3 vRotation;
-layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; float dissolved = 0.0;
+layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; layout(location = 2) out vec4 outSurface; float dissolved = 0.0;
 ${o.shared ?? ''}
 ${o.surface}
 ${wetness(o.streams !== undefined)}
@@ -84,6 +84,9 @@ void main() {
   float ambientRatio; vec3 c = shade(s, vWorld, view, shadow, ambientRatio);
   outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio + (dissolved > 0.03 ? 2.0 : 0.0)); // alpha: indirect share, and 2 more on what is being dissolved
   outNormalVelocity = vec4(octEncode(s.normal), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
+  // What share of its surroundings this surface mirrors, for the pass that puts nearer things in their place.
+  float emissiveShare = saturate(luminance(s.emission) / max(luminance(c), 1e-4));
+  outSurface = vec4(saturate(environmentWeight), emissiveShare > 0.02 ? 0.75 + 0.25 * emissiveShare : saturate(environmentRough) * 0.75);
 }`;
 
 const shadowFragment = (o: MaterialOptions) => /* glsl */ `${HEADER}
