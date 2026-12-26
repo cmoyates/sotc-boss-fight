@@ -147,15 +147,19 @@ export default async (context: CaptureContext) => {
   const view = viewByName(process.env.VIEW ?? 'spawn'), folder = resolve(context.out, view.name), { page } = context; mkdirSync(folder, { recursive: true });
   await page.addInitScript(installCapture, CAPTURED); await page.reload();
   await page.waitForFunction(() => (window as any).__toll?.ready, null, { timeout: 180_000 }); await page.evaluate(() => (window as any).__toll.ready);
-  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Allow-Headers': '*' }; let bytes = 0;
+  // Only this page, on this run, may write: other pages on this machine do not know the secret in the address.
+  const origin = new URL(page.url()).origin, secret = crypto.randomUUID(); let bytes = 0;
+  const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Allow-Headers': 'content-type' };
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, maxRequestBodySize: 2 ** 31, idleTimeout: 120, async fetch(request) {
+    const [, given, name = '', ...rest] = new URL(request.url).pathname.split('/');
+    if (given !== secret || request.headers.get('origin') !== origin) return new Response('refused', { status: 403 });
     if (request.method === 'OPTIONS') return new Response(null, { headers });
-    const name = new URL(request.url).pathname.slice(1); if (!/^[\w.-]+$/.test(name)) return new Response('bad name', { status: 400, headers });
+    if (request.method !== 'POST' || rest.length || !/^\w[\w.-]*$/.test(name)) return new Response('bad request', { status: 400, headers });
     const body = await request.arrayBuffer(); bytes += body.byteLength; await Bun.write(resolve(folder, name), body); return new Response('ok', { headers });
   } });
   try {
     await poseView(context, view); await context.shot(resolve(folder, 'game.png'));
-    const scene = await page.evaluate(collect, { address: `http://127.0.0.1:${server.port}` });
+    const scene = await page.evaluate(collect, { address: `http://127.0.0.1:${server.port}/${secret}` });
     await Bun.write(resolve(folder, 'scene.json'), JSON.stringify({ view: view.name, title: view.title, size: page.viewportSize(), ...scene }, null, 1));
     console.log(`${view.name}: ${scene.objects.length} objects, ${scene.shapes.length} shader shapes, ${scene.tufts.length} tuft beds, ${(bytes / 1e6).toFixed(0)} MB, exposure ${scene.exposure.toFixed(3)}`);
   } finally { await server.stop(true); }
