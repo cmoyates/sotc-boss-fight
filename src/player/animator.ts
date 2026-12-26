@@ -461,6 +461,9 @@ export class PlayerAnimator {
     out.set(P.CLIMB); P.sided(P.CLIMB_REACH, reach.value > 0 ? 1 : 0, this.layer); P.blendPose(out, this.layer, Math.abs(reach.value));
     const c = this.body, shake = c.handLoose;
     if (shake > 0) { this.add('spine2', 0, (c.looseHand === 'L' ? 26 : -26) * shake, 0); this.add('hips', 0, (c.looseHand === 'L' ? 12 : -12) * shake, 0); }
+    // Cheek to the stone, elbows in, back rounded.
+    if (this.tuck > 0.01) { this.add('head', 16 * this.tuck, 34 * this.tuck, 0); this.add('neck', 8 * this.tuck, 14 * this.tuck, 0); this.add('spine3', 9 * this.tuck, 0, 0); for (const s of SIDES) this.add(`thigh${s}`, -10 * this.tuck, 0, 0); }
+    const flung = this.sway.value.dot(this.sideways(a1)) * (1 - c.braced); this.add('hips', 0, 0, flung * 120); this.add('spine2', 0, 0, flung * -70);
     this.legSwing.value.set(0, 0, 0);
   }
 
@@ -483,6 +486,7 @@ export class PlayerAnimator {
     this.add('spine1', clamp(a3.z * 38, -30, 30), 0, clamp(-a3.x * 30, -20, 20)); this.add('spine3', clamp(a3.z * 26, -22, 22), 0, clamp(-a3.x * 20, -16, 16));
     if (c.handLoose > 0) this.add('spine2', 0, (c.looseHand === 'L' ? 34 : -34) * c.handLoose, 0);
   }
+  private tuck = 0; private readonly sway = new SpringVector();
   private anchor(out: Vector3): Vector3 {
     out.copy(this.body.anchorLocal); return this.body.frame ? out.applyMatrix4(this.matrixOf(this.body.frame)) : out;
   }
@@ -661,6 +665,11 @@ export class PlayerAnimator {
     this.weightShift.step(stepping * 0.05, 2.6, 1, dt);
     if (Math.abs(this.weightShift.value) > 1e-4) this.centre.addScaledVector(this.sideways(a1), this.weightShift.value);
     if (mode === 'climb') this.centre.addScaledVector(up, -0.06 * c.strain).addScaledVector(facing, -0.05 * c.strain);
+    // Shaken: who holds still is pressed flat; who reaches on is thrown about below the hands.
+    this.tuck = lerp(this.tuck, mode === 'climb' || mode === 'draw' ? c.shaken * c.braced : 0, approach(9, dt));
+    a1.set(0, 0, 0); if (mode === 'climb') { a1.copy(c.frameAcceleration).multiplyScalar(-0.011 * (1 - 0.7 * c.braced)); a1.addScaledVector(facing, -a1.dot(facing) * 0.6); if (a1.length() > 0.2) a1.setLength(0.2); }
+    this.sway.step(a1, 2.4, 0.4, dt);
+    if (mode === 'climb') this.centre.addScaledVector(facing, 0.07 * this.tuck).addScaledVector(up, -0.07 * this.tuck).add(this.sway.value);
 
     // --- lean: put the centre of mass where the next moment needs it
     a1.copy(this.acceleration); a1.y = 0;
@@ -1258,7 +1267,8 @@ export class PlayerAnimator {
     // --- feet braced against the surface
     for (const s of [0, 1] as const) {
       const sign = s ? -1 : 1, foot = this.feet[s];
-      if (fresh || !foot.stepping && !foot.planted) {
+      const other = this.feet[s ? 0 : 1];
+      if (fresh || !foot.stepping && !other.stepping && (!foot.planted || this.drawStepDue(s))) {
         const home = homeB.copy(this.centre).addScaledVector(this.renderUp, flat > 0.5 ? -0.6 : -0.5).addScaledVector(side, sign * 0.19).addScaledVector(this.renderFacing, flat > 0.5 ? (s ? -0.16 : 0.12) : 0.2);
         if (c.drawStanding) {
           home.copy(this.renderPosition).addScaledVector(side, sign * 0.2).addScaledVector(this.renderFacing, s === 0 ? 0.34 : -0.12);
@@ -1276,6 +1286,13 @@ export class PlayerAnimator {
     void rig;
   }
 
+  /** The body has moved on from where this foot stands: on the way to the spike, or as the hook slides back. */
+  private drawStepDue(s: Side): boolean {
+    const foot = this.feet[s]; a1.copy(foot.contact.world).sub(this.renderPosition);
+    const reach = this.body.drawStanding ? a1.setY(0).length() : Math.abs(a1.dot(this.renderUp) - 0.45) + Math.abs(a1.dot(this.sideways(a2)));
+    return reach > 0.62;
+  }
+
   private readonly gripPosition = new Vector3(); private readonly gripRotation = new Quaternion();
   private keyFromGrip(): void {
     const c = this.body, chest = this.rig.position[B.spine2]!;
@@ -1289,7 +1306,7 @@ export class PlayerAnimator {
   }
   /** The key rides on the back and swings into the hands to draw a stay. */
   private placeKey(dt: number): void {
-    this.keyInHands = lerp(this.keyInHands, this.body.mode === 'draw' ? 1 : 0, approach(11, dt));
+    this.keyInHands = lerp(this.keyInHands, this.body.mode === 'draw' ? 1 : 0, approach(this.body.mode === 'draw' ? 18 : 11, dt));
     const spine = B.spine3;
     a1.set(0.03, -0.03, -0.158).applyQuaternion(this.rig.rotation[spine]!).add(this.rig.position[spine]!);
     q1.copy(this.rig.rotation[spine]!).multiply(KEY_ON_BACK);

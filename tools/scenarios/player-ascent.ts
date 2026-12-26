@@ -20,9 +20,9 @@ export default async ({ page, frames, record, out }: CaptureContext) => {
       target.copy(stay.localPosition).applyMatrix4(stay.frame.matrix).sub(controller.position).y -= 1.2;
       const yaw = game.rig.yaw, climbing = controller.mode === 'climb' || controller.mode === 'hang';
       const right = target.x * Math.cos(yaw) - target.z * Math.sin(yaw), ahead = -target.x * Math.sin(yaw) - target.z * Math.cos(yaw), flat = Math.max(1, Math.hypot(right, ahead));
-      input.grip = controller.stamina > 0.08;
-      input.moveX = climbing ? Math.max(-0.8, Math.min(0.8, right * 0.5)) : right / flat;
-      input.moveY = climbing ? Math.max(-0.7, Math.min(1, target.y * 0.8)) : ahead / flat;
+      input.grip = controller.stamina > 0.08; const calm = controller.shaken < 0.3 ? 1 : 0;
+      input.moveX = climbing ? calm * Math.max(-0.8, Math.min(0.8, right * 0.5)) : right / flat;
+      input.moveY = climbing ? calm * Math.max(-0.7, Math.min(1, target.y * 0.8)) : ahead / flat;
       input.sprint = !climbing && flat > 6;
     };
     if (!gameCamera) game.freeCamera = game.rig.camera.clone();
