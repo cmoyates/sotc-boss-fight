@@ -11,7 +11,9 @@ export const COMMON = /* glsl */ `
 #define saturate(x) clamp(x, 0.0, 1.0)
 uniform float uTime; uniform float uFrame; uniform vec2 uResolution;
 uniform vec3 uCameraPosition; uniform mat4 uViewProjection; uniform mat4 uPreviousViewProjection; uniform mat4 uInverseViewProjection;
-uniform vec3 uSunDirection; uniform vec3 uSunColor; uniform float uDread;
+uniform vec3 uSunDirection; uniform vec3 uSunColor; uniform float uDread; // the key light: the sun, or in the end the open eye
+uniform vec4 uWeather; // cloud, rain, wet film, standing water
+uniform vec4 uRainMotion; // metres fallen, metres drifted with the wind, 1 = falling .. 0 = hanging, squall
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 vec3 hash32(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
@@ -29,13 +31,15 @@ vec3 octDecode(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = 
 
 /** Sky dome storage: longitude by square-root latitude, so the horizon gets most of the texels. Only a tenth of the rows lie below it. */
 export const SKY_SAMPLE = /* glsl */ `
-uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyBlend; uniform sampler2D uSkyClear;
+uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyBlend; uniform sampler2D uSkyClear; uniform vec3 uSkyTint;
 vec2 skyUv(vec3 d) { float e = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI); return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 0.1 + (e < 0.0 ? -0.1 : 0.9) * sqrt(abs(e))); }
 vec3 skyDirection(vec2 uv) { float v = (uv.y - 0.1) / (uv.y < 0.1 ? 0.1 : 0.9); float e = sign(v) * v * v * 0.5 * PI; float a = (uv.x - 0.5) * 2.0 * PI; return vec3(cos(e) * cos(a), sin(e), cos(e) * sin(a)); }
 /** Sky with clouds; alpha is cloud transmittance. */
-vec4 sampleSky(vec3 d, float lod) { vec2 uv = skyUv(d); return mix(textureLod(uSkyA, uv, lod), textureLod(uSkyB, uv, lod), uSkyBlend); }
+vec4 sampleSky(vec3 d, float lod) { vec2 uv = skyUv(d); return mix(textureLod(uSkyA, uv, lod), textureLod(uSkyB, uv, lod), uSkyBlend) * vec4(uSkyTint, 1.0); }
 /** Cloudless atmosphere, used for haze. */
-vec3 sampleClearSky(vec3 d, float lod) { return textureLod(uSkyClear, skyUv(d), lod).rgb; }
+vec3 sampleClearSky(vec3 d, float lod) { return textureLod(uSkyClear, skyUv(d), lod).rgb * uSkyTint; }
+/** What the air itself looks like in a direction: clear blue or gold, or under the storm the grey of what hangs over it. */
+vec3 airColor(vec3 d, float lod) { vec3 clear = sampleClearSky(d, lod); return uWeather.x > 0.01 ? mix(clear, sampleSky(d, lod + 2.5).rgb, uWeather.x * 0.92) : clear; }
 `;
 
 export const SHADOWS = /* glsl */ `
@@ -118,7 +122,7 @@ float opticalDepth(vec3 from, vec3 to) {
 }
 vec3 hazeColor(vec3 direction) {
   vec3 flat_ = normalize(vec3(direction.x, max(direction.y, 0.0) * 0.6 + 0.045, direction.z));
-  vec3 c = sampleClearSky(flat_, 3.0);
+  vec3 c = airColor(flat_, 3.0);
   float s = saturate(dot(direction, uSunDirection));
   return c + uSunColor * (0.018 * pow(s, 6.0) + 0.03 * pow(s, 40.0));
 }

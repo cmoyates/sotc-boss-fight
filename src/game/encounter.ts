@@ -6,7 +6,9 @@ import { BONE_BY_NAME, STAYS } from '../creature/anatomy';
 import type { Sky } from '../render/sky';
 import type { Pipeline } from '../render/pipeline';
 import { globals } from '../render/globals';
+import { Atmosphere } from '../render/atmosphere';
 import type { CreatureVisual } from '../world/creatureVisual';
+import { Weather, type WeatherInput } from '../world/weather';
 import type { PlayerSystem, Stay } from './playerSystem';
 import type { PracticeStay } from './practice';
 import type { Ruin } from './ruin';
@@ -40,6 +42,11 @@ export class Encounter {
   private moon = 0; private stir = 0; private strikes = 0; private sinceStrike = 0; private interactWasDown = false; private afterTolls = 0;
   /** Seconds of black still owed; the game reads `finished` to begin again. */
   fade = 0; finished = false;
+  /** Read by the renderer, and later by the sound of rain and wind. */
+  readonly weather = new Weather();
+  private readonly atmosphere: Atmosphere;
+  private readonly weatherInput: WeatherInput = { stage: 'arrival', stageTime: 0, drawn: 0, distress: 0, eyeOpen: 0 };
+  private skyIsStale = false;
   /** 0 is black, 1 is the full picture: the valley comes up out of the dark when the game starts. */
   arrival = 1; arrivalSeconds = 1;
 
@@ -49,6 +56,7 @@ export class Encounter {
     private readonly practice: PracticeStay | null, private readonly ruin: Ruin,
   ) {
     const { view } = creature;
+    this.atmosphere = new Atmosphere(pipeline);
     this.stays = STAYS.map((spec) => ({
       name: spec.name, frame: view.frame(spec.bone), localPosition: new Vector3(...spec.pos).sub(new Vector3(...BONE_BY_NAME[spec.bone]!.head)),
       localDirection: new Vector3(...spec.dir).normalize(), length: spec.length, progress: 0,
@@ -89,16 +97,23 @@ export class Encounter {
     this.events.emit('game/stage', { stage });
   }
 
+  private sense(): WeatherInput {
+    const { weatherInput: input } = this;
+    input.stage = this.stage; input.stageTime = this.stageTime; input.drawn = this.count; input.distress = this.creature.view.distress; input.eyeOpen = this.moon;
+    return input;
+  }
+
   /** Development only: arrive at a later part of the encounter with the world in the right state. */
-  jump(stage: GameStage): void {
+  jump(stage: GameStage, drawn?: StayName[]): void {
     const wanted: Partial<Record<GameStage, StayName[]>> = { struggle: ['knee'], surrender: ['knee', 'shoulder', 'crown'], silence: ['knee', 'shoulder', 'crown', 'tongue'], choice: ['knee', 'shoulder', 'crown', 'tongue'] };
-    for (const name of wanted[stage] ?? []) { const stay = name === 'tongue' ? this.tongue : this.stays.find((s) => s.name === name)!; if (stay.progress < 1) { stay.progress = 1; this.creature.setDrawn(name); } }
+    for (const name of drawn ?? wanted[stage] ?? []) { const stay = name === 'tongue' ? this.tongue : this.stays.find((s) => s.name === name)!; if (stay.progress < 1) { stay.progress = 1; this.creature.setDrawn(name); } }
     if (stage === 'choice') this.moon = 1;
     this.enter(stage);
+    this.weather.settle(this.sense()); this.skyIsStale = true;
   }
 
   step(dt: number, input: InputFrame): void {
-    this.stageTime += dt; this.practice?.step(dt);
+    this.stageTime += dt; this.practice?.step(dt); this.weather.step(dt, this.sense());
     const { view } = this.creature, position = this.player.view.position;
     if (this.stage === 'surrender') {
       // It walks to the water first. Until it has knelt there, the bell stays out of reach.
@@ -167,5 +182,7 @@ export class Encounter {
     this.visual.lamp = ease(this.visual.lamp, this.stage === 'silence' ? 1 - smooth(1, 13, t) : over || this.stage === 'remain' ? 0 : 1, 3, dt);
     this.pipeline.grade.x = ease(this.pipeline.grade.x, this.moon * 0.42, 1, dt);
     this.pipeline.fade = (1 - this.fade) * this.arrival;
+    this.atmosphere.update(dt, this.weather.state, windState.strength);
+    if (this.skyIsStale) { sky.rebuild(); this.skyIsStale = false; }
   }
 }

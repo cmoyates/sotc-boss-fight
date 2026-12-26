@@ -44,7 +44,7 @@ in vec2 vUv; out vec4 outColor; uniform sampler3D uNoise;
 float henyey(float mu, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * mu, 1.5)); }
 void main() {
   float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); vec3 ray = p - uCameraPosition; float total = depth >= 1.0 ? 700.0 : length(ray); vec3 d = normalize(ray); float reach = min(total, 640.0);
-  float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = sampleClearSky(normalize(vec3(d.x, 0.35, d.z)), 5.0).rgb * 0.62;
+  float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
   const int STEPS = 36; float dither = ditherNoise(gl_FragCoord.xy); vec3 light = vec3(0.0); float transmittance = 1.0, previous = 0.0;
   for (int i = 0; i < STEPS; i++) { float next = reach * pow((float(i) + 1.0) / float(STEPS), 1.9); float dt = next - previous; vec3 q = uCameraPosition + d * (previous + dt * dither); previous = next;
     float mist = textureLod(uNoise, vec3(q.xz * 0.006 - vec2(0.64, 0.77) * uTime * 0.012, q.y * 0.012), 0.0).r; float lake = exp(-max(q.y, 0.0) * 0.16) * smoothstep(150.0, 60.0, length((q.xz - vec2(-25.0, -15.0)) * vec2(0.8, 1.0)));

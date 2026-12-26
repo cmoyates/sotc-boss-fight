@@ -1,9 +1,9 @@
 import {
   ClampToEdgeWrapping, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RepeatWrapping, RGBAFormat,
-  UnsignedByteType, WebGL3DRenderTarget, WebGLRenderer, WebGLRenderTarget,
+  UnsignedByteType, Vector3, WebGL3DRenderTarget, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { COMMON, HEADER, SKY_SAMPLE } from './glsl';
-import { globals, MOON_DIRECTION } from './globals';
+import { globals, MOON_DIRECTION, SUN_DIRECTION } from './globals';
 import { Pass } from './fullscreen';
 
 /** Tileable Perlin-Worley (R) and Worley octaves (G, B) for clouds and mist. */
@@ -50,9 +50,9 @@ vec3 gradeSky(vec3 c, vec3 d, vec3 l) {
 `;
 
 const CLEAR_SKY = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}${ATMOSPHERE}
-in vec2 vUv; out vec4 outColor;
+in vec2 vUv; out vec4 outColor; uniform vec3 uSkySun;
 void main() { vec3 d = skyDirection(vUv); float below = saturate(-d.y * 6.0); d.y = max(d.y, 0.004); d = normalize(d);
-  vec3 c = gradeSky(atmosphere(d, uSunDirection), d, uSunDirection); outColor = vec4(mix(c, c * vec3(0.55, 0.52, 0.45), below), 1.0); }`;
+  vec3 c = gradeSky(atmosphere(d, uSkySun), d, uSkySun); outColor = vec4(mix(c, c * vec3(0.55, 0.52, 0.45), below), 1.0); }`;
 
 const SHADE_FIELD = /* glsl */ `
 uniform sampler3D uNoise; uniform float uCloudTime; uniform float uCoverage;
@@ -100,22 +100,59 @@ float cloudField(vec3 p, float crown, bool detailed) {
 }
 `;
 
-const CLOUDS = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}${CLOUD_FIELD}
-in vec2 vUv; out vec4 outColor;
+/** The storm: one low sheet over the whole valley, heavy below and torn where the light gets in. */
+const DECK_FIELD = /* glsl */ `
+uniform float uDeck; uniform float uEyeHole;
+const float DECK_BASE = 950.0, DECK_TOP = 2050.0;
+float deckCover(vec2 p) {
+  vec2 q = p - vec2(0.64, 0.77) * (uCloudTime - 80.0) * 20.0; float large = textureLod(uNoise, vec3(q / 15000.0, 0.21), 0.0).a, medium = textureLod(uNoise, vec3(q / 5600.0, 0.57), 0.0).a, small = textureLod(uNoise, vec3(q / 2300.0, 0.83), 0.0).g;
+  return clamp((large * 0.80 + medium * 0.50 + small * 0.30 - (1.34 - uDeck * 1.02)) * 2.5, 0.0, 2.2); // beyond 1 the sheet only grows heavier and darker
+}
+float deckDensity(vec3 p, float cover, bool detailed) {
+  if (cover <= 0.0) return 0.0; float h = (p.y - DECK_BASE) / (DECK_TOP - DECK_BASE); vec3 q = p - vec3(0.64, 0.0, 0.77) * (uCloudTime - 80.0) * 20.0; q.y -= uCloudTime * 4.0;
+  float lump = textureLod(uNoise, q / vec3(2900.0, 2300.0, 2900.0), 0.0).g; // bellies hang at different heights
+  float body = min(cover, 1.0) * smoothstep(0.50 * (1.0 - lump), 0.50 * (1.0 - lump) + 0.10, h) * smoothstep(1.0, 0.55, h); if (body <= 0.0) return 0.0;
+  if (detailed) { float torn = textureLod(uNoise, q / 940.0, 0.0).g * 0.65 + textureLod(uNoise, q / 370.0, 0.0).b * 0.35; body -= (1.0 - torn) * 0.62 * (1.0 - 0.30 * min(cover, 1.0)); }
+  return saturate(body * 1.7);
+}
+/** The sheet never quite covers the moon, and it draws back round the open eye. */
+float eyeHole(vec3 d) { float away = degrees(acos(clamp(dot(d, uMoonDirection), -1.0, 1.0))); float ragged = (textureLod(uNoise, d * 2.1, 0.0).a - 0.5) * 9.0 + (textureLod(uNoise, d * 6.3, 0.0).g - 0.5) * 5.0; return 0.30 * smoothstep(15.0, 7.0, away + ragged * 0.5) + uEyeHole * 1.2 * smoothstep(8.5 + 10.0 * uEyeHole, 7.0 + 3.0 * uEyeHole, away + ragged); }
+`;
+
+const CLOUDS = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}${CLOUD_FIELD}${DECK_FIELD}
+in vec2 vUv; out vec4 outColor; uniform vec3 uSkySun; uniform vec3 uSkySunColor;
 float hg(float mu, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * mu, 1.5)); }
+/** Marches the storm sheet. Returns its light, already weighted, and what it lets through. */
+vec4 stormDeck(vec3 d, vec3 above, vec3 horizon, vec3 sun, float dither) {
+  if (uDeck < 0.01) return vec4(0.0, 0.0, 0.0, 1.0);
+  const float R = 1200.0e3; float b = R * d.y, t0 = -b + sqrt(b * b + 2.0 * R * DECK_BASE), t1 = min(-b + sqrt(b * b + 2.0 * R * DECK_TOP), 34000.0); if (t0 > t1) return vec4(0.0, 0.0, 0.0, 1.0);
+  float mu = dot(d, uSkySun), silver = hg(mu, 0.82) * 0.55 + hg(mu, 0.35) * 0.45, transmittance = 1.0, depthSum = 0.0, weight = 0.0; vec3 light = vec3(0.0); const int STEPS = 30; float dt = (t1 - t0) / float(STEPS), edge = eyeHole(d);
+  for (int i = 0; i < STEPS && transmittance > 0.004; i++) {
+    float t = t0 + (float(i) + dither) * dt; vec3 p = d * t; p.y += t * t / (2.0 * R); float cover = max(deckCover(p.xz) - edge, 0.0), density = deckDensity(p, cover, true); if (density <= 0.0) continue;
+    float occlusion = 0.0, stride = 110.0; vec3 q = p; for (int j = 0; j < 4; j++) { q += uSkySun * stride; occlusion += deckDensity(q, max(deckCover(q.xz) - edge, 0.0), false) * stride; stride *= 1.9; }
+    float h = saturate((p.y - DECK_BASE) / (DECK_TOP - DECK_BASE)), overhead = exp(-cover * (1.0 - h) * 3.0);
+    vec3 source = sun * silver * (exp(-occlusion * 0.0075) + 0.05 * exp(-occlusion * 0.0010)) * 2.2 + above * (0.10 + 1.05 * overhead) + horizon * (0.13 - 0.05 * min(cover, 2.0)) * (1.0 - h);
+    float s = exp(-density * 0.0075 * min(dt, 260.0)); light += transmittance * source * (1.0 - s); depthSum += transmittance * (1.0 - s) * t; weight += transmittance * (1.0 - s); transmittance *= s;
+  }
+  // Far off the sheet dissolves in its own rain, and a pale band is left over the edge of the world.
+  float away = weight > 0.0 ? depthSum / weight : 0.0; float clearness = exp(-max(away - 4000.0, 0.0) / 13000.0); light = mix(horizon * vec3(0.80, 0.86, 0.94) * (1.0 - transmittance), light, clearness);
+  return vec4(light, transmittance);
+}
 void main() {
   vec3 d = skyDirection(vUv); vec3 clear = textureLod(uSkyClear, vUv, 0.0).rgb;
   if (d.y < 0.012) { outColor = vec4(clear, 1.0); return; }
   // Curved layer so clouds stack toward the horizon.
   const float R = 1200.0e3; float b = R * d.y; float t0 = -b + sqrt(b * b + 2.0 * R * CLOUD_BASE), t1 = -b + sqrt(b * b + 2.0 * R * CLOUD_TOP);
-  float mu = dot(d, uSunDirection), phase = mix(hg(mu, 0.8), hg(mu, -0.2), 0.45) + 0.055;
-  vec3 sun = uSunColor * vec3(1.0, 0.9, 0.78) * 1.9, up = textureLod(uSkyClear, skyUv(vec3(0.0, 1.0, 0.0)), 5.0).rgb, side = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.12, d.z))), 5.0).rgb;
-  vec3 light = vec3(0.0); float transmittance = 1.0, depthSum = 0.0, weight = 0.0, end = min(t1, 27000.0), dither = hash12(gl_FragCoord.xy), t = max(t0, 6500.0) + dither * 60.0;
+  float mu = dot(d, uSkySun), phase = mix(hg(mu, 0.8), hg(mu, -0.2), 0.45) + 0.055;
+  vec3 sun = uSkySunColor * vec3(1.0, 0.9, 0.78) * 1.9, up = textureLod(uSkyClear, skyUv(vec3(0.0, 1.0, 0.0)), 5.0).rgb, side = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.12, d.z))), 5.0).rgb;
+  float dither = hash12(gl_FragCoord.xy); vec3 skyline = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.05, d.z))), 4.0).rgb; vec4 deck = stormDeck(d, up, mix(vec3(luminance(skyline)), skyline, 0.45), sun, dither);
+  if (deck.a < 0.02) { outColor = vec4(deck.rgb + clear * deck.a, deck.a); return; }
+  vec3 light = vec3(0.0); float transmittance = 1.0, depthSum = 0.0, weight = 0.0, end = min(t1, 27000.0), t = max(t0, 6500.0) + dither * 60.0;
   for (int i = 0; i < 120 && t < end && transmittance > 0.01; i++) {
     vec3 p = d * t; p.y += t * t / (2.0 * R); float inside = cloudField(p, cloudCrown(p.xz), true);
     // Long strides through open air, short ones once the surface is near.
     if (inside <= 0.0) { t += clamp((-inside - 260.0) * 0.45, 55.0, 1300.0); continue; }
-    float dt = 65.0 + 25.0 * dither, density = smoothstep(0.0, 130.0, inside), occlusion = 0.0, ls = 60.0; vec3 q = p; for (int j = 0; j < 6; j++) { q += uSunDirection * ls; occlusion += smoothstep(0.0, 160.0, cloudField(q, cloudCrown(q.xz), j < 3)) * ls; ls *= 1.8; }
+    float dt = 65.0 + 25.0 * dither, density = smoothstep(0.0, 130.0, inside), occlusion = 0.0, ls = 60.0; vec3 q = p; for (int j = 0; j < 6; j++) { q += uSkySun * ls; occlusion += smoothstep(0.0, 160.0, cloudField(q, cloudCrown(q.xz), j < 3)) * ls; ls *= 1.8; }
     float h = saturate((p.y - CLOUD_BASE) / 2600.0), sigma = density * 0.017; float beer = exp(-occlusion * 0.0085) + 0.17 * exp(-occlusion * 0.0016), powder = 1.0 - 0.6 * exp(-inside * 0.012 - occlusion * 0.004);
     vec3 source = sun * beer * phase * powder * 2.5 + mix(side * 0.50, up * 1.10, smoothstep(0.0, 0.8, h)) * (0.40 + 0.60 * h) * 0.80;
     float stepT = exp(-sigma * dt); light += transmittance * source * (1.0 - stepT); depthSum += transmittance * (1.0 - stepT) * t; weight += transmittance * (1.0 - stepT); transmittance *= stepT; t += dt;
@@ -127,18 +164,20 @@ void main() {
   float cirrus = veil * smoothstep(0.30, 0.72, fibres) * smoothstep(0.07, 0.38, d.y) * 0.38 * mix(0.15, 1.0, smoothstep(0.990, 0.955, dot(d, uMoonDirection)));
   vec3 base = mix(clear, clear + sun * (0.03 + 0.11 * pow(saturate(mu), 6.0)), cirrus);
   float opacity = (1.0 - transmittance) * haze; vec3 cloudColor = weight > 0.0 ? light / max(1.0 - transmittance, 1e-3) : vec3(0.0);
-  outColor = vec4(mix(base, cloudColor, opacity), (1.0 - opacity) * (1.0 - cirrus * 0.5));
+  outColor = vec4(mix(base, cloudColor, opacity) * deck.a + deck.rgb, (1.0 - opacity) * (1.0 - cirrus * 0.5) * deck.a);
 }`;
 
 const CLOUD_SHADOW = /* glsl */ `${HEADER}${COMMON}${SHADE_FIELD}
-in vec2 vUv; out vec4 outColor;
+in vec2 vUv; out vec4 outColor; uniform float uDeck;
 void main() { vec2 p = (vUv - 0.5) * 6000.0; float s = 0.0; for (int i = 0; i < 7; i++) { float h = 0.06 + float(i) * 0.12; vec3 q = vec3(p.x, mix(SHADE_BASE, SHADE_TOP, h), p.y); q.xz += uSunDirection.xz / uSunDirection.y * (q.y - 1700.0) * 0.35; s += shadeDensity(q); }
-  outColor = vec4(exp(-s * 1.15)); }`;
+  // Under the storm: small holes, so that single beams walk through the valley.
+  vec2 q = p - vec2(0.64, 0.77) * (uCloudTime - 80.0) * 14.0; float sheet = saturate((textureLod(uNoise, vec3(q / 3000.0, 0.21), 0.0).a * 0.80 + textureLod(uNoise, vec3(q / 1300.0, 0.57), 0.0).a * 0.55 + textureLod(uNoise, vec3(q / 520.0, 0.83), 0.0).g * 0.25 - (1.36 - uDeck * 1.16)) * 5.0);
+  outColor = vec4(exp(-s * 1.15 - sheet * 5.0 * smoothstep(0.0, 0.2, uDeck))); }`;
 
 /** Draws sky, sun and the moon behind everything. */
 export const SKY_FRAGMENT = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}
 in vec2 vUv; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
-uniform vec3 uMoonDirection; uniform float uMoonOpen; uniform float uMoonStir; uniform vec3 uMoonGaze; uniform float uSkyMirror;
+uniform vec3 uMoonDirection; uniform float uMoonOpen; uniform float uMoonStir; uniform vec3 uMoonGaze; uniform float uSkyMirror; uniform vec3 uSkySun; uniform vec3 uSkySunColor;
 vec3 moonShading(vec2 q, float r, out float coverage) {
   // q in -1..1 on the disc. An almost ordinary pale day-moon with a seam across it.
   coverage = smoothstep(1.0, 0.985, r); vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r * r)));
@@ -169,9 +208,9 @@ void main() {
   float mu = dot(d, uMoonDirection), radius = 6.5 * PI / 180.0;
   if (mu > cos(radius * 1.6)) { vec3 right = normalize(cross(vec3(0, 1, 0), uMoonDirection)) * -1.0, up = cross(uMoonDirection, right) * 1.0; vec3 o = d / mu; vec2 q = vec2(dot(o, right), dot(o, up)) / tan(radius); q.y = abs(up.y) > 0.0 ? q.y * sign(up.y) : q.y; float r = length(q);
     float cover; vec3 m = moonShading(q, r, cover); float presence = mix(0.50, 1.0, uDread) * smoothstep(0.0, 0.10, d.y + 0.03);
-    vec3 air = sampleClearSky(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 1.35, uDread), cover * presence * sky.a);
+    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 1.35, uDread), cover * presence * sky.a);
     c += vec3(0.9, 0.86, 0.78) * exp(-max(r - 1.0, 0.0) * 5.5) * 0.05 * (1.0 - cover) * sky.a; }
-  float s = dot(d, uSunDirection); c += uSunColor * (smoothstep(0.99994, 0.99997, s) * 60.0 + 0.10 * pow(saturate(s), 900.0) + 0.02 * pow(saturate(s), 60.0)) * sky.a;
+  float s = dot(d, uSkySun); c += uSkySunColor * uSkyTint * (smoothstep(0.99994, 0.99997, s) * 60.0 + 0.10 * pow(saturate(s), 900.0) + 0.02 * pow(saturate(s), 60.0)) * sky.a * smoothstep(0.0, 0.5, sky.a);
   outColor = vec4(c, 0.0); vec4 previous = uPreviousViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0), current = uViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0);
   outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
 }`;
@@ -182,7 +221,8 @@ export class Sky {
   readonly uniforms = {
     ...globals,
     uNoise: { value: null as unknown },
-    uCloudTime: { value: 40 }, uCoverage: { value: 0.52 },
+    uCloudTime: { value: 40 }, uCoverage: { value: 0.52 }, uDeck: { value: 0 }, uEyeHole: { value: 0 },
+    uSkySun: { value: SUN_DIRECTION.clone() }, uSkySunColor: { value: new Vector3(8.6, 6.5, 4.25) },
     uMoonDirection: { value: MOON_DIRECTION }, uMoonOpen: { value: 0 }, uMoonStir: { value: 0 },
     uMoonGaze: { value: globals.uSunDirection.value.clone().set(0, 0, 0.13) }, uSkyMirror: { value: 0 },
   };
@@ -238,9 +278,15 @@ export class Sky {
     this.uniforms.uCloudTime.value = this.domeTime;
     for (const target of this.domes) this.cloudPass.render(this.renderer, target);
     globals.uSkyA.value = this.domes[0]!.texture; globals.uSkyB.value = this.domes[1]!.texture; globals.uSkyBlend.value = 1;
-    this.shadowPass.render(this.renderer, this.shadow);
+    this.shade();
     globals.uCloudShadow.value = this.shadow.texture;
     this.writing = 2; this.strip = 0;
+  }
+
+  private shadeTime = 40;
+  private shade(): void {
+    const drawn = this.uniforms.uCloudTime.value; this.uniforms.uCloudTime.value = this.shadeTime = this.domeTime;
+    this.shadowPass.render(this.renderer, this.shadow); this.uniforms.uCloudTime.value = drawn;
   }
 
   /** Amortised: one strip of the next dome per frame, then cross-fade to it over the time the following one takes. */
@@ -254,6 +300,9 @@ export class Sky {
     target.texture.generateMipmaps = this.strip === STRIPS - 1;
     this.cloudPass.render(this.renderer, target);
     this.strip++;
+    // The shadows on the ground are renewed more often than the clouds and slide with the wind in between.
+    if (this.strip % 32 === 0) this.shade();
+    const slid = (this.domeTime - this.shadeTime) * 14; globals.uCloudShadowMap.value.x = -0.64 * slid; globals.uCloudShadowMap.value.y = -0.77 * slid;
     globals.uSkyBlend.value = Math.min(1, this.strip / STRIPS + this.blendStart);
     if (this.strip === STRIPS) {
       // Finished: B becomes A, the new dome becomes B.
@@ -264,7 +313,6 @@ export class Sky {
       globals.uSkyBlend.value = 0;
       this.writing = previousA;
       this.strip = 0;
-      this.shadowPass.render(this.renderer, this.shadow);
     }
   }
 }
