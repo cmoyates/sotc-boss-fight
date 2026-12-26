@@ -40,6 +40,9 @@ export class Brain {
   private quiet = 0;
   private drawing = 0;
   private plantedRest = 0;
+  /** The last stay is not given up like the others: after each third it comes for whoever is pulling. */
+  private refusals = 0;
+  private refusing = false;
 
   resistDraw(name: 'knee' | 'shoulder' | 'crown', before: number, amount: number) {
     this.drawing = 1.35;
@@ -47,7 +50,22 @@ export class Brain {
       this.resistance.spasm.begin(name);
       this.events.emit('creature/voice', { kind: 'pain', position: this.view.headPosition.clone() });
       this.recovery = 12;
+      if (name === 'crown') this.refusals++;
     }
+  }
+
+  /** With both other stays gone it does not rest: whoever still holds on is met within seconds. */
+  cornered() {
+    this.recovery = this.quiet = this.plantedRest = 3.5;
+    this.sinceToll = Math.min(this.sinceToll, 40);
+  }
+
+  /** Bow and reach over the shoulder first; the second time it bucks. */
+  private refuse() {
+    this.refusals--;
+    this.refusing = true;
+    this.trip++;
+    this.enter(this.view.drawProgress.crown < 0.66 ? 'reach' : 'shake');
   }
 
   thrown() {
@@ -255,8 +273,13 @@ export class Brain {
     this.recovery -= dt;
     this.pull *= Math.exp(-dt * 3);
     const drawn = view.drawn;
-    const drawing = this.drawing > 0 || this.resistance.spasm.active ||
-      (player.mode === 'draw' && player.position.distanceToSquared(view.centreOfMass) < 55 ** 2);
+    if (this.refusals && !this.resistance.spasm.active && !this.forced && !drawn.crown) {
+      // Someone who has already been shaken off has nothing left to refuse.
+      if (zone(senses.touch) === 'crown' && senses.touch) this.refuse(); else this.refusals = 0;
+    }
+    if (this.refusing && (!violent.has(view.mood) || this.elapsed > durations[view.mood] || drawn.crown)) this.refusing = false;
+    const drawing = !this.refusing && (this.drawing > 0 || this.resistance.spasm.active ||
+      (player.mode === 'draw' && player.position.distanceToSquared(view.centreOfMass) < 55 ** 2));
     view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (this.quiet > 0 ? -0.065 : senses.touch ? 0.009 : -0.024)),
       (drawn.knee ? 0.22 : 0) + (drawn.shoulder ? 0.37 : 0), 1);
     if (drawn.tongue || this.forced === 'dying') {
@@ -292,7 +315,7 @@ export class Brain {
     drive.kick = false;
     const origin = gait.centre;
     if (this.elapsed <= dt) this.target.copy(this.forced ? player.position : senses.memory);
-    if (!drawn.crown && (drawing || !this.forced && this.plantedRest > 0)) {
+    if (!drawn.crown && (drawing || this.refusing || !this.forced && this.plantedRest > 0)) {
       drive.lock = true;
     } else if (drive.walk) {
       drive.lock = drive.walk.arrived || mood !== 'shelter';
