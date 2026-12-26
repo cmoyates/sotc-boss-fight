@@ -1,5 +1,6 @@
 """Run from the repository root. Intermediate renders stay in .tmp."""
 from pathlib import Path
+import json
 import sys
 import subprocess
 import re
@@ -7,11 +8,13 @@ import re
 import numpy as np
 from scipy.io import wavfile
 
-from instruments import Hall, RATE, sing
+from instruments import Hall, RATE, LOOP, sing
 from parts import PARTS, part
 
 CACHE = Path('.tmp/score')
 CACHE.mkdir(parents=True,exist_ok=True)
+OUTPUT = Path('public/assets/audio/score')
+GUARD = 6144
 
 
 def audition(name, mix):
@@ -51,6 +54,54 @@ def mock():
         audition(name,mix)
 
 
+def encode(path, samples):
+    path.parent.mkdir(exist_ok=True,parents=True)
+    ffmpeg(samples,'-c:a','aac','-b:a','160k','-movie_timescale',str(RATE),
+           '-movflags','+faststart','-y',str(path))
+
+
+def decode(name, seconds, guard=0):
+    result = subprocess.check_output(['ffmpeg','-v','error','-threads','1','-i',str(OUTPUT/(name+'.m4a')),
+                                      '-f','f32le','-'])
+    samples = np.frombuffer(result,dtype='<f4').reshape(-1,2)[guard:guard+round(seconds*RATE)]
+    assert len(samples)==round(seconds*RATE)
+    return samples
+
+
+def worst_case(tracks):
+    # The largest possible sample over all 256 subsets is the sum of one polarity.
+    positive = np.zeros_like(tracks[0])
+    negative = np.zeros_like(positive)
+    for track in tracks:
+        positive += np.maximum(track,0)
+        negative += np.maximum(-track,0)
+    return np.maximum(positive,negative).max(axis=1)
+
+
+def stems():
+    tracks = [np.load(CACHE / (name+'.npy'))*(1 if name=='drone' else 1.055)
+              for name,*_ in PARTS]
+    # Millisecond detector with a shared 20 ms ramp either side of loud transients.
+    envelope = worst_case(tracks)
+    blocks = np.maximum.reduceat(envelope,np.arange(0,len(envelope),48))
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+    control = np.minimum(1,.755/maximum_filter1d(blocks,25,mode='wrap'))
+    gain = np.repeat(uniform_filter1d(control,21,mode='wrap'),48)[:len(envelope)]
+    for (name,*_),track in zip(PARTS,tracks):
+        encode(OUTPUT / (name+'.m4a'),np.pad(track*gain[:,None],((GUARD,GUARD),(0,0)),mode='wrap'))
+    verify()
+
+
+def verify():
+    tracks = [decode(name,LOOP,GUARD) for name,*_ in PARTS]
+    print('max subset sample',20*np.log10(worst_case(tracks).max()))
+    print('drone',meter(tracks[0]))
+    print('full',meter(sum(tracks)))
+    for (name,*_),track in zip(PARTS,tracks):
+        print(name,'join delta',abs(track[0]-track[-1]).max(),'max step',abs(np.diff(track,axis=0)).max())
+    audition('join',np.concatenate([sum(tracks)[-6*RATE:],sum(tracks)[:6*RATE]]))
+
+
 if __name__ == '__main__' and 'solo' in sys.argv:
     hall = Hall(14, 107)
     sing(hall,.3)
@@ -59,3 +110,5 @@ elif __name__ == '__main__' and 'parts' in sys.argv:
     parts(sys.argv[2:])
 elif __name__ == '__main__' and 'mock' in sys.argv:
     mock()
+elif __name__ == '__main__' and 'stems' in sys.argv:
+    stems()
