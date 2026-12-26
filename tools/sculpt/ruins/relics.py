@@ -37,16 +37,61 @@ def digit(p, a, b, r, end, seed=0):
 
 def _hand_eval(p):
     x, y, z = p.T
-    palm = ellipsoid(p, [0, -1.68, 0], [5.68, 2.59, 6.14])
-    hollow = mx(hypot(x, z) - 3.31, -y)
-    d = carve(palm, hollow, 0.81)
-    # Crisp bevelled inlaid lunar border rim around the spawn palm hollow & dressed cuff at buried wrist
-    rim_r = hypot(x, z) - 3.54
-    lunar_rim = mx(abs(rim_r) - 0.22, abs(y - 0.23) - 0.22)
-    lunar_rim = mx(lunar_rim, (abs(rim_r) + abs(y - 0.23) - 0.34) * 0.7071)
+    # Organic weathered palm slab with an irregular perimeter that sinks naturally under the earth
+    ang = np.arctan2(z, x)
+    rim_var = 0.48 * fnoise(np.stack([x, x * 0.0, z], 1).astype(F), 2.1, 1811) + 0.22 * fnoise(
+        np.stack([x, x * 0.0, z], 1).astype(F), 0.85, 1813
+    )
+    # Keep the buried palm slightly wider on the north/wrist edge so it slopes down into the soil with no hard circular step
+    palm = ellipsoid(p, [0, -1.72, 0.15], [5.85, 2.62, 6.25]) + rim_var * smoothstep(2.4, 4.2, hypot(x, z)) * 0.55
+    hollow_r = hypot(x, z) - (3.35 + 0.42 * rim_var)
+    hollow = mx(hollow_r, -y)
+    d = carve(palm, hollow, 0.72)
+
+    # Broken, irregular stone palm border: fractured into weathered segments that dip unevenly into the soil
+    rim_r = hypot(x, z) - (3.58 + 0.24 * rim_var)
+    rim_h = 0.20 + 0.14 * fnoise(p, 1.9, 1819) - 0.36 * smoothstep(-1.2, -3.4, z)  # sinks softly toward -Z open view
+    lunar_rim = mx(abs(rim_r) - 0.24, abs(y - rim_h) - 0.19)
+    lunar_rim = mx(lunar_rim, (abs(rim_r) + abs(y - rim_h) - 0.33) * 0.7071)
+    # Break the border into irregular blocks with gaps where chunks weathered away
+    rim_gap = smoothstep(0.15, 0.40, fnoise(p, 1.35, 1823))
+    lunar_rim = lunar_rim + rim_gap * 0.45
     d = mn(d, lunar_rim)
-    d = smin(d, cylinder(p, [0, -2.53, -7], [0, -1.61, -3], 3.12, 3.28, 0.14), 0.32)
-    d = mx(d, mn(-z - 3.0, y - 0.39 - 0.16 * abs(x)))
+
+    # Buried wrist cuff sloping organically beneath the soil toward -Z (no boxy horizontal ledge in front of spawn!)
+    wrist = cylinder(p, [0, -2.75, -7.2], [0, -1.72, -2.5], 3.15, 3.25, 0.24)
+    d = smin(d, wrist, 0.42)
+    wrist_slope = y - (0.08 - 0.22 * mx(0.0, -z - 2.35) + 0.10 * fnoise(p, 1.4, 1829) - 0.10 * abs(x))
+    d = mx(d, mn(-z - 2.25, wrist_slope))
+
+    # Subtle anatomical palm creases and two shallow stone splits across the floor (<= 2.8 cm deep so walking stays smooth!)
+    in_palm = smoothstep(3.8, 2.2, hypot(x, z)) * smoothstep(0.35, -0.05, abs(y))
+    # Life-line & head-line curves across the giant stone palm
+    crease_a = abs(z - 0.35 + 0.22 * x - 0.08 * x * x + 0.18 * fnoise(p, 1.2, 1831))
+    crease_b = abs(x + 0.65 - 0.32 * z + 0.14 * fnoise(p, 1.1, 1833))
+    split_a = abs(x * 0.72 + z * 0.69 - 0.85 + 0.22 * fnoise(p, 0.9, 1837))
+    split_b = abs(x * 0.55 - z * 0.83 - 1.25 + 0.18 * fnoise(p, 0.85, 1839))
+    palm_grooves = (
+        0.024 * (1.0 - smoothstep(0.02, 0.09, crease_a))
+        + 0.022 * (1.0 - smoothstep(0.02, 0.085, crease_b))
+        + 0.032 * (1.0 - smoothstep(0.012, 0.055, split_a)) * smoothstep(0.9, 1.5, hypot(x, z))
+        + 0.028 * (1.0 - smoothstep(0.012, 0.05, split_b)) * smoothstep(1.1, 1.7, hypot(x, z))
+    )
+    d = d + palm_grooves * in_palm
+
+    # Loose angular limestone chips resting near the outer palm border & wrist (well clear of central 2.3 m walking area!)
+    for c_i, (cx, cy, cz, sx, sy, sz, yaw) in enumerate(
+        [
+            (-2.65, 0.04, -2.35, 0.26, 0.09, 0.19, 0.4),
+            (2.85, 0.03, -2.10, 0.32, 0.11, 0.22, -0.7),
+            (-3.45, 0.06, -0.55, 0.28, 0.12, 0.21, 1.1),
+            (3.30, 0.05, 0.45, 0.24, 0.10, 0.18, 0.25),
+            (1.65, 0.02, -3.45, 0.22, 0.08, 0.17, -1.2),
+            (-1.25, 0.02, -3.65, 0.19, 0.075, 0.15, 0.85),
+        ]
+    ):
+        chip = box(p, [cx, cy, cz], [sx, sy, sz], 0.022, euler(y=yaw, x=0.08, z=-0.06))
+        d = mn(d, chip)
 
     for i, key in enumerate("ABC"):
         length1 = span("finger" + key + "1L")
@@ -76,11 +121,29 @@ def _hand_eval(p):
 
 
 def garden(p, n, ao, cavity):
-    result = plant(p, n, ao, cavity)
-    result["moss"] = mx(
-        result["moss"], 0.84 * smoothstep(3.9, 2.0, hypot(p[:, 0], p[:, 2])) * clip(n[:, 1], 0.0, 1.0)
+    """Moss grows in organic tongues along the palm creases, rim hollows, and finger roots, leaving bare worn stone between."""
+    q = np.ascontiguousarray(p, F)
+    x, y, z = p.T
+    r = hypot(x, z)
+    base = plant(p, n, ao, cavity)["moss"]
+    # Elongated moss tongues creeping inward from the rim and pooling in hollows/creases (inspired by plinth.py)
+    tongues = (
+        ffbm(q * np.array([0.85, 1.0, 0.55], F), 1.45, 3, seed=1861)
+        + 0.42 * fnoise(q, 0.48, 1867)
+        + 0.45 * (0.52 - cavity)
+        + 0.55 * (1.0 - ao)
     )
-    return result
+    # Ring of damp moss near the outer rim & finger bases, bare worn limestone across the center footpath
+    rim_band = smoothstep(1.35, 3.15, r) * smoothstep(5.4, 3.8, r)
+    crease_moss = smoothstep(0.47, 0.36, cavity) * smoothstep(3.6, 0.4, r)
+    palm_moss = mx(
+        smoothstep(0.12, 0.48, tongues + 0.35 * rim_band - 0.28),
+        crease_moss * 0.82,
+    ) * clip(n[:, 1], 0.0, 1.0)
+    # Keep flat spawn center mostly bare worn limestone with moss only tucked into crevices & tongues
+    in_floor = smoothstep(0.85, 0.20, abs(y)) * smoothstep(4.2, 2.8, r)
+    moss = base * (1.0 - in_floor) + palm_moss * in_floor
+    return dict(moss=clip(moss, 0.0, 0.92))
 
 
 hand_roots = [
@@ -131,7 +194,7 @@ add(
     paint=patina,
     wear=0.0,
     share=0.44,
-    single=True,
+    single=False,
 )
 
 

@@ -735,20 +735,20 @@
         "dead_hand": {
           "dimensions": [
             14.46,
-            15.85,
-            15.25
+            16.08,
+            15.14
           ],
           "min": [
             -8.38,
-            -5.55,
-            -7.67
+            -5.79,
+            -7.56
           ],
           "max": [
             6.07,
             10.29,
             7.58
           ],
-          "triangles": 141432,
+          "triangles": 141244,
           "placement": "Origin on hollow floor. Open view -Z. Fingers +Z, thumb -X."
         }
       }
@@ -903,6 +903,125 @@
           ],
           "triangles": 29350,
           "placement": "Mouth +Z."
+        }
+      }
+    },
+    {
+      "file": "stories.tmsh.gz",
+      "parts": {
+        "vigil_circle": {
+          "dimensions": [
+            3.95,
+            0.63,
+            2.26
+          ],
+          "min": [
+            -1.98,
+            -0.25,
+            -1.2
+          ],
+          "max": [
+            1.98,
+            0.38,
+            1.06
+          ],
+          "triangles": 27300,
+          "placement": "Arc of worn kneeling slabs and bronze offering bowls. Open side faces +Z."
+        },
+        "tally_stele": {
+          "dimensions": [
+            1.08,
+            1.86,
+            0.68
+          ],
+          "min": [
+            -0.62,
+            -0.28,
+            -0.3
+          ],
+          "max": [
+            0.46,
+            1.58,
+            0.38
+          ],
+          "triangles": 19150,
+          "placement": "Upright tally stele counting tolls, facing +Z toward the road."
+        },
+        "child_bell": {
+          "dimensions": [
+            1.12,
+            0.92,
+            0.76
+          ],
+          "min": [
+            -0.52,
+            -0.18,
+            -0.36
+          ],
+          "max": [
+            0.6,
+            0.74,
+            0.4
+          ],
+          "triangles": 18604,
+          "placement": "Child's small hanging bronze bell on a wooden frame beside a tiny cairn."
+        },
+        "cooking_hearth": {
+          "dimensions": [
+            1.59,
+            0.61,
+            2.21
+          ],
+          "min": [
+            -0.77,
+            -0.17,
+            -1.42
+          ],
+          "max": [
+            0.82,
+            0.44,
+            0.79
+          ],
+          "triangles": 22662,
+          "placement": "Ring of dark hearth stones, charred logs, tipped bronze kettle, and stone bench."
+        },
+        "broken_ladder": {
+          "dimensions": [
+            1.82,
+            3.9,
+            1.13
+          ],
+          "min": [
+            -0.95,
+            -0.03,
+            -0.35
+          ],
+          "max": [
+            0.88,
+            3.87,
+            0.79
+          ],
+          "triangles": 12142,
+          "placement": "Broken wooden ladder leaning toward +X against a stone wall, with coiled rope."
+        },
+        "wayfarer_cairns": {
+          "dimensions": [
+            2.38,
+            0.63,
+            0.79
+          ],
+          "min": [
+            -1.22,
+            -0.03,
+            -0.37
+          ],
+          "max": [
+            1.17,
+            0.61,
+            0.42
+          ],
+          "triangles": 13230,
+          "placement": "Row of three hand-stacked stone cairns along X."
         }
       }
     }
