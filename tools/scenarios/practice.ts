@@ -15,5 +15,5 @@ export default async ({ page, record, frames, shot, out }: CaptureContext) => {
   });
   await record(`${out}.mp4`, 24);
   await shot(`${out}-1-end.png`);
-  console.log(await page.evaluate(() => { const { game } = (window as any).__toll; return [...(window as any).__trace, `progress ${game.encounter.practice.stay.progress.toFixed(2)} creature ${game.creature.view.mood}`].join('\n'); }));
+  console.log(await page.evaluate(() => { const { game } = (window as any).__toll; return [...(window as any).__trace, `creature at ${game.creature.view.boneMatrix('pelvis').elements.slice(12, 15).map((v: number) => v.toFixed(0))}`, `progress ${game.encounter.practice.stay.progress.toFixed(2)} creature ${game.creature.view.mood}`].join('\n'); }));
 };
