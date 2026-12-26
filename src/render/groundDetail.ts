@@ -44,7 +44,7 @@ const SOIL = /* glsl */ `${HEADER}${TILE_NOISE}
 in vec2 vUv; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outParts;
 /** Stones of one size: x = dome height, y = tone. */
 vec2 stones(vec2 uv, float period, float share, float size) { vec2 p = uv * period, i = floor(p), f = fract(p), best = vec2(0.0);
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(x, y), h = hash(i + o + 3.0, vec2(period)), g = hash(i + o + 41.0, vec2(period)); if (g.x > share) continue; vec2 d = f - o - 0.2 - 0.6 * h; float a = h.x * 19.0; d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d; d.x *= 1.0 + 0.7 * g.y; float radius = size * (0.45 + 0.75 * h.y); vec2 e = d / radius; float r = mix(length(e), pow(pow(abs(e.x), 3.0) + pow(abs(e.y), 3.0), 1.0 / 3.0), g.y) * (1.0 + 0.22 * (noise(uv + h.x, vec2(period * 3.0)) - 0.5)); if (r < 1.0) { float dome = pow(1.0 - r * r, 0.5) * (0.86 + 0.28 * noise(uv + h.y, vec2(period * 5.0))); dome = min(dome, 0.72 + dot(e, vec2(h.x - 0.5, h.y - 0.5)) * 0.9) * radius; if (dome > best.x) best = vec2(dome, 0.15 + 0.85 * fract(g.x * 91.7)); } }
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(x, y), h = hash(i + o + 3.0, vec2(period)), g = hash(i + o + 41.0, vec2(period)); if (g.x > share) continue; vec2 d = f - o - 0.2 - 0.6 * h; float a = h.x * 19.0; d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d; d.x *= 1.0 + 0.7 * g.y; float radius = size * (0.45 + 0.75 * h.y); vec2 e = d / radius; float r = 0.0; for (int k = 0; k < 6; k++) { float turn = (float(k) + 0.8 * hash(i + o + float(k) * 9.0, vec2(period)).x) * 1.0472; r = max(r, dot(e, vec2(cos(turn), sin(turn))) * (1.0 + 0.45 * hash(i + o + float(k) * 5.0, vec2(period)).y)); } r += 0.10 * (noise(uv + h.x, vec2(period * 6.0)) - 0.5); if (r < 1.0) { float dome = min((1.0 - r) * 1.9, 0.62 + dot(e, h - 0.5) * 0.7) * radius; if (dome > best.x) best = vec2(dome, 0.15 + 0.85 * fract(g.x * 91.7)); } }
   return best / vec2(period, 1.0); }
 vec2 straw(vec2 uv, float period, float share) { vec2 p = uv * period, i = floor(p), f = fract(p), best = vec2(0.0);
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(x, y), h = hash(i + o + 7.0, vec2(period)), g = hash(i + o + 77.0, vec2(period)); if (g.x > share) continue; vec2 d = f - o - h; float a = g.y * 6.28 + 0.5 * d.x; vec2 l = vec2(dot(d, vec2(cos(a), sin(a))), dot(d, vec2(-sin(a), cos(a)))); l.y += l.x * l.x * (h.x - 0.5) * 0.45; float m = smoothstep(0.032, 0.012, abs(l.y)) * smoothstep(0.62, 0.5, abs(l.x)); if (m > best.x) best = vec2(m, h.y); }
@@ -66,7 +66,7 @@ export interface GroundDetail { cliff: Texture; soil: Texture; soilParts: Textur
 /** Synthesised once at load, like the stone detail. */
 export function createGroundDetail(renderer: WebGLRenderer): GroundDetail {
   const tile = (count: number) => {
-    const target = new WebGLRenderTarget(1024, 1024, { count, type: UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 8 });
+    const target = new WebGLRenderTarget(1024, 1024, { count, type: UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4 });
     for (const texture of target.textures) texture.wrapS = texture.wrapT = RepeatWrapping;
     return target;
   };

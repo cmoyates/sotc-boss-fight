@@ -84,10 +84,11 @@ float bank(float azimuth, float centre, float width) { float a = abs(mod(azimuth
 /** Height of the cloud top above the base in metres, negative where the sky is open. */
 float cloudCrown(vec2 p) {
   float away = length(p), azimuth = degrees(atan(p.x, -p.y));
-  float room = max(max(bank(azimuth, -66.0, 27.0), bank(azimuth, 57.0, 20.0) * 0.94), max(max(bank(azimuth, 112.0, 17.0) * 0.72, bank(azimuth, 176.0, 21.0) * 0.86), bank(azimuth, -128.0, 16.0) * 0.66));
+  float room = max(max(bank(azimuth, -57.0, 25.0), bank(azimuth, 48.0, 22.0)), max(max(bank(azimuth, 114.0, 19.0) * 0.84, bank(azimuth, 172.0, 24.0) * 0.94), bank(azimuth, -128.0, 18.0) * 0.76));
   room -= 1.3 * smoothstep(10500.0, 7000.0, away) + 1.3 * smoothstep(17000.0, 25000.0, away);
   vec2 q = p - vec2(0.64, 0.77) * (uCloudTime - 80.0) * 14.0; float mass = textureLod(uNoise, vec3(q / 23000.0, 0.31), 0.0).a, tower = textureLod(uNoise, vec3(q / 9500.0, 0.63), 0.0).g, head = textureLod(uNoise, vec3(q / 4300.0, 0.17), 0.0).g;
-  float swell = (mass - 0.5) * 1.7 + (tower - 0.52) * 1.9; return (room - 0.42 + swell * 0.62) * 2500.0 + (head - 0.5) * 1500.0 * smoothstep(-0.2, 0.7, room);
+  float swell = (mass - 0.5) * 1.7 + (tower - 0.52) * 1.9; float rise = room - 0.36 + swell * 0.58; // tops level off, so that a bank is broad before it is tall
+  return (rise > 0.0 ? 3300.0 * (1.0 - exp(-rise * 1.5)) : rise * 2600.0) + (head - 0.5) * 1500.0 * smoothstep(-0.2, 0.7, room);
 }
 /** Signed field in metres, positive inside. */
 float cloudField(vec3 p, float crown, bool detailed) {
@@ -121,9 +122,9 @@ void main() {
   }
   float distanceToCloud = weight > 0.0 ? depthSum / weight : 0.0; float haze = exp(-max(distanceToCloud - 6000.0, 0.0) / 30000.0) * smoothstep(0.012, 0.05, d.y);
   // High cirrus: long combed fibres inside a few broad veils, thinned round the moon.
-  vec2 cp = d.xz / max(d.y, 0.06) * 2.2 - vec2(0.64, 0.77) * uCloudTime * 0.005; vec2 rotated = mat2(0.64, 0.77, -0.77, 0.64) * cp; rotated.y += 0.9 * fbm2(cp * 0.33 + 3.0);
-  float veil = smoothstep(0.42, 0.90, fbm2(rotated * vec2(0.26, 0.95) + fbm2(cp * 0.7) * 0.9)), fibres = fbm2(rotated * vec2(0.8, 9.0) + 0.8 * fbm2(cp * 1.9)) * 0.65 + fbm2(rotated * vec2(2.1, 27.0)) * 0.35;
-  float cirrus = veil * smoothstep(0.30, 0.72, fibres) * smoothstep(0.07, 0.38, d.y) * 0.44 * mix(0.15, 1.0, smoothstep(0.990, 0.955, dot(d, uMoonDirection)));
+  vec2 cp = d.xz / max(d.y, 0.06) * 2.2 - vec2(0.64, 0.77) * uCloudTime * 0.005; vec2 rotated = mat2(0.64, 0.77, -0.77, 0.64) * cp; rotated.y += 0.55 * fbm2(cp * 0.33 + 3.0);
+  float veil = smoothstep(0.42, 0.90, fbm2(rotated * vec2(0.26, 0.95) + fbm2(cp * 0.7) * 0.9)), fibres = fbm2(rotated * vec2(0.8, 9.0) + 0.35 * fbm2(cp * 1.9)) * 0.65 + fbm2(rotated * vec2(2.1, 27.0)) * 0.35;
+  float cirrus = veil * smoothstep(0.30, 0.72, fibres) * smoothstep(0.07, 0.38, d.y) * 0.38 * mix(0.15, 1.0, smoothstep(0.990, 0.955, dot(d, uMoonDirection)));
   vec3 base = mix(clear, clear + sun * (0.03 + 0.11 * pow(saturate(mu), 6.0)), cirrus);
   float opacity = (1.0 - transmittance) * haze; vec3 cloudColor = weight > 0.0 ? light / max(1.0 - transmittance, 1e-3) : vec3(0.0);
   outColor = vec4(mix(base, cloudColor, opacity), (1.0 - opacity) * (1.0 - cirrus * 0.5));
@@ -175,7 +176,7 @@ void main() {
   outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
 }`;
 
-const DOME_WIDTH = 6144, DOME_HEIGHT = 1024, STRIPS = 128;
+const DOME_WIDTH = 6144, DOME_HEIGHT = 1024, STRIPS = 256;
 
 export class Sky {
   readonly uniforms = {
