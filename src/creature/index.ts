@@ -1,0 +1,101 @@
+import { Object3D, Vector3 } from 'three';
+import type { CreatureView, EventBus, PlayerView } from '../contracts';
+import type { World } from '../physics/world';
+import { STAYS } from './anatomy';
+import { Body } from './body';
+import { Brain, circuitDefault } from './brain';
+import { Gait, type Obstacle } from './gait';
+import { clamp } from './ik';
+import { Rig } from './rig';
+import { Senses } from './senses';
+
+export type Stay = keyof CreatureView['drawn'];
+export interface CreatureOptions {
+  world: World;
+  events: EventBus;
+  scene: Object3D;
+  circuit?: number[][];
+  obstacles?: Obstacle[];
+  player: () => PlayerView;
+}
+
+export function createCreature({ world, events, scene, circuit = circuitDefault, obstacles = [], player }: CreatureOptions) {
+  const rig = new Rig(world);
+  scene.add(rig.object);
+  const view: CreatureView = {
+    mood: 'patrol', awareness: 0, distress: 0, breath: 0,
+    headPosition: new Vector3(), gazeTarget: new Vector3(), centreOfMass: new Vector3(),
+    drawn: { knee: false, shoulder: false, crown: false, tongue: false },
+    drawProgress: { knee: 0, shoulder: 0, crown: 0, tongue: 0 },
+    object: rig.object,
+    frame: name => rig.bones[name].frame,
+    boneMatrix: name => rig.bones[name].frame.matrix,
+    boneRenderMatrix: name => rig.bones[name].node.matrixWorld,
+  };
+  if (!circuit.length) circuit = circuitDefault;
+  const [x, z] = circuit[0], next = circuit[1] ?? circuit[0];
+  const gait = new Gait(world, events, obstacles, x, z, Math.atan2(next[0] - x, next[1] - z));
+  const senses = new Senses(view, world, events);
+  const brain = new Brain(view, events, gait, senses, circuit);
+  const body = new Body(rig, brain);
+  view.gazeTarget.copy(brain.attention);
+  body.step(1 / 120);
+  rig.advance(0);
+  rig.render(1);
+
+  function setDrawn(name: Stay, drawn = true) {
+    if (view.drawn[name] === drawn) return;
+    view.drawn[name] = drawn;
+    view.drawProgress[name] = drawn ? 1 : 0;
+    if (!drawn) return;
+    const stay = STAYS.find(item => item.name === name);
+    const joint = rig.bones[stay?.bone ?? 'tongue'];
+    const position = stay ? new Vector3().fromArray(stay.pos).sub(new Vector3().fromArray(joint.spec.head))
+      .applyMatrix4(joint.frame.matrix) : joint.position.clone();
+    view.distress = clamp(view.distress + 0.32);
+    events.emit('creature/stayDrawn', { name, position });
+    events.emit('creature/voice', { position: view.headPosition.clone(), kind: 'pain' });
+    if (name === 'knee' || name === 'shoulder') {
+      events.emit('creature/plateBreak', { position, size: 3 });
+      gait.push(gait.lateral.clone().multiplyScalar(name === 'knee' ? 3.9 : -3.2));
+    }
+  }
+
+  function pullStay(name: Stay, amount: number) {
+    if (view.drawn[name]) return;
+    view.drawProgress[name] = clamp(amount);
+    brain.pull = clamp(amount);
+    body.flinches[name] = brain.pull;
+    const bone = STAYS.find(stay => stay.name === name)?.bone ?? 'tongue';
+    events.emit('creature/strain', { bone, amount: brain.pull });
+  }
+
+  return {
+    view, eyes: body.secondary.eyes, params: brain.params, force: brain.force, attachParts: rig.attachParts,
+    setDrawn, pullStay, applyImpulse: (velocityChange: Vector3) => gait.push(velocityChange),
+    debug: { body, brain, gait, senses, rig },
+    step(dt: number) {
+      if (dt <= 0) return;
+      if (view.mood === 'dead' && view.drawn.tongue && body.kneel.value > 0.999) {
+        rig.advance(dt);
+        return;
+      }
+      const current = player();
+      senses.step(dt, current);
+      brain.step(dt, current);
+      body.step(dt);
+      rig.advance(dt);
+    },
+    render(alpha: number, _dt: number) { rig.render(alpha); },
+    dispose() {
+      senses.dispose();
+      scene.remove(rig.object);
+      for (const joint of rig.ordered) {
+        if (joint.collider) world.remove(joint.collider);
+        joint.fallback.dispose();
+        if (!Array.isArray(joint.mesh.material)) joint.mesh.material.dispose();
+      }
+    },
+  };
+}
+export type Creature = ReturnType<typeof createCreature>;
