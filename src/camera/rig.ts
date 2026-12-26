@@ -1,5 +1,5 @@
 import { Euler, PerspectiveCamera, Vector3 } from 'three';
-import type { CameraRig, CreatureView, EventBus, InputFrame, PhysicsWorld, PlayerView } from '../contracts';
+import type { CameraRig, CreatureView, EventBus, InputFrame, PhysicsWorld, PlayerView, SurfaceHit } from '../contracts';
 import type { InputDevice } from '../input';
 import type { SettingsStore } from '../ui/settings';
 import { createSettings } from '../ui/settings';
@@ -175,6 +175,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   // Away from the rock under the climber, filtered, and how far the pivot is moved that way so that it never sits inside the wall.
   const outward = new Vector3(0, 0, 1);
   const pivotLift = new Vector3();
+  const pivotHit: SurfaceHit = { point: new Vector3(), normal: new Vector3(), distance: 0, material: 'stone', grip: 0, frame: null };
   const liftGoal = new Vector3();
 
   const debugState: CameraDebugState = {
@@ -402,6 +403,15 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       pivotY.step(targetPivotY, vertSmooth, dt),
       pivotZ.step(targetPivotZ + leadZ, horizSmooth, dt),
     );
+    // On real rock the spring can carry the pivot through a boss or a root. Everything below looks from the pivot, so it stays on the climber's side of the stone.
+    if (onCreature) {
+      liftGoal.copy(player.renderPosition).addScaledVector(player.up, 0.9);
+      if (player.support) liftGoal.addScaledVector(player.support.normal, 0.12);
+      toPlayer.copy(pivot).sub(liftGoal); const reach = toPlayer.length();
+      if (reach > 0.05 && world.raycast(liftGoal, toPlayer.multiplyScalar(1 / reach), reach + 0.2, pivotHit)) {
+        pivot.copy(liftGoal).addScaledVector(toPlayer, Math.max(0, Math.min(reach, pivotHit.distance - 0.2)));
+      }
+    }
 
     // --- 3. Auto-Help (strictly after 1.6 s idle, never fights mouse, backpedaling, or small strafes) ---
     const activeDevice = getDevice ? getDevice() : 'gamepad';

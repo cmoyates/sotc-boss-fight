@@ -57,6 +57,9 @@ const SLIDE_CANDIDATES: ReadonlyArray<[number, number]> = [
   [0, 20 * DEG2RAD],
 ];
 
+/** A limb between the camera and the climber never brings the camera nearer than this, in metres. */
+const LIMB_DISTANCE = 3;
+
 /**
  * Multi-whisker sphere-like occlusion solver and penetration-free projection against PhysicsWorld.
  * Handles terrain, static ruins, and fast-moving creature colliders without per-frame allocation.
@@ -189,8 +192,9 @@ export class OcclusionSolver {
         // Ignore hits extremely close to pivot (the player's own climbing contact surface right behind their torso).
         if (this.hit.distance > 0.35) {
           recordFrameId(this.hit.frame.id);
+          // The picture opens a window through a limb in the way, so there is no need to crowd the climber for it.
           if (!predictive && hitAlongSightline < safeMoving) {
-            safeMoving = hitAlongSightline;
+            safeMoving = Math.max(hitAlongSightline, Math.min(desiredDist, LIMB_DISTANCE));
           }
         }
       } else {
@@ -349,12 +353,12 @@ export class OcclusionSolver {
       adjusted = true;
     }
 
-    // If still deeply enclosed (e.g. sandwiched between two closing limbs), pull partway toward pivot
+    // Still enclosed, for instance between two closing limbs: take the farthest free spot on the way in to the climber, not a leap to their shoulder.
     const check = world.sphereContacts(pos, radius * 0.85, 0.01);
     if (check.count > 0 && check.hits[0]!.distance < -0.02) {
-      for (let k = 1; k <= 5; k++) {
-        const t = k / 5;
-        pos.lerp(pivot, t * 0.45);
+      this.probeOrigin.copy(pos);
+      for (let k = 1; k <= 14; k++) {
+        pos.lerpVectors(this.probeOrigin, pivot, k / 16);
         const g = Math.max(world.terrainHeight(pos.x, pos.z), world.waterHeight(pos.x, pos.z));
         if (Number.isFinite(g) && pos.y < g + minGroundClearance) pos.y = g + minGroundClearance;
         const c2 = world.sphereContacts(pos, radius * 0.85, 0.01);
