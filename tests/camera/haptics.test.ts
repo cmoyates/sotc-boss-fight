@@ -54,6 +54,14 @@ describe('haptics dual-rumble mixer', () => {
     }
     expect(closePeak).toBeGreaterThan(distantPeak * 2);
 
+    // An ordinary jump landing (7.6 m/s) is a tap, never as strong as a step of the creature nearby.
+    for (let i = 0; i < 40; i++) haptics.update(0.05, { player, paused: false });
+    events.emit('player/land', { position: new Vector3(), material: 'grass', impact: 7.6, rolled: false });
+    let landingPeak = 0;
+    for (let i = 0; i < 20; i++) { haptics.update(0.01, { player, paused: false }); landingPeak = Math.max(landingPeak, haptics.getCurrentOutput().strong); }
+    expect(landingPeak).toBeGreaterThan(0.05);
+    expect(landingPeak).toBeLessThan(closePeak * 0.6);
+
     // Overlapping events + high grip strain mix cleanly within [0, 1]
     player.strain = 0.9;
     events.emit('creature/toll', { position: new Vector3(0, 20, -10), strength: 1 });
@@ -73,7 +81,7 @@ describe('haptics dual-rumble mixer', () => {
 
     // Respects intensity setting = 0
     settings.set({ hapticsIntensity: 0 });
-    events.emit('player/land', { position: new Vector3(), material: 'stone', impact: 1.2, rolled: false });
+    events.emit('player/land', { position: new Vector3(), material: 'stone', impact: 12, rolled: false });
     haptics.update(0.02, { player, paused: false });
     expect(haptics.getCurrentOutput().strong).toBe(0);
     expect(haptics.getCurrentOutput().weak).toBe(0);

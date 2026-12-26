@@ -7,14 +7,14 @@ import { createCreature, type Creature } from '../creature';
 import type { Obstacle } from '../creature/gait';
 import { createEmptyInputFrame, createHaptics, createInput } from '../input';
 import { globals } from '../render/globals';
-import { createMaterial, trackMotion } from '../render/materials';
+import { createPlayer, type Player } from '../player';
 import { createPauseMenu, createSettings, type QualityPreset } from '../ui';
 import { CreatureVisual } from '../world/creatureVisual';
+import { createRingerMaterials, PlayerVisual } from '../world/playerVisual';
 import { createMotes, Particles } from '../world/particles';
 import { Stage, type StageData } from '../world/stage';
 import { WorldEffects } from './effects';
 import { Encounter, type Places } from './encounter';
-import { createStandInPlayer, type PlayerSystem } from './playerSystem';
 
 export const FIXED_STEP = 1 / 120;
 const MAX_STEPS = 10;
@@ -28,7 +28,8 @@ export class Game {
   readonly stage: Stage;
   readonly creature: Creature;
   readonly creatureVisual: CreatureVisual;
-  readonly player: PlayerSystem;
+  readonly player: Player;
+  readonly playerVisual: PlayerVisual;
   readonly rig: TollCameraRig;
   readonly input;
   readonly haptics;
@@ -49,10 +50,11 @@ export class Game {
     this.stage = new Stage(renderer, data);
     const { physics, pipeline } = this.stage, scene = pipeline.scene;
     this.input = createInput(renderer.domElement, { settings: this.settings });
-    const standIn = createStandInPlayer(physics, this.events, scene); this.player = standIn;
-    const cloth = createMaterial({ name: 'stand-in', surface: 'void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vec3(0.52, 0.045, 0.02); s.roughness = 0.8; }' });
-    standIn.body.material = cloth.color; trackMotion(standIn.body); pipeline.shadows.addCaster(standIn.body, standIn.body.geometry, cloth.shadow);
+    const ringer = createRingerMaterials();
+    this.player = createPlayer({ world: physics, events: this.events, scene, materials: ringer.color });
+    this.playerVisual = new PlayerVisual(this.player, ringer, pipeline.shadows);
     this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, obstacles: options.obstacles, player: () => this.player.view });
+    this.player.setCreature(this.creature.view);
     this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows);
     this.rig = createCameraRig({ world: physics, events: this.events, settings: this.settings, getDevice: () => this.input.device, near: 0.2, far: 16000 });
     this.haptics = createHaptics({ events: this.events, settings: this.settings, getGamepad: () => this.input.getActiveGamepad() as never });
@@ -67,12 +69,12 @@ export class Game {
     this.placePlayer(options.places.spawn, options.places.spawnYaw);
     this.audioState = {
       dt: 0, time: 0, listenerPosition: new Vector3(), listenerForward: new Vector3(), listenerUp: new Vector3(), player: this.player.view, creature: this.creature.view,
-      stage: 'arrival', wind: 1, grassNearby: 0, waterNearby: 0, paused: false,
+      stage: 'arrival', wind: 1, grassNearby: 0, waterNearby: 0, world: physics, paused: false,
     };
     addEventListener('resize', () => this.resize()); this.resize();
   }
 
-  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load()]); }
+  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); }
 
   get camera(): PerspectiveCamera { return this.freeCamera ?? this.rig.camera; }
 
@@ -129,11 +131,11 @@ export class Game {
     this.effects.update(dt, this.player.view.velocity);
     const camera = this.camera; camera.updateMatrixWorld();
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
-    this.creatureVisual.update(camera.position);
+    this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);
-    this.stage.render(camera, dt);
+    this.playerVisual.beforeRender(); this.stage.render(camera, dt); this.playerVisual.afterRender();
     if (this.encounter.finished) location.reload();
   }
 
