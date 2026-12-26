@@ -29,6 +29,9 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   float flutter = sin(windTime * (5.0 + 4.0 * r2) + r.x * 40.0 + dot(xz, vec2(0.9, 0.7))) * 0.10 * g; vec2 lean = facing * (0.10 + 0.24 * q.x) + WIND_DIR * (g * 0.62 + flutter) + gust * 0.8;
   lean *= 1.0 - flat_; lean += pressed.rg * (0.55 + 1.1 * flat_) + facing * 0.25 * flat_;
   vec2 fromPlayer = xz - uPlayerPosition.xz; float near = length(fromPlayer); float level = terrainHeight(xz); lean += fromPlayer / max(near, 0.05) * 1.25 * smoothstep(0.62, 0.12, near) * smoothstep(1.6, 0.4, abs(uPlayerPosition.y - level));
+  // Blades never stand between the lens and the player: they are cropped to stay under the sightline.
+  vec2 sight = uPlayerPosition.xz - uCameraPosition.xz; float sightLength = length(sight), along = clamp(dot(xz - uCameraPosition.xz, sight) / max(sightLength * sightLength, 0.01), 0.0, 1.0); if (sightLength > 14.0) along = 0.0;
+  float line = mix(uCameraPosition.y - 0.12, uPlayerPosition.y + 0.55, along) - level; float beside = distance(xz, uCameraPosition.xz + sight * along); height = min(height, mix(max(line * 0.8, 0.06), 3.0, max(smoothstep(0.7, 2.0, beside), smoothstep(0.75, 0.95, along))));
   float bend = length(lean); vec2 dir = lean / max(bend, 1e-3); bend = min(bend, 2.6); float theta = atan(bend) * 1.05; // arc of constant length
   float s = max(theta, 0.02) * t; float k = height / max(theta, 0.02); float rise = k * sin(s) , run = k * (1.0 - cos(s)); float width = uLevel.z * (0.7 + 0.6 * r.y) * (0.75 + 0.35 * cover);
   float profile = seed_ ? mix(0.42, 1.55, smoothstep(0.66, 0.80, t)) * smoothstep(1.02, 0.86, t) + 0.05 : (1.0 - t * t * 0.92); vec2 across = vec2(-facing.y, facing.x);

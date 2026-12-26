@@ -87,7 +87,7 @@ export class CreatureVisual {
     }
     for (const [name, info] of Object.entries(index.parts)) {
       const geometry = parts.get(name), joint = rig.bones[info.bone];
-      if (!geometry || !joint || name === info.bone || name === 'stay') continue;
+      if (!geometry || !joint || name === info.bone || name === 'stay' || name.startsWith('lid')) continue;
       const mesh = new Mesh(geometry, this.material.color);
       joint.mesh.add(mesh); mesh.updateMatrixWorld(true);
       const coarse = parts.get(`${name}#c`) ?? geometry;
@@ -103,7 +103,7 @@ export class CreatureVisual {
       mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), axis); mesh.position.copy(rest); joint.mesh.add(mesh); mesh.updateMatrixWorld(true);
       this.dress(mesh, spike, this.material); this.stays.set(spec.name, { spec, mesh, rest, axis });
     }
-    this.buildEyes(rig.bones.head!.mesh);
+    this.buildEyes(rig.bones.head!.mesh, parts);
   }
 
   private dress(mesh: Mesh, coarse: BufferGeometry, material: GameMaterial): void {
@@ -123,19 +123,20 @@ export class CreatureVisual {
     this.tufts.push({ mesh: tufts, owner: mesh });
   }
 
-  private buildEyes(head: Object3D): void {
+  private buildEyes(head: Object3D, parts: Map<string, BufferGeometry>): void {
     const joint = new Vector3(...BONE_BY_NAME.head!.head);
     // Stone lids: two worn caps that turn about the socket's horizontal axis.
     const lidGeometry = new SphereGeometry(0.86, 40, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), count = lidGeometry.attributes.position!.count, surface = new Uint8Array(count * 4);
     for (let i = 0; i < count; i++) surface.set([215, 128, 0, 6], i * 4);
     lidGeometry.setAttribute('surface', new BufferAttribute(surface, 4, true));
-    for (const eye of EYES) {
-      const pivot = new Object3D(); pivot.position.set(eye[0], eye[1], eye[2]).sub(joint); pivot.position.z -= 1.15; head.add(pivot);
+    for (const [side, eye] of EYES.entries()) {
+      const lid = parts.get(side === 0 ? 'lidL' : 'lidR'), sculpted = lid !== undefined;
+      const pivot = new Object3D(); pivot.position.set(eye[0], eye[1], eye[2]).sub(joint); pivot.position.z -= sculpted ? 0.55 : 1.15; head.add(pivot);
       const uniforms = { uGaze: { value: new Vector3(0, 0, 1) }, uAperture: { value: 1 }, uLamp: { value: 1 } };
       const material = createMaterial({ name: 'lamp', surface: EYE_SURFACE, uniforms });
-      const ball = new Mesh(new SphereGeometry(0.74, 40, 28), material.color); pivot.add(ball); trackMotion(ball);
-      const upper = new Mesh(lidGeometry, this.material.color), lower = new Mesh(lidGeometry, this.material.color);
-      for (const lid of [upper, lower]) { pivot.add(lid); trackMotion(lid); }
+      const ball = new Mesh(new SphereGeometry(sculpted ? 0.58 : 0.74, 40, 28), material.color); pivot.add(ball); trackMotion(ball);
+      const upper = new Mesh(lid ?? lidGeometry, this.material.color), lower = new Mesh(lid ?? lidGeometry, this.material.color);
+      for (const cap of [upper, lower]) { pivot.add(cap); trackMotion(cap); }
       this.eyes.push({ ball, upper, lower, uniforms, pivot });
     }
   }
@@ -146,7 +147,7 @@ export class CreatureVisual {
     this.eyes.forEach((parts, i) => {
       (parts.uniforms.uGaze!.value as Vector3).copy(eyes.targets[i]!); parts.uniforms.uAperture!.value = eyes.aperture; parts.uniforms.uLamp!.value = this.lamp * (0.12 + 0.88 * Math.min(1, eyes.openness * 1.6));
       const gap = eyes.openness * 0.95; // half-angle of the opening
-      parts.upper.rotation.x = Math.PI / 2 - Math.PI / 2 - gap + 0.06; parts.lower.rotation.x = Math.PI + gap * 0.72;
+      parts.upper.rotation.x = 0.06 - gap; parts.lower.rotation.set(gap * 0.72, 0, Math.PI);
     });
     this.headMaterial.color.uniforms.uLampGlow!.value = this.lamp * (0.15 + 0.85 * eyes.openness);
     for (const [name, stay] of this.stays) {

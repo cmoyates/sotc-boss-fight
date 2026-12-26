@@ -60,7 +60,8 @@ likes (trees, the kneeling figures). It is never evil. It should be hard to do t
 
 Slim, long-limbed, dark wrapped limbs, a short stiff mantle and hood in **vermilion**, the only saturated red in the world,
 a smooth bone-white face-plate with one vertical slit, two long red ribbon-tails (cloth sim), and a bronze **hook-key** across
-the back used to draw stays. Silhouette: small red flame. Moves like a fox crossed with a parkour runner.
+the back used to draw stays. Silhouette: small red flame. A plain human being with human legs, feet and
+gait, moving like a light, practised parkour runner. Never digitigrade or animal-like.
 
 ## Art direction
 

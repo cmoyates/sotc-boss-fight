@@ -678,7 +678,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     // Clamp desired camera height above local terrain before whisker casting so upward views skim smoothly
     // low along the meadow behind the player instead of colliding with the floor at 0.3 m distance.
-    const desiredGroundY = world.terrainHeight(desiredPos.x, desiredPos.z);
+    const desiredGroundY = Math.max(world.terrainHeight(desiredPos.x, desiredPos.z), world.waterHeight(desiredPos.x, desiredPos.z));
     const minSkimY = (Number.isFinite(desiredGroundY) ? desiredGroundY : -Infinity) + occlusion.clearRadius + 0.16;
     if (desiredPos.y < minSkimY) {
       desiredPos.y = minSkimY;
@@ -756,7 +756,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     // Apply small vertical bounce only if it won't violate terrain clearance
     const finalY = resolvedPos.y + sh.offsetY;
-    const floorY = world.terrainHeight(resolvedPos.x, resolvedPos.z);
+    const floorY = Math.max(world.terrainHeight(resolvedPos.x, resolvedPos.z), world.waterHeight(resolvedPos.x, resolvedPos.z));
     if (!Number.isFinite(floorY) || finalY >= floorY + occlusion.clearRadius + 0.04) {
       resolvedPos.y = finalY;
     }

@@ -307,7 +307,7 @@ export class OcclusionSolver {
       let iterMoved = false;
 
       // 1. Terrain floor clearance
-      const groundY = world.terrainHeight(pos.x, pos.z);
+      const groundY = Math.max(world.terrainHeight(pos.x, pos.z), world.waterHeight(pos.x, pos.z));
       if (Number.isFinite(groundY) && pos.y < groundY + minGroundClearance) {
         pos.y = groundY + minGroundClearance;
         adjusted = true;
@@ -343,7 +343,7 @@ export class OcclusionSolver {
     }
 
     // One last terrain clamp in case a downward normal pushed us slightly below ground
-    const finalGroundY = world.terrainHeight(pos.x, pos.z);
+    const finalGroundY = Math.max(world.terrainHeight(pos.x, pos.z), world.waterHeight(pos.x, pos.z));
     if (Number.isFinite(finalGroundY) && pos.y < finalGroundY + minGroundClearance) {
       pos.y = finalGroundY + minGroundClearance;
       adjusted = true;
@@ -355,7 +355,7 @@ export class OcclusionSolver {
       for (let k = 1; k <= 5; k++) {
         const t = k / 5;
         pos.lerp(pivot, t * 0.45);
-        const g = world.terrainHeight(pos.x, pos.z);
+        const g = Math.max(world.terrainHeight(pos.x, pos.z), world.waterHeight(pos.x, pos.z));
         if (Number.isFinite(g) && pos.y < g + minGroundClearance) pos.y = g + minGroundClearance;
         const c2 = world.sphereContacts(pos, radius * 0.85, 0.01);
         if (c2.count === 0 || c2.hits[0]!.distance >= -0.01) break;
