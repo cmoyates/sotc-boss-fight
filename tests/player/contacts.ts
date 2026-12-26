@@ -13,14 +13,14 @@ import { PlayerController } from '../../src/player/controller';
 import { createParams } from '../../src/player/params';
 import { BONE_INDEX } from '../../src/player/skeleton';
 import { stage } from './climbReal';
-import { ContactMeter, report, type Hold, type MeterRow } from './contactMeter';
+import { ContactMeter, report, type Creep, type Hold, type Jump, type MeterRow } from './contactMeter';
 
 const DT = 1 / 120;
 const option = (name: string, fallback: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1] ?? ''; };
 const REGIONS = [/^(foot|toes)[LR]$/, /^(shin|plate_shin)/, /^thigh/, /^pelvis$/, /^spine/, /^(chest|plate_back)/, /^clav/, /^(upperArm|forearm|plate_forearm)/, /^(neck|head|yoke)/];
 /** What the thumb does, one after the other. */
 const PROGRAMME: [number, number, number][] = [[1.6, 0, 1], [1.2, 1, 0], [0.7, 0, 0], [1.2, -0.7, 0.7], [1.2, 0, -1], [0.8, 0.7, -0.6], [1.3, -1, 0.1], [0.6, 0, 0], [1.4, 0.3, 1]];
-export interface ContactResult { holds: Hold[]; rows: Record<string, MeterRow>; where: string[] }
+export interface ContactResult { creeps: Creep[]; jumps: Jump[]; holds: Hold[]; rows: Record<string, MeterRow>; where: string[] }
 
 const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -30,7 +30,7 @@ export async function measure({ starts = 30, seconds = 10, walking = false, shar
   Object.assign(player.params, { staminaMoss: 1e5, staminaStone: 1e5 });
   player.stays = STAYS.map((stay) => ({ name: stay.name, frame: rig.bones[stay.bone]!.frame, localPosition: new Vector3(...stay.pos).sub(new Vector3(...BONE_BY_NAME[stay.bone]!.head)), localDirection: new Vector3(...stay.dir).normalize(), length: stay.length, progress: 0 }));
   const drawn = (frame: MovingFrame): Matrix4 => rig.bones[frame.id]!.mesh.matrixWorld;
-  const meter = new ContactMeter(player, animator, world, drawn), hit = makeHit(), where: string[] = [];
+  const meter = new ContactMeter(player, animator, world, drawn); meter.parts = Object.values(rig.bones).filter((joint) => joint.mesh).map((joint) => joint.frame); const hit = makeHit(), where: string[] = [];
   const next = random(4711), a = new Vector3(), b = new Vector3(), c = new Vector3(), point = new Vector3(), normal = new Vector3(), centre = new Vector3(), outward = new Vector3();
   const input: InputFrame = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, grip: true, slide: false, sprint: false, focus: false, interact: false };
   let yaw = 0, spare = 0;
@@ -56,7 +56,7 @@ export async function measure({ starts = 30, seconds = 10, walking = false, shar
     if (!world.closestSurface(centre, 0.7, hit) || hit.grip < 0.3) continue;
     const mine = index++ % share[1] === share[0];
     yaw = Math.atan2(normal.x, normal.z); if (!mine) continue;
-    player.teleport(centre.copy(point).addScaledVector(normal, 0.5).add(new Vector3(0, -0.95, 0)), yaw); player.facing.copy(normal).multiplyScalar(-1).setY(0).normalize(); animator.reset(); player.stamina = 1;
+    player.teleport(centre.copy(point).addScaledVector(normal, 0.5).add(new Vector3(0, -0.95, 0)), yaw); player.facing.copy(normal).multiplyScalar(-1).setY(0).normalize(); animator.reset(); meter.cut(); player.stamina = 1;
     const before = meter.holds.length, offset = index % PROGRAMME.length; let time = 0, fallen = 0, k = 0;
     while (time < seconds && fallen < 0.8) {
       const span = [1 / 60, 1 / 61, 1 / 55, 1 / 72, 1 / 60, 1 / 38][k++ % 6]!; time += span;
@@ -69,11 +69,11 @@ export async function measure({ starts = 30, seconds = 10, walking = false, shar
   for (const stay of player.stays) {
     if (share[0] !== 0) break;
     point.copy(stay.localPosition).applyMatrix4(stay.frame!.matrix); normal.copy(stay.localDirection).transformDirection(stay.frame!.matrix); yaw = Math.atan2(normal.x, normal.z);
-    player.teleport(centre.copy(point).addScaledVector(normal, 0.8).add(new Vector3(0.6, -0.4, 0)), yaw); animator.reset(); player.stamina = 1; const before = meter.holds.length; input.moveX = 0; input.moveY = 1; stay.progress = 0;
+    player.teleport(centre.copy(point).addScaledVector(normal, 0.8).add(new Vector3(0.6, -0.4, 0)), yaw); animator.reset(); meter.cut(); player.stamina = 1; const before = meter.holds.length; input.moveX = 0; input.moveY = 1; stay.progress = 0;
     for (let k = 0; k < 480; k++) frame([1 / 60, 1 / 55, 1 / 72][k % 3]!, () => { if (player.stamina < 0.3) player.stamina = 1; }); stay.progress = 1;
     meter.end(); for (let i = before; i < meter.holds.length; i++) where.push(`stay ${stay.name}`);
   }
-  return { holds: meter.holds, rows: meter.rows, where };
+  return { creeps: meter.creeps, jumps: meter.jumps, holds: meter.holds, rows: meter.rows, where };
 }
 
 /**
@@ -117,7 +117,7 @@ export async function survey({ starts, seconds, walking, workers = 3 }: { starts
   }));
   const rows: Record<string, MeterRow> = {};
   for (const output of outputs) for (const [mode, row] of Object.entries(output.rows)) { const sum = rows[mode]; if (!sum) { rows[mode] = row; continue; } for (const key of Object.keys(row) as (keyof MeterRow)[]) { if (key === 'stretch') for (const value of row.stretch) sum.stretch.push(value); else sum[key] += row[key]; } }
-  return { holds: outputs.flatMap((o) => o.holds), where: outputs.flatMap((o) => o.where), rows };
+  return { creeps: outputs.flatMap((o) => o.creeps), jumps: outputs.flatMap((o) => o.jumps), holds: outputs.flatMap((o) => o.holds), where: outputs.flatMap((o) => o.where), rows };
 }
 
 if (import.meta.main) {
@@ -126,6 +126,12 @@ if (import.meta.main) {
   for (const name of option('only', 'standing,walking').split(',')) {
     const began = performance.now(), result = await survey({ starts, seconds, walking: name === 'walking', workers: Number(option('workers', '3')) });
     console.log(`\n=== ${name} (${((performance.now() - began) / 1000).toFixed(0)} s)\n${report(result.holds, result.rows)}`);
+    const creeps = result.creeps.sort((x, y) => y.metres - x.metres), seconds2 = Object.values(result.rows).reduce((sum, row) => sum + row.compared, 0) / 57; console.log(`${creeps.length} creeping movements longer than 0.12 s in ${seconds2.toFixed(0)} s:`);
+    for (const c of creeps.slice(0, Number(option('worst', '6')))) console.log(`  ${c.limb} ${c.mode} (${c.since.toFixed(2)} s in) on ${c.frame}, ${c.state}: ${(c.metres * 1000).toFixed(0)} mm in ${c.seconds.toFixed(2)} s`);
+    const jumps = result.jumps.sort((x, y) => y.metres - x.metres), kinds: Record<string, number> = {};
+    for (const j of jumps) { const kind = `${j.joint.replace(/[LR]$/, '')} ${j.change} ${j.since < 0.05 ? 'at once' : j.since < 0.4 ? 'soon' : 'later'} ${j.state}`; kinds[kind] = (kinds[kind] ?? 0) + 1; }
+    console.log(`${jumps.length} joints jumped by more than 7 cm in one frame: ${Object.entries(kinds).sort((x, y) => y[1] - x[1]).slice(0, 16).map(([kind, n]) => `${n} ${kind}`).join('; ')}`);
+    for (const j of jumps.slice(0, Number(option('worst', '6')))) console.log(`  ${j.joint} ${j.change} (${j.since.toFixed(2)} s in) on ${j.frame} at ${j.start.toFixed(2)}, ${j.state}: ${(j.metres * 1000).toFixed(0)} mm`);
     const worst = result.holds.map((hold, i) => ({ ...hold, where: result.where[i] })).sort((x, y) => y.total - x.total).slice(0, Number(option('worst', '6')));
     for (const w of worst) console.log(`  ${w.limb} ${w.mode} on ${w.frame} held ${w.seconds.toFixed(2)} s, moved ${(w.total * 1000).toFixed(0)} mm, gap ${(w.gap * 1000).toFixed(0)}, sunk ${(w.sunk * 1000).toFixed(0)} (${w.where})`);
   }
