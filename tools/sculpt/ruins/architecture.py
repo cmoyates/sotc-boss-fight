@@ -1,45 +1,229 @@
 from stone import *
 
 
-def column(p, h, variant):
+def _flute_profile(angle, n_flutes, depth):
+    """Crisp Doric/Ionic concave flutes separated by flat fillets (sharp vertical arrises)."""
+    sector = pi / n_flutes
+    u = abs((angle + sector) % (2.0 * sector) - sector) / sector  # 0 at flute center, 1 at fillet center
+    fillet = 0.78
+    # Semicircular concave groove inside [0, fillet], flat 0 on fillet [fillet, 1]
+    t = clip(u / fillet, 0.0, 1.0)
+    groove = depth * np.sqrt(mx(0.0, 1.0 - t * t))
+    arris_mask = smoothstep(0.58, 0.82, u)
+    return groove, arris_mask
+
+
+def _drum_coords(p, variant, drum_h):
+    """Per-drum lateral seismic slip and slight rotational misalignment."""
     x, y, z = p.T
-    a = np.arctan2(z, x)
-    r = hypot(x, z)
+    # Keep base drum (k <= 0) and top drum (k >= 6) aligned with plinth/capital
+    k = np.floor((y - 1.85) / drum_h).astype(np.int32)
+    slip_active = (k >= 1) & (k <= 5)
+    # Deterministic per-drum offsets (up to 7 cm slip, 2.2 deg twist)
+    seed = 73 + variant * 41
+    h1 = np.sin(k * 12.9898 + seed * 78.233) * 43758.5453
+    h1 = h1 - np.floor(h1)
+    h2 = np.sin(k * 93.989 + seed * 19.19) * 24634.6345
+    h2 = h2 - np.floor(h2)
+    h3 = np.sin(k * 41.231 + seed * 53.71) * 19283.123
+    h3 = h3 - np.floor(h3)
+    # Only about half the drums have noticeable slip
+    mag = np.where(slip_active & (h1 < 0.58), 0.045 + 0.045 * h2, 0.0).astype(F)
+    ang = (h3 * 2.0 * pi).astype(F)
+    dx = mag * cos(ang)
+    dz = mag * sin(ang)
+    # Smoothly transition slip right inside the tight horizontal bed joint (3 cm band)
+    fy = (y - 1.85) / drum_h - k
+    ey = mn(fy, 1.0 - fy) * drum_h
+    twist = np.where(slip_active & (h2 < 0.65), (h3 - 0.5) * 0.055, 0.0).astype(F)
+    return x - dx, z - dz, ey, k, twist
+
+
+def _column_eval(p, h, variant):
+    x, y, z = p.T
+    drum_h = 3.22 + variant * 0.24
+    sx, sz, ey, drum_k, twist = _drum_coords(p, variant, drum_h)
+    a = np.arctan2(sz, sx) + twist
+    r = hypot(sx, sz)
+    a_raw = np.arctan2(z, x)
+    r_raw = hypot(x, z)
+    n_flutes = 16 if variant == 0 else 14
+
+    # Crisp architectural shaft taper
     radius = profile(
         y,
         [
-            (0, 1.72),
-            (0.75, 1.69),
-            (0.94, 1.49),
-            (1.1, 1.56),
-            (1.29, 1.32),
-            (2, 1.26),
-            (13, 1.16),
-            (24, 1.03),
-            (24.25, 1.24),
-            (24.48, 1.08),
-            (25, 1.14),
-            (26.65, 1.84),
-            (27, 1.65),
-            (27.23, 1.94),
-            (28, 1.94),
+            (0.0, 1.66),
+            (0.82, 1.66),
+            (0.88, 1.48),
+            (1.18, 1.54),
+            (1.36, 1.32),
+            (1.62, 1.38),
+            (1.78, 1.27),
+            (2.15, 1.25),
+            (13.0, 1.15),
+            (23.85, 1.04),
+            (24.08, 1.18),
+            (24.30, 1.07),
+            (24.55, 1.13),
+            (26.75, 1.82),
+            (27.08, 1.68),
+            (27.22, 1.94),
+            (28.0, 1.94),
         ],
     )
-    flutes = mx(0, cos((14 + variant * 2) * a)) * 0.142 * clip(mn(y - 1.7, 24 - y) * 2, 0, 1)
-    bands = joint(y - 2.2, 3.58 + variant * 0.29)
-    shaft = r - radius + flutes + 0.105 * smoothstep(0.13, 0.01, bands)
-    d = mx(shaft, mx(-1.5 - y, y - 28))
-    # Eight suspended leaves, a rope moulding and recessed sound holes.
-    leaf = joint(a, pi / 4) * 1.62
-    d = mn(d, mx(r - 1.83 + 0.38 * (26.68 - y), mx(leaf - 0.33, mx(25.2 - y, y - 26.8))))
-    d = mx(d, mn(r - 0.86, 0.234 - hypot(leaf, y - 26.27)))
-    d = mn(d, hypot(r - 1.31, y - 1.62 - 0.067 * sin(12 * a)) - 0.118)
-    d = mn(d, hypot(r - 1.21, y - 23.77 - 0.054 * cos(14 * a)) - 0.119)
-    d = mn(d, box(p, [0, 27.62, 0], [1.94, 0.38, 1.94], 0.13))
-    d = mn(d, disc(joint(a, pi / 2) * 1.7, y - 26.34, r - 1.79, 0.55))
-    if h < 28:
-        d = mx(d, y - h + 0.87 * x - 0.35 * z + 0.32 * sin(z * 5 + variant) + 0.23 * cos(x * 7))
-    return d
+
+    flute_fade = smoothstep(1.78, 2.08, y) * smoothstep(23.95, 23.62, y)
+    groove, arris_mask = _flute_profile(a, n_flutes, 0.115)
+    flutes = groove * flute_fade
+
+    # Tight horizontal drum bed joints with slight bevelled rim
+    in_shaft = (y > 1.95) & (y < 23.75)
+    bed_groove = np.where(in_shaft, 0.072 * (1.0 - smoothstep(0.014, 0.038, ey)), 0.0).astype(F)
+    bed_chamfer = np.where(in_shaft, 0.018 * (1.0 - smoothstep(0.025, 0.075, ey)), 0.0).astype(F)
+
+    # Localized spalled fluting: calm, intact stretches of crisp flutes punctuated by sharp angular spall scars
+    rim_prox = np.where(in_shaft, 1.0 - smoothstep(0.02, 0.28, ey), 0.0).astype(F)
+    scar_cluster = smoothstep(0.08, 0.48, fnoise(p, 2.3, 131 + variant * 17))
+    spall_zone = mx(arris_mask * flute_fade * scar_cluster, rim_prox * 0.95)
+    spall = edge_spall(p, spall_zone, scale=0.68, depth=0.175, chance=0.34, seed=101 + variant * 37)
+    fresh = smoothstep(0.075, 0.115, spall) * 0.90
+
+    shaft = r - radius + flutes + bed_groove + bed_chamfer + spall
+
+    # Two clean diagonal drum-edge cleavage scars on the shaft exposing fresh broken stone
+    for sc_i, (sy, ang, s_rad) in enumerate(
+        [(5.3, -2.2, 0.58), (14.7, 0.95, 0.62)] if variant == 0 else [(8.6, -1.8, 0.60), (18.2, 2.35, 0.56)]
+    ):
+        if sy < h - 1.5:
+            cx, cz = cos(ang) * 1.15, sin(ang) * 1.15
+            local_box = hypot(x - cx, z - cz) < s_rad + 0.35
+            in_band = local_box & (abs(y - sy) < 0.72)
+            if in_band.any():
+                # Plane cuts obliquely across 2-3 flutes right at a drum corner
+                cut = split(
+                    p,
+                    [cx * 0.86, sy, cz * 0.86],
+                    [cos(ang) * 0.82, -0.45 if sc_i == 0 else 0.42, sin(ang) * 0.82],
+                    scale=0.48,
+                    depth=0.085,
+                    seed=157 + variant * 29 + sc_i * 13,
+                )
+                # Blend cleanly into the shaft outside the scar pocket
+                pocket = mx(cut, hypot(p[:, 0] - cx, p[:, 2] - cz) - s_rad)
+                pocket = mx(pocket, abs(y - sy) - 0.55)
+                scar_cut = mn(cut, -(hypot(p[:, 0] - cx, p[:, 2] - cz) - s_rad))
+                # Only clip where inside the scar cylinder
+                inside_scar = (hypot(x - cx, z - cz) < s_rad) & (abs(y - sy) < 0.52)
+                new_shaft = np.where(inside_scar, mx(shaft, cut), shaft)
+                hit_scar = inside_scar & (cut > shaft - 0.025) & (abs(new_shaft) < 0.14)
+                fresh = np.where(hit_scar, mx(fresh, 0.95), fresh)
+                shaft = new_shaft
+
+    d = mx(shaft, mx(-1.5 - y, y - 28.0))
+
+    # Stepped square plinth base (y = -1.5..0.85) with crisp chamfered arrises and one chipped corner
+    plinth = box(p, [0, -0.32, 0], [1.86, 1.18, 1.86], 0.035)
+    plinth_step = box(p, [0, 0.96, 0], [1.62, 0.16, 1.62], 0.03)
+    base_torus = hypot(r_raw - 1.44, y - 1.24) - 0.14
+    neck_ring_lo = mx(abs(r_raw - 1.29) - 0.06, abs(y - 1.72) - 0.075)
+    neck_ring_hi = mx(abs(r_raw - 1.14) - 0.08, abs(y - 24.16) - 0.085)
+    neck_fillet = mx(abs(r_raw - 1.10) - 0.055, abs(y - 24.42) - 0.05)
+
+    # Cleave one visible corner of the plinth cleanly off with a faceted fracture plane
+    corner_cut = split(
+        p,
+        [-1.38 if variant == 0 else 1.38, 0.58, 1.38],
+        [-0.64 if variant == 0 else 0.64, 0.42, 0.64],
+        scale=0.52,
+        depth=0.08,
+        seed=211 + variant * 19,
+    )
+    plinth_new = mx(plinth, corner_cut)
+    plinth_fresh = smoothstep(0.07, 0.0, abs(plinth_new - corner_cut)) * (corner_cut > plinth - 0.04) * (abs(plinth_new) < 0.16)
+    plinth = plinth_new
+    fresh = mx(fresh, plinth_fresh * 0.95)
+
+    d = mn(d, plinth)
+    d = mn(d, plinth_step)
+    d = mn(d, base_torus)
+    d = mn(d, neck_ring_lo)
+    d = mn(d, neck_ring_hi)
+
+    if h == 28:
+        d = mn(d, neck_fillet)
+        # Crisp bell-echinus capital (y = 24.5..27.18) with octagonal bevels, 8 sharp brackets, 4 bold lunar discs
+        ech_r = profile(y, [(24.45, 1.09), (25.1, 1.22), (26.2, 1.58), (26.85, 1.80), (27.18, 1.84)])
+        ech_oct = mx(mx(abs(x), abs(z)), (abs(x) + abs(z)) * 0.7071)
+        echinus = mx(mn(r_raw - ech_r, ech_oct - ech_r * 0.94), mx(24.5 - y, y - 27.18))
+
+        # Eight crisp chamfered vertical ribs/brackets hugging the echinus (at 45 deg intervals)
+        leaf_u = joint(a_raw - pi / 8.0, pi / 4.0) * 1.52
+        ribs = mx(r_raw - (ech_r + 0.14), mx(leaf_u - 0.15, mx(24.8 - y, y - 27.08)))
+        echinus = mn(echinus, ribs)
+
+        # Recessed circular sockets + bold carved lunar disc medallions on the 4 cardinal faces
+        med_u = joint(a_raw, pi / 2.0) * 1.66
+        med_face_r = ech_r * 0.95
+        med_socket = mx(hypot(med_u, y - 26.12) - 0.58, r_raw - (med_face_r + 0.25))
+        echinus = mx(echinus, -mx(med_socket, -(r_raw - (med_face_r - 0.14))))
+        med = disc(med_u, y - 26.12, r_raw - (med_face_r - 0.02), 0.54)
+        echinus = mn(echinus, mx(med, mx(25.3 - y, y - 27.0)))
+
+        # Crisp stepped square abacus (y = 27.16..28.0) with fascia step & one cleaved corner
+        abacus = box(p, [0, 27.58, 0], [1.94, 0.42, 1.94], 0.03)
+        ab_trim = box(p, [0, 27.86, 0], [1.99, 0.14, 1.99], 0.025)
+        abacus = mn(abacus, ab_trim)
+        ab_edge = smoothstep(1.66, 1.94, mx(abs(x), abs(z))) * smoothstep(27.08, 27.28, y)
+        ab_spall = edge_spall(p, ab_edge, scale=0.55, depth=0.14, chance=0.32, seed=307 + variant * 23)
+        abacus = abacus + ab_spall
+        # Bold cleaved corner off the abacus exposing fresh broken limestone (central 2.7m lintel seat intact)
+        ab_cut = split(
+            p,
+            [-1.42 if variant == 0 else 1.42, 27.58, 1.42],
+            [-0.68 if variant == 0 else 0.68, 0.30, 0.67],
+            scale=0.50,
+            depth=0.09,
+            seed=331 + variant * 17,
+        )
+        ab_new = mx(abacus, ab_cut)
+        ab_fresh = smoothstep(0.07, 0.0, abs(ab_new - ab_cut)) * (ab_cut > abacus - 0.04) * (abs(ab_new) < 0.16)
+        abacus = ab_new
+        fresh = mx(fresh, mx(ab_fresh * 0.95, smoothstep(0.07, 0.11, ab_spall) * 0.85))
+
+        d = mn(d, mn(echinus, abacus))
+    else:
+        # Broken shaft: stepped drum bed + bold diagonal faceted cleavage + exposed square dowel mortise!
+        bed_y = 1.85 + np.round((h - 1.85) / drum_h) * drum_h
+        plane_a = split(
+            p,
+            [0.0, bed_y + 0.35, 0.0],
+            [0.64 if variant == 0 else -0.60, 0.68, -0.35 if variant == 0 else 0.38],
+            scale=0.68,
+            depth=0.22,
+            seed=419 + variant * 31,
+            tilt=0.55,
+        )
+        # Stepped horizontal bed shelf on the lower side of the diagonal break
+        bed_shelf = y - (bed_y - 0.02) + 0.025 * facets(p, scale=0.6, depth=0.05, seed=423 + variant * 31)
+        break_cut = mn(plane_a, mx(bed_shelf, x * (1.0 if variant == 0 else -1.0) - 0.25))
+        d = mx(d, break_cut)
+        # Square central dowel socket carved into the exposed drum bed
+        dowel = box(p, [0, bed_y - 0.02, 0], [0.22, 0.24, 0.22], 0.015)
+        d = mx(d, -dowel)
+        is_break = smoothstep(0.11, 0.0, abs(d - break_cut)) * smoothstep(bed_y - 2.4, bed_y - 1.0, y)
+        is_dowel = smoothstep(0.08, 0.0, abs(d + dowel)) * (y > bed_y - 0.35)
+        fresh = mx(fresh, mx(is_break * 0.96, is_dowel * 0.85))
+
+    return d, fresh
+
+
+def column(p, h, variant):
+    return _column_eval(p, h, variant)[0]
+
+
+def column_paint(h, variant):
+    return fresh_paint(lambda p, n: _column_eval(p, h, variant)[1])
 
 
 for i, (name, h) in enumerate(zip(["a", "b", "broken_a", "broken_b"], [28, 28, 17, 9])):
@@ -47,63 +231,156 @@ for i, (name, h) in enumerate(zip(["a", "b", "broken_a", "broken_b"], [28, 28, 1
         "pillars",
         "pillar_" + name,
         lambda p, h=h, i=i: column(p, h, i % 2),
-        (2, 2),
-        h + 2 if h < 28 else h,
+        (2.05, 2.05),
+        h + 2.2 if h < 28 else h,
         "Seat base at grade. Capital meets lintel at +28." if h == 28 else "Fractured shaft, seat at grade.",
-        0.094,
+        voxel=0.064,
+        collision=0.26,
+        paint=column_paint(h, i % 2),
+        wear=0.65,
+        share=0.40,
     )
 
 
-def fallen(p, count):
+def _fallen_eval(p, count):
     x, y, z = p.T
+    # Match pillar_a's crisp 16-flute cross section, laying horizontally along +X
+    drum_len = 9.0
+    drum_idx = np.floor((x + 4.5 * count) / drum_len).astype(np.int32)
+    # Slight radial slip between fallen drums (middle drum shifted 5 cm in Z)
+    z_slip = np.where((count == 3) & (drum_idx == 1), 0.055, 0.0).astype(F)
+    yc = y - 1.0
+    zc = z - z_slip
+    r = hypot(yc, zc)
+    a = np.arctan2(zc, yc) + np.where((count == 3) & (drum_idx == 1), 0.04, 0.0).astype(F)
 
-    r = hypot(y - 1, z)
-    u = joint(x + 4.5 * count, 9)
-    rib = mx(0, cos(14 * np.arctan2(z, y - 1)))
-    drum = mx(0.116 - u, mx(y - 2.08, r - 1.24 + 0.13 * rib - 0.17 * smoothstep(0.6, 0.34, u)))
-    return mx(abs(x) - 4.5 * count, drum)
+    groove, arris_mask = _flute_profile(a, 16, 0.115)
+    u = joint(x + 4.5 * count, drum_len)
+    # Tight crisp drum joint groove (instead of wide 0.23m slot)
+    in_body = abs(x) < (4.5 * count - 0.18)
+    bed_groove = np.where(in_body, 0.065 * (1.0 - smoothstep(0.015, 0.045, u)), 0.0).astype(F)
+    bed_chamfer = np.where(in_body, 0.022 * (1.0 - smoothstep(0.03, 0.10, u)), 0.0).astype(F)
+
+    spall_zone = mx(arris_mask, np.where(in_body, 1.0 - smoothstep(0.02, 0.25, u), 0.0).astype(F))
+    spall = edge_spall(p, spall_zone, scale=0.62, depth=0.14, chance=0.30, seed=503 + count * 17)
+    fresh = smoothstep(0.075, 0.11, spall) * 0.85
+
+    # Keep the flat worn walking path at +2.08 (critical for colonnade ramp!)
+    shaft = r - 1.24 + groove + bed_groove + bed_chamfer + spall
+    top_flat = y - 2.08
+    drum = mx(top_flat, shaft)
+
+    # Cleaved faceted drum ends + carved square central dowel mortise on exposed end faces
+    end_pos = split(p, [4.5 * count - 0.05, 1.0, 0.0], [0.94, 0.24, 0.24], scale=0.68, depth=0.18, seed=521 + count)
+    end_neg = split(p, [-4.5 * count + 0.05, 1.0, 0.0], [-0.95, 0.22, -0.22], scale=0.68, depth=0.18, seed=547 + count)
+    ends = mx(end_pos, end_neg)
+    d = mx(drum, ends)
+
+    # Exposed square dowel socket on the -X end (matching the broken column top!)
+    dowel_neg = box(p, [-4.5 * count + 0.08, 1.0, 0.0], [0.24, 0.22, 0.22], 0.015)
+    dowel_pos = box(p, [4.5 * count - 0.08, 1.0, 0.0], [0.24, 0.22, 0.22], 0.015)
+    d = mx(d, -mn(dowel_neg, dowel_pos))
+
+    is_end = smoothstep(0.09, 0.0, abs(d - ends)) * (abs(x) > 4.5 * count - 0.65)
+    fresh = mx(fresh, is_end * 0.92)
+    return d, fresh
 
 
 for name, count in [("pillar_fallen", 3), ("pillar_drum", 1)]:
     add(
         "pillars",
         name,
-        lambda p, c=count: fallen(p, c),
-        (4.5 * count, 1.5),
+        lambda p, c=count: _fallen_eval(p, c)[0],
+        (4.5 * count + 0.1, 1.5),
         2.2,
         "Long axis +X. Flat worn path at +2.08. Tilt around Z.",
-        0.105 if count == 3 else 0.08,
+        voxel=0.072 if count == 3 else 0.060,
+        collision=0.25,
+        paint=fresh_paint(lambda p, n, c=count: _fallen_eval(p, c)[1]),
+        wear=0.60,
+        share=0.45,
     )
 
 
-def lintel(p, i):
+def _lintel_eval(p, i):
     x, y, z = p.T
+    az = abs(z)
+    # Crisp architectural architrave-frieze-cornice profile with sharp horizontal steps
     width = profile(
-        y, [(0, 1.51), (0.34, 1.5), (0.52, 1.17), (2.24, 1.18), (2.48, 1.5), (2.64, 1.33), (2.79, 1.5)]
+        y,
+        [
+            (0.0, 1.48),
+            (0.36, 1.48),
+            (0.42, 1.38),
+            (0.50, 1.38),
+            (0.55, 1.16),
+            (2.26, 1.16),
+            (2.33, 1.34),
+            (2.48, 1.50),
+            (2.60, 1.38),
+            (2.68, 1.54),
+            (3.00, 1.54),
+        ],
     )
-    d = mx(abs(x) - 7.5, mx(abs(z) - width, mx(-y, y - 3)))
-    glyph = joint(x, 3.06 + 0.81 * i)
-    d = mx(d, mn(0.93 - hypot(glyph, y - 1.39), abs(z) - 0.89))
-    d = mn(d, disc(glyph, y - 1.39, abs(z) - 1.13, 0.81))
-    d = mn(d, mx(hypot(glyph, y - 1.39) - 0.79, abs(z) - 1.03))
-    d = mx(d, mn(abs(z) - 0.85, 0.081 - abs(y - 1.39)))
-    d = mn(d, mx(joint(x, 0.68) - 0.15, mx(abs(y - 2.19) - 0.145, abs(z) - 1.39)))
-    d = mx(d, abs(x) - 7.5)
+    d = mx(abs(x) - 7.5, mx(az - width, mx(-y, y - 3.0)))
+
+    # Tight vertical architrave block joints at x = ±2.55 (3 massive fitted stone blocks)
+    v_joint = mn(abs(x - 2.55), abs(x + 2.55))
+    d = d + 0.052 * (1.0 - smoothstep(0.014, 0.038, v_joint)) * smoothstep(0.05, 0.15, y)
+
+    # Crisp recessed coffer panels and carved lunar disc medallions along the frieze (y = 0.7..2.05)
+    pitch = 3.0 if i != 1 else 3.75
+    gx = joint(x, pitch)
+    # Rectangular coffer frame
+    coffer = mx(gx - 0.96, abs(y - 1.38) - 0.56)
+    d = mx(d, mn(-coffer, az - 0.96))
+    # Crisp carved lunar disc inside each coffer
+    med = disc(gx, y - 1.38, az - 1.10, 0.54)
+    d = mn(d, mx(med, abs(x) - 7.35))
+    # Crisp horizontal recessed eye-channel connecting coffers
+    d = mx(d, mn(az - 0.98, 0.055 - abs(y - 1.38)))
+
+    # Crisp square dentil blocks under the cornice overhang (y = 2.08..2.34)
+    dentil = mx(joint(x, 0.56) - 0.16, mx(abs(y - 2.20) - 0.13, az - 1.38))
+    d = mn(d, mx(dentil, abs(x) - 7.45))
+
+    # Chipped arrises along cornice top lip and bottom beam corners (keep dentils clean)
+    cornice_edge = smoothstep(1.32, 1.54, az) * (smoothstep(2.58, 2.95, y) + smoothstep(0.36, 0.05, y))
+    spall = edge_spall(p, clip(cornice_edge, 0.0, 1.0), scale=0.64, depth=0.14, chance=0.30, seed=613 + i * 29)
+    d = d + spall
+    fresh = smoothstep(0.095, 0.128, spall) * 0.85
+
+    # Vertical structural crack near midspan (without splitting the mesh)
+    crack_x = abs(x - (0.45 if i == 0 else -0.85) + 0.12 * fnoise(p, 0.9, 641 + i))
+    d = d + 0.055 * (1.0 - smoothstep(0.008, 0.032, crack_x)) * smoothstep(2.6, 0.4, y)
+
+    d = mx(d, abs(x) - 7.52)
+
     if i == 2:
-        d = mx(d, x - 1 + 0.65 * y + 0.29 * sin(z * 4))
-    return d
+        # Dramatic stepped cleavage break on lintel_broken (retaining -X end, broken around x = 0.6..1.1)
+        brk1 = split(p, [0.55, 1.5, 0.0], [0.84, 0.48, 0.24], scale=0.78, depth=0.24, seed=677, tilt=0.55)
+        brk2 = split(p, [1.05, 0.4, 0.0], [0.96, -0.22, -0.18], scale=0.72, depth=0.20, seed=691, tilt=0.5)
+        brk = mn(brk1, mx(brk2, y - 1.45))
+        d = mx(d, brk)
+        is_brk = smoothstep(0.10, 0.0, abs(d - brk)) * (x > -0.8)
+        fresh = mx(fresh, is_brk * 0.95)
+    return d, fresh
 
 
 for i, name in enumerate(["a", "b", "broken"]):
     add(
         "pillars",
         "lintel_" + name,
-        lambda p, i=i: lintel(p, i),
-        (7.5, 1.6),
-        3,
+        lambda p, i=i: _lintel_eval(p, i)[0],
+        (7.55, 1.62),
+        3.05,
         "Seat at +28 along X between column centres. Broken retains -X end.",
-        0.087,
-        0,
+        voxel=0.058,
+        bottom=0.0,
+        collision=0.24,
+        paint=fresh_paint(lambda p, n, i=i: _lintel_eval(p, i)[1]),
+        wear=0.55,
+        share=0.40,
     )
 
 

@@ -6,173 +6,173 @@
       "parts": {
         "pillar_a": {
           "dimensions": [
-            3.97,
-            29.68,
+            3.99,
+            29.52,
             4.0
           ],
           "min": [
-            -1.98,
-            -1.58,
-            -1.98
+            -2.0,
+            -1.51,
+            -2.0
           ],
           "max": [
             1.99,
-            28.09,
-            2.02
+            28.01,
+            2.0
           ],
-          "triangles": 107524,
+          "triangles": 78284,
           "placement": "Seat base at grade. Capital meets lintel at +28."
         },
         "pillar_b": {
           "dimensions": [
-            4.0,
-            29.68,
-            3.99
+            4.01,
+            29.52,
+            4.0
           ],
           "min": [
-            -2.02,
-            -1.59,
-            -1.99
+            -2.01,
+            -1.51,
+            -2.0
           ],
           "max": [
-            1.98,
-            28.1,
+            2.01,
+            28.01,
             2.0
           ],
-          "triangles": 108016,
+          "triangles": 76808,
           "placement": "Seat base at grade. Capital meets lintel at +28."
         },
         "pillar_broken_a": {
           "dimensions": [
-            3.55,
-            19.88,
-            3.58
+            3.74,
+            21.06,
+            3.75
           ],
           "min": [
-            -1.77,
-            -1.59,
-            -1.8
+            -1.87,
+            -1.51,
+            -1.87
           ],
           "max": [
-            1.78,
-            18.3,
-            1.78
+            1.87,
+            19.55,
+            1.88
           ],
-          "triangles": 64224,
+          "triangles": 52076,
           "placement": "Fractured shaft, seat at grade."
         },
         "pillar_broken_b": {
           "dimensions": [
-            3.5,
-            11.87,
-            3.6
+            3.75,
+            11.89,
+            3.76
           ],
           "min": [
-            -1.77,
-            -1.6,
-            -1.79
+            -1.88,
+            -1.51,
+            -1.88
           ],
           "max": [
-            1.74,
-            10.27,
-            1.81
+            1.87,
+            10.38,
+            1.88
           ],
-          "triangles": 40408,
+          "triangles": 32390,
           "placement": "Fractured shaft, seat at grade."
         },
         "pillar_fallen": {
           "dimensions": [
-            26.93,
-            2.62,
-            2.91
+            27.83,
+            2.33,
+            2.51
           ],
           "min": [
-            -13.47,
-            -0.46,
-            -1.43
+            -13.81,
+            -0.24,
+            -1.23
           ],
           "max": [
-            13.46,
-            2.16,
-            1.47
+            14.02,
+            2.09,
+            1.29
           ],
-          "triangles": 66780,
+          "triangles": 51818,
           "placement": "Long axis +X. Flat worn path at +2.08. Tilt around Z."
         },
         "pillar_drum": {
           "dimensions": [
-            8.88,
-            2.57,
-            2.85
+            9.8,
+            2.33,
+            2.47
           ],
           "min": [
-            -4.43,
-            -0.42,
-            -1.43
+            -4.85,
+            -0.24,
+            -1.23
           ],
           "max": [
-            4.45,
-            2.15,
-            1.43
+            4.95,
+            2.09,
+            1.23
           ],
-          "triangles": 39612,
+          "triangles": 28274,
           "placement": "Long axis +X. Flat worn path at +2.08. Tilt around Z."
         },
         "lintel_a": {
           "dimensions": [
-            15.15,
-            3.17,
-            3.18
+            15.01,
+            3.02,
+            3.1
           ],
           "min": [
-            -7.58,
-            -0.1,
-            -1.59
+            -7.51,
+            -0.01,
+            -1.55
           ],
           "max": [
-            7.57,
-            3.08,
-            1.6
+            7.5,
+            3.01,
+            1.55
           ],
-          "triangles": 98384,
+          "triangles": 67488,
           "placement": "Seat at +28 along X between column centres. Broken retains -X end."
         },
         "lintel_b": {
           "dimensions": [
-            15.17,
-            3.17,
-            3.21
+            15.01,
+            3.03,
+            3.11
           ],
           "min": [
-            -7.58,
-            -0.09,
-            -1.6
+            -7.51,
+            -0.02,
+            -1.55
           ],
           "max": [
-            7.59,
-            3.08,
-            1.61
+            7.5,
+            3.01,
+            1.55
           ],
-          "triangles": 93980,
+          "triangles": 65828,
           "placement": "Seat at +28 along X between column centres. Broken retains -X end."
         },
         "lintel_broken": {
           "dimensions": [
-            8.82,
-            3.17,
-            3.19
+            9.22,
+            3.02,
+            3.1
           ],
           "min": [
-            -7.59,
-            -0.08,
-            -1.59
+            -7.51,
+            -0.01,
+            -1.55
           ],
           "max": [
-            1.23,
-            3.09,
-            1.6
+            1.7,
+            3.01,
+            1.55
           ],
-          "triangles": 50120,
+          "triangles": 40392,
           "placement": "Seat at +28 along X between column centres. Broken retains -X end."
         }
       }
