@@ -47,7 +47,7 @@ export class Arm {
     const carried = affected && mood === 'inspect';
     const gather = (affected || mood === 'shake') ? brain.windup : 0;
     const elevation = this.elevation.update(carried ? 0.32 * brain.action : 0.22 * gather, dt, 4, 0.95, 1.8);
-    const droop = this.droop.update(slack ? 0.32 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
+    const droop = this.droop.update(slack ? 0.5 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
     this.clavicle.pose(impact * 0.034, -sign * shake * 0.11,
       sign * (breath * 0.035 + elevation - droop));
     const shoulder = limb.upper.pose().position;
@@ -59,8 +59,8 @@ export class Arm {
     const focus = brain.action;
     const recovering = clamp(gait.recovery / 1.6);
     if (catching && sign * gait.lean.dot(lateral) <= 0 && !slack) {
-      goal.addScaledVector(lateral, sign * 17 * recovering);
-      goal.y += 16 * recovering;
+      goal.addScaledVector(lateral, sign * 20 * recovering);
+      goal.y += 22 * recovering;
     }
     if (brace || slack) {
       action.copy(shoulder).addScaledVector(lateral, sign * 10).addScaledVector(forward, knee > 0.15 ? 13 : 6);
@@ -75,7 +75,7 @@ export class Arm {
       goal.copy(this.brace);
       if (mood === 'curious') goal.addScaledVector(forward, 5 * knee);
       else if (knee > 0) goal.addScaledVector(forward, 8 * knee);
-      goal.y += slack ? 14.08 : 12.37;
+      goal.y += slack ? 14.42 : 12.37;
       curl = slack ? 0.09 : 0.51;
     } else this.planted = false;
     // Pull outward and back before the strike. The hand only moves inward on release.
@@ -86,11 +86,17 @@ export class Arm {
       goal.y += 9;
     }
     if (slack && mood === 'patrol') {
-      goal.addScaledVector(forward, -13).addScaledVector(lateral, -3);
-      pitch = -0.36;
+      goal.addScaledVector(forward, -9).addScaledVector(lateral, 1);
+      pitch = 0.04;
+    }
+    if (drawn.shoulder && side === 'R' && mood === 'patrol') {
+      // Lift the remaining arm in front of the exposed ribs.
+      goal.copy(shoulder).addScaledVector(forward, 18).addScaledVector(lateral, -13);
+      goal.y -= 10;
+      pitch = -1.67;
     }
     if (mood === 'dormant') {
-      goal.addScaledVector(forward, -9 * focus);
+      goal.addScaledVector(forward, -9 * focus).addScaledVector(lateral, sign * 3 * focus);
       curl += 0.36 * focus;
     } else if (mood === 'watchMoon') {
       goal.addScaledVector(lateral, sign * 8 * focus).addScaledVector(forward, 5 * focus);
@@ -166,7 +172,7 @@ export class Arm {
       curl += (0.14 - curl) * cradle;
     }
     const ground = world.terrainHeight(goal.x, goal.z);
-    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.08 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
+    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.42 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
     if (!this.started) {
       this.wrist.copy(goal);
       this.started = true;

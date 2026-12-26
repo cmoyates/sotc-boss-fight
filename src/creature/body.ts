@@ -105,15 +105,15 @@ export class Body {
     const curious = mood === 'curious' ? 1.94 : final ? 1.15 + death * 0.28 : 0.42;
     const reach = mood === 'brush' ? clamp((33 - brain.target.y + centre.y) / 42) * action : 0;
     const anticipation = brain.windup;
-    const idleBow = mood === 'dormant' ? 0.29 : mood === 'watchMoon' ? -0.21 : mood === 'wary' ? 0.14 : 0;
+    const idleBow = mood === 'dormant' ? 0.49 : mood === 'watchMoon' ? -0.21 : mood === 'wary' ? 0.14 : 0;
     const incline = (idleBow * action + brace + 0.89 * drink + reach - scrape * 0.39 + toll + anticipation * 0.12) * (1 - knee) +
       curious * knee + 0.013 * breath + pain * 0.05;
     const bow = this.bow.update(incline, dt, 2.9, 1, 0.75);
     const lean = this.tilt.update(transfer * 0.033 + gait.lean.dot(lateral) * 0.04 - strain * 0.036 +
-      (drawn.knee ? 0.18 : drawn.shoulder ? -0.09 : 0) * (1 - knee), dt, 3.7);
+      (drawn.shoulder ? 0.24 : drawn.knee ? 0.18 : 0) * (1 - knee), dt, 3.7);
     const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);
     const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24, dt, 3.6);
-    const stepBob = this.bob.update(0.58 * transfer ** 2 - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
+    const stepBob = this.bob.update(0.58 * transfer ** 2 - (mood === 'dormant' ? 2.3 * action : 0) - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
       - 0.8 * flinches.knee.value, dt, 5);
     const compression = shock(age, 0.08, 0.68);
     const sway = (1 - death) * 0.23 * (smooth(1 - Math.abs(time % 11 - 5.5) / 5.5) - 0.5);

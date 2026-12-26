@@ -14,10 +14,10 @@ for (const entry of studies) {
   const contacts = new Map<string, number>();
   const { creature } = study(entry, ({ rig }) => {
     for (const arm of solids) {
-      if (!/^(hand|forearm|upperArm|fingerB)/.test(arm.name)) continue;
+      if (!/^(hand|forearm|upperArm|finger|thumb)/.test(arm.name)) continue;
       const joint = rig.bones[arm.name];
       for (const other of solids) {
-        if (!/^(head|yoke|bell|chest|spine|thigh|shin|pelvis|hand|forearm|upperArm)/.test(other.name)) continue;
+        if (!/^(head|yoke|bell|chest|spine|thigh|shin|foot|toes|pelvis|hand|forearm|upperArm)/.test(other.name)) continue;
         if (/^(hand|forearm|upperArm)/.test(other.name) && arm.name.at(-1) === other.name.at(-1)) continue;
         if (arm.name.startsWith('upperArm') && other.name === 'chest') continue; // shoulder socket
         const target = rig.bones[other.name];
@@ -29,6 +29,6 @@ for (const entry of studies) {
       }
     }
   });
-  console.log(entry[2] ?? entry[0], ...[...contacts].map(([pair, count]) => pair + '=' + (count / 5).toFixed(1)));
+  console.log(entry[2] ?? entry[0], ...[...contacts].map(([pair, count]) => pair + '=' + (count / 20).toFixed(1)));
   creature.dispose();
 }
