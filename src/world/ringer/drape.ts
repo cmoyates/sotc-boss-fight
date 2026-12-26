@@ -48,9 +48,9 @@ export class Drape {
   private readonly links: Float32Array;
   private readonly capsules = [
     new Capsule('hips','spine2',.115,.043), new Capsule('hips','spine2',.115,-.043),
-    new Capsule('spine2','neck',.111,.055), new Capsule('spine2','neck',.111,-.055),
-    new Capsule('clavicleL','upperArmL',.076), new Capsule('clavicleR','upperArmR',.076),
-    new Capsule('upperArmL','forearmL',.082), new Capsule('upperArmR','forearmR',.082),
+    new Capsule('spine2','neck',.122,.055), new Capsule('spine2','neck',.122,-.055),
+    new Capsule('clavicleL','upperArmL',.094), new Capsule('clavicleR','upperArmR',.094),
+    new Capsule('upperArmL','forearmL',.092), new Capsule('upperArmR','forearmR',.092),
     new Capsule('forearmL','handL',.048), new Capsule('forearmR','handR',.048),
     new Capsule('thighL','shinL',.093), new Capsule('thighR','shinR',.093),
     new Capsule('shinL','footL',.052), new Capsule('shinR','footR',.052),
