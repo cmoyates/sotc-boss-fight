@@ -47,6 +47,15 @@ export class Scans {
 
   constructor(private readonly renderer: WebGLRenderer) { this.gl = renderer.getContext() as WebGL2RenderingContext; this.loader = new KTX2Loader().detectSupport(renderer); }
 
+  // The figure shares the transcoder during startup. Keep it alive through
+  // those two requests even on a cache hit for every landscape layer.
+  private readonly pending = new Set<Promise<Texture>>();
+  async loadTexture(url: string): Promise<Texture> {
+    const request = this.loader.loadAsync(url);
+    this.pending.add(request);
+    try { return await request; } finally { this.pending.delete(request); }
+  }
+
   /** Fetches every layer. With `atOnce` false the pictures reach the GPU one per frame, through `update`. */
   async load(atOnce: boolean): Promise<void> {
     const queue: ScanName[] = SCAN_LAYERS.map((layer) => layer.name);
@@ -59,6 +68,7 @@ export class Scans {
         } catch (error) { console.warn(`the scan ${name} is missing; its surfaces stay plain`, error); }
       }
     }));
+    await Promise.allSettled(this.pending);
     this.loader.dispose();
     if (atOnce) { while (this.uploads.length) this.upload(this.uploads.shift()!); this.complete.forEach((maps, layer) => { globals.uScanAmount.value[layer] = maps === MAPS.length ? 1 : 0; }); }
   }
