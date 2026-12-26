@@ -61,7 +61,9 @@ export class PlayerSounds {
         else if (impact > HEAVY_LANDING) mixer.play('landHeavy', { gain: -3 + 7 * ramp(impact, HEAVY_LANDING, TUMBLE) });
         else mixer.play('landLight', { gain: -9 + 4 * ramp(impact, 3, ORDINARY_LANDING) + 7 * ramp(impact, ORDINARY_LANDING, HEAVY_LANDING) });
         mixer.play(FOOTSTEP[material], { gain: 2, delay: 0.01 });
-        if (material === 'water') mixer.play('splash', { gain: -8 + 9 * ramp(impact, 4, 16) });
+        if (material === 'water' && impact > 4) {
+          mixer.play('splash', { gain: -8 + 9 * ramp(impact, 4, 16) });
+        }
       }),
       events.on('player/grab', ({ material, oneHanded }) => {
         mixer.play(GRAB[material] ?? 'grabStone', { gain: oneHanded ? 2 : 0 });
@@ -78,7 +80,14 @@ export class PlayerSounds {
         mixer.duck('heave', 0.5 + 0.5 * progress, 0.28);
       }),
       events.on('creature/stayDrawn', () => this.stopHeaving(0.08)),
-      events.on('player/splash', ({ strength }) => mixer.play('splash', { gain: -6 + 8 * clamp01(strength) })),
+      events.on('player/practiceDrawn', () => {
+        this.stopHeaving(0.08);
+        mixer.play('spikeFree', { variant: 1, gain: -6, rate: 1.18 });
+      }),
+      events.on('player/splash', ({ strength, footstep }) => {
+        // The animator also emits splash on every wet stride. Its slap and spray are already in the step.
+        if (!footstep) mixer.play('splash', { gain: -6 + 8 * clamp01(strength) });
+      }),
     ];
   }
 
@@ -104,10 +113,12 @@ export class PlayerSounds {
     // Cloth: air over the ribbons, whether you move or the wind does.
     const airspeed = Math.hypot(speed, state.wind * 7);
     mixer.loop('clothStream', ramp(airspeed, 5, 26) ** 1.2, { rate: 0.8 + 0.6 * ramp(airspeed, 4, 28), time: 0.2 });
-    this.clothTimer -= dt * 2.5 * ramp(airspeed, 1.5, 16); // no wind, no cloth
+    // At rest the bed already carries the wind. Repeated loose folds can read as another breathing cycle.
+    const moving = ramp(relativeSpeed, 0.5, 5);
+    this.clothTimer -= dt * (0.65 + 1.85 * moving) * ramp(airspeed, 1.5, 16);
     if (this.clothTimer <= 0) {
       this.clothTimer = mixer.picker.between(0.5, 2.6);
-      mixer.play('cloth', { gain: -6 + 8 * ramp(airspeed, 3, 20) });
+      mixer.play('cloth', { gain: -12 + 6 * moving + 8 * ramp(airspeed, 3, 20) });
     }
 
     this.rustleTimer -= dt * ramp(relativeSpeed, 0.5, 7);
@@ -149,25 +160,29 @@ export class PlayerSounds {
     }
   }
 
-  private breathe({ player, dt }: AudioState, speed: number): void {
+  private breathe({ player, dt, stage: encounter }: AudioState, speed: number): void {
     const { mixer, breathing } = this;
     const running = player.mode === 'ground' ? 0.5 * ramp(speed, 5, 10) : 0;
     const climbing = player.mode === 'climb' || player.mode === 'hang' ? 0.28 : player.mode === 'draw' ? 0.6 : 0;
     const before = breathing.stage;
     breathing.update(player.stamina, Math.max(running, climbing), dt);
-    if (player.mode === 'dead') return;
+    if (player.mode === 'dead' || player.mode === 'draw') return; // the heave already includes the breath
     // A stage begins with a breath of its own, at once: it is the only warning there is.
-    if (breathing.stage > before) this.breathTimer = Math.min(this.breathTimer, 0.12);
+    if (breathing.stage > before) {
+      this.inhaling = true;
+      this.breathTimer = Math.min(this.breathTimer, 0.12);
+    }
     this.breathTimer -= dt;
     if (this.breathTimer > 0) return;
 
     const stage = breathing.sounding;
     // When everything has stopped, so has this: a held breath, until effort forces it out.
-    if (mixer.life === 0 && stage === 0 && speed < 0.5) return;
+    if ((mixer.life < 0.2 || encounter === 'leave') && stage === 0 && speed < 0.5) return;
     const { sound, gain, length, rest } = BREATHS[stage];
     const inward = this.inhaling;
     this.inhaling = !inward;
-    mixer.play(`breath${sound}${inward ? 'In' : 'Out'}`, { gain: gain + 2 * breathing.exertion, rate: stage === 3 ? 1.07 : 1 });
+    if (breathing.stage >= 2) mixer.duck('gasp', breathing.stage === 3 ? 1 : 0.6);
+    mixer.play(`breath${sound}${inward ? 'In' : 'Out'}`, { gain: gain + 2 * breathing.exertion + (breathing.stage ? 3 : 0), rate: stage === 3 ? 1.07 : 1 });
     // At the very end the voice comes with it.
     if (stage === 3 && !inward && mixer.picker.between(0, 1) < 0.45) mixer.play('effort', { gain: -5 });
     this.breathTimer = length * mixer.picker.between(0.9, 1.14) + (inward ? 0.05 : rest * mixer.picker.between(0.6, 1.3));

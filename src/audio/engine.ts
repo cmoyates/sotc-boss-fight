@@ -33,7 +33,8 @@ export class Engine implements AudioEngine {
   private readonly baseUrl: string;
   private readonly off: (() => void)[] = [];
   private danger = 0;
-  private silenceFor = 0;
+  private stageTime = 0;
+  private stage: AudioState['stage'] = 'arrival';
   private lookedAtItFor = 0;
   private wasOnCreature = false;
   private disposed = false;
@@ -66,9 +67,11 @@ export class Engine implements AudioEngine {
     mixer.contact = approach(mixer.contact, onCreature ? 1 : 0, dt, onCreature ? 0.35 : 1.1);
     mixer.insideChest = approach(mixer.insideChest, parts.creature.chestAmount(mixer.listener), dt, 0.5);
 
-    this.silenceFor = stage === 'silence' || stage === 'choice' || stage === 'leave' ? this.silenceFor + dt : 0;
+    this.stageTime = state.stageTime ?? (this.stage === stage ? this.stageTime + dt : 0);
+    this.stage = stage;
     // Nothing sounds after the end, until the last breath, which is drawn the other way.
-    const life = stage === 'leave' ? clamp01(-state.wind * 1.5) : stage === 'choice' ? 0 : ramp(this.silenceFor, DYING_AWAY[1], DYING_AWAY[0]);
+    const life = stage === 'leave' ? clamp01(-state.wind * 1.5) : stage === 'choice' ? 0 :
+      stage === 'silence' ? ramp(this.stageTime, DYING_AWAY[1], DYING_AWAY[0]) : 1;
     mixer.life = approach(mixer.life, life, dt, stage === 'remain' ? 4 : 0.8);
     if (mixer.life < 0.001) mixer.life = 0;
 
@@ -78,7 +81,10 @@ export class Engine implements AudioEngine {
       parts.world.update(state);
       this.conduct(state, onCreature);
     }
-    mixer.update(dt, state.listenerForward, state.listenerUp, state.paused);
+    // Close the whole effects path, including pre-fader echo sends, as the eye opens.
+    // The last intake of wind ends at black. The title belongs to the score alone.
+    const effects = stage === 'silence' ? ramp(this.stageTime, 24, 20) : stage === 'leave' ? ramp(this.stageTime, 13, 11) : 1;
+    mixer.update(dt, state.listenerForward, state.listenerUp, state.paused, effects, stage === 'remain' ? state.endingFade : 0);
   }
 
   setVolumes(volumes: { master: number; music: number; effects: number }): void {
@@ -123,6 +129,7 @@ export class Engine implements AudioEngine {
         mixer.duck('firstNotice', 1, 0.1);
       }),
       this.events.on('creature/stayDrawn', ({ name }) => { if (name !== 'tongue') music.director.notify('stayDrawn'); }),
+      this.events.on('game/title', () => music.director.notify('title')),
     );
     // The creature is 200 m away when the game begins: its sounds and the score can arrive a moment later.
     const rest = Promise.all([this.library.load(context, LATER_BANKS), music.load()]);

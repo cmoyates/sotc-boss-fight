@@ -218,25 +218,36 @@ def breath(rng, seconds, inward, effort, hush=1.0, voiced=0.0, reach=1.0):
     """
     total = seconds + 0.22
     late = rng.uniform(0.02, 0.09) * (1.3 - 0.5 * effort)
-    throat_hz = (430 + 170 * effort if inward else 300 + 130 * effort) * rng.uniform(0.92, 1.1)
+    throat_hz = (460 + 120 * effort if inward else 340 + 100 * effort) * rng.uniform(0.9, 1.08)
     nose_peak, throat_peak = (0.35, 0.6) if inward else (0.18, 0.32)
     nose = shaped_noise(total, lambda t, f: swell(t, 0, nose_peak * seconds, seconds * 0.85) * (bell_curve(f, 900, 0.7) + 0.10 * bell_curve(f, 2300, 0.7)), rng, size=512)
-    throat = shaped_noise(total, lambda t, f: swell(t, late, late + throat_peak * seconds, late + seconds)
-                          * (bell_curve(f, throat_hz * (1 + 0.25 * np.sin(np.pi * np.clip(t / seconds, 0, 1))), 0.75) + 0.34 * bell_curve(f, throat_hz * 2.6, 0.6) + 0.05 * bell_curve(f, 3000, 0.6)), rng, size=512)
+    # An aspirated vowel through a changing mouth opening. Wide, stationary noise reads as wind.
+    def airway(t, f):
+        opened = np.sin(np.pi * np.clip((t - late) / seconds, 0, 1))
+        first = bell_curve(f, throat_hz * (1 + 0.24 * opened), 0.46)
+        second = bell_curve(f, (1650 if inward else 1350) - 180 * opened, 0.32)
+        edge = bell_curve(f, 2850 - 400 * opened, 0.24)
+        return swell(t, late, late + throat_peak * seconds, late + seconds, 1.05) * (first + 0.45 * second + 0.16 * edge)
+    throat = shaped_noise(total, airway, rng, size=1024)
     cloth_at = rng.uniform(0.05, 0.3) * seconds
     cloth = shaped_noise(total, lambda t, f: swell(t, cloth_at, cloth_at + 0.3 * seconds, cloth_at + 0.75 * seconds, 2) * bell_curve(f, 480, 1.0), rng, size=512)
     cloth *= np.clip(0.7 + 0.5 * slow_random(len(cloth), 16, rng), 0.05, 2)
     unsteady = np.clip(1 + (0.10 + 0.22 * effort) * slow_random(len(nose), 7 + 5 * effort, rng), 0.2, 2)
-    out = (nose / nose.std() * (0.55 - 0.3 * effort) + throat / throat.std() * (0.5 + 0.5 * effort)) * unsteady + cloth / cloth.std() * 0.22
+    out = (nose / nose.std() * (0.4 - 0.22 * effort) + throat / throat.std() * (0.5 + 0.5 * effort)) * unsteady + cloth / cloth.std() * 0.13
+    if effort > 0:
+        # Lips part just ahead of the air. At high load the throat catches on the way in.
+        place(out, level(burst(0.12, 1850, 0.8, 0.002, 0.013, rng), 1), late * 0.65, effort * 1.4)
+        if inward and effort > 0.7:
+            out *= 1 - 0.74 * np.exp(-((timeline(total) - rng.uniform(0.13, 0.23)) / 0.026) ** 2)
     if voiced:
         n = len(out)
         end = seconds * (0.25 + 0.65 * reach)
-        base = rng.uniform(128, 158)
+        base = rng.uniform(142, 174)
         pitch = curve([(0, base * 0.94), (end * 0.5, base * 1.1), (end, base * (0.86 if reach > 0.6 else 1.16)), (total, base * 0.8)], n)
         pitch *= 1 + 0.012 * slow_random(n, 12, rng) + 0.008 * slow_random(n, 37, rng)
         tone = formant_voice(pitch, lambda t, f: (bell_curve(f, 390, 0.6) + 0.35 * bell_curve(f, 1050, 0.4) + 0.05 * bell_curve(f, 2500, 0.4)) / (1 + (f / 1500) ** 2), rng, roughness=0.9, max_harmonics=24)
         catch = np.clip(1 - 0.75 * np.abs(slow_random(n, 28, rng)), 0.08, 1)  # held against a closed throat: it creaks before it sounds
-        out = out + 2.4 * voiced * tone / tone.std() * catch * curve([(0, 0), (end * 0.3, 0.55), (end * 0.75, 1), (end, 0.0 if reach < 0.6 else 0.3), (end * 1.2, 0), (total + 1, 0)], n)
+        out = out + 1.15 * voiced * tone / tone.std() * catch * curve([(0, 0), (end * 0.3, 0.55), (end * 0.75, 1), (end, 0.0 if reach < 0.6 else 0.3), (end * 1.2, 0), (total + 1, 0)], n)
     return fade(highpass(lowpass(out, 5200, 1), 80) * hush, 0.02, 0.1)
 
 
@@ -460,8 +471,8 @@ def heave(rng, variant):
     slip = level(stone_body(26, rng, 0.45, ring=0.8) + 0.7 * np.pad(rubble(12, rng), (0, samples(0.5)))[: samples(0.45)], 1)
     punch_time = timeline(0.4)
     punch = np.sin(TAU * (47 * punch_time + 0.9 * (1 - np.exp(-punch_time / 0.018)))) * np.exp(-punch_time / 0.075) * (1 - np.exp(-punch_time / 0.003))
-    place(out, slip, HEAVE_GIVES, 0.75)
-    place(out, punch, HEAVE_GIVES, 0.75 + 0.25 * looseness)
+    place(out, slip, HEAVE_GIVES, rng.uniform(0.22, 0.48))
+    place(out, punch, HEAVE_GIVES, 0.42 + 0.25 * looseness)
 
     # Unequal lengths of travel with the load catching between them.
     moving = np.zeros(n)
@@ -470,21 +481,23 @@ def heave(rng, variant):
     for begin, end in zip(bounds, bounds[1:]):
         moving = np.maximum(moving, swell(t, begin - 0.01, begin + 0.25 * (end - begin), end + 0.03, 0.8) * rng.uniform(0.55, 1))
         if begin != HEAVE_GIVES:
-            place(out, rubble(rng.uniform(3, 9), rng), begin, rng.uniform(0.15, 0.35))
+            place(out, rubble(rng.uniform(3, 9), rng), begin, rng.uniform(0.04, 0.18))
     low = [[1.5, 2.4, 3.0, 4.02], [1.5, 2.0, 3.0, 4.8], [1.2, 2.0, 2.4, 4.02]][variant % 3]
     out += (0.42 + 0.22 * looseness) * groan_of_bronze(seconds, low, moving, rng, bend=0.10)
     rub = shaped_noise(seconds, lambda at, f: np.interp(at, t[::64], moving[::64]) * (bell_curve(f, 420, 1.0) + 0.35 * bell_curve(f, 1700, 0.9)), rng, size=512)
     out += (0.42 + 0.12 * looseness) * level(rub, 1)
 
     seat = level(stone_body(16, rng, 0.4, ring=0.7) + 0.3 * modal(PRIME * np.sort(rng.choice([1.2, 1.5, 1.78, 2, 2.4, 3, 4.02], 4, replace=False)), [1, 0.8, 0.5, 0.3], [0.2, 0.16, 0.12, 0.08], 0.4, rng, attack=0.002), 1)
-    place(out, seat, HEAVE_STOPS, 0.55)
+    place(out, seat, HEAVE_STOPS, rng.uniform(0.18, 0.4))
     dust = scatter(seconds, lambda at: (40 + 260 * looseness) * np.where(at > HEAVE_GIVES, np.exp(-(at - HEAVE_GIVES) / 0.35), 0), rubble_mix((0.1, 0.3, 0.8), rng), rng, amplitude=0.4, spread=1.1)
     out += (0.10 + 0.10 * looseness) * level(dust, 1)
 
     # The voice is kept shut in until the metal goes, and gets less far every time.
     held = breath(rng, 0.5, False, 0.6, voiced=1.2, reach=[0.9, 0.5, 0.75][variant % 3] - 0.3 * looseness)
-    place(out, level(held, 1), 0.16, 0.20)
-    place(out, level(breath(rng, 0.42, False, 0.8), 1), HEAVE_STOPS + 0.06, 0.12)
+    place(out, level(held, 1), 0.11, 0.46)
+    # Some pulls end with air still held. Avoid a second, identical grunt between every pair.
+    release = breath(rng, rng.uniform(0.33, 0.55), False, 0.6)
+    place(out, level(release, 1), HEAVE_STOPS + rng.uniform(-0.05, 0.08), [0.06, 0.16, 0.025][variant % 3])
     return fade(level(soft_clip(out, 1.15), 0.88), 0.004, 0.5)
 
 

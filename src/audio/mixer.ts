@@ -77,7 +77,7 @@ export class Mixer {
   private readonly effects: GainNode;
   private readonly music: GainNode;
   private readonly master: GainNode;
-  private readonly pauseGate: GainNode;
+  private readonly effectsGate: GainNode;
   private readonly spaces: Record<keyof typeof SPACES, { input: GainNode; convolver: ConvolverNode; output: GainNode }>;
   private readonly voices = new Map<number, Voice>();
   private readonly pool: VoicePool;
@@ -106,8 +106,8 @@ export class Mixer {
     const mix = gain(LIMITER_TRIM);
     limiter.connect(mix).connect(guard).connect(this.master).connect(context.destination);
     this.effects = gain();
-    this.pauseGate = gain();
-    this.effects.connect(this.pauseGate).connect(limiter);
+    this.effectsGate = gain();
+    this.effects.connect(this.effectsGate).connect(limiter);
     this.music = gain();
     this.musicInput = gain();
     this.musicInput.connect(this.music).connect(limiter);
@@ -239,7 +239,7 @@ export class Mixer {
   }
 
   /** Once per rendered frame, after the listener and mix parameters have been set. */
-  update(dt: number, forward: Vector3, up: Vector3, paused: boolean): void {
+  update(dt: number, forward: Vector3, up: Vector3, paused: boolean, effects = 1, endingFade = 0): void {
     const now = this.context.currentTime;
     this.pool.expire(now);
     this.pool.reserved = Math.min(MOST_RESERVED, [...this.loops.values()].filter((loop) => loop.playing).length);
@@ -255,14 +255,14 @@ export class Mixer {
     const glide = (param: AudioParam, value: number, time = 0.08) => {
       if (Math.abs(param.value - value) > 0.0005) param.setTargetAtTime(value, now, time);
     };
-    glide(this.pauseGate.gain, paused ? 0 : 1, 0.12);
-    glide(this.musicInput.gain, duck('music') * (paused ? 0.35 : 1), 0.03);
+    glide(this.effectsGate.gain, paused ? 0 : effects, 0.055);
+    glide(this.musicInput.gain, paused ? 0 : duck('music'), 0.03);
     glide(this.air.gain, airLevel);
     glide(this.body.gain, bodyLevel * 0.8);
     glide(this.buses.creature.gain, duck('creature') * this.life, 0.03);
     glide(this.buses.inside.gain, this.contact * duck('inside') * this.life, 0.03);
-    glide(this.buses.player.gain, duck('player') * (1 - 0.15 * this.contact), 0.03);
-    glide(this.buses.world.gain, duck('world') * this.life * (1 - 0.35 * this.contact), 0.03);
+    glide(this.buses.player.gain, duck('player') * (1 - 0.15 * this.contact) * (1 - endingFade), 0.03);
+    glide(this.buses.world.gain, duck('world') * this.life * (1 - 0.35 * this.contact) * (1 - endingFade), 0.03);
     // When the wind has stopped there is nothing left to carry an echo, only stone nearby.
     glide(this.spaces.valley.output.gain, (0.25 + 0.75 * this.life) * (1 - 0.55 * this.contact) * 0.5, 0.4);
     glide(this.spaces.ribcage.output.gain, 0.18 * Math.max(this.insideChest, this.contact * 0.35) * this.life, 0.2);

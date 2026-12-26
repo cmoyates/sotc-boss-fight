@@ -146,6 +146,10 @@ export class MusicPlayer {
     }
     if (this.running) this.stopStems(now + fade * 1.6 + 0.02);
     for (const { source, gain } of this.sounding) {
+      // A quick choice can interrupt the nine-second sky fade before it has peaked.
+      const level = gain.gain.value;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(level, now);
       gain.gain.setTargetAtTime(0, now, fade / 5);
       source.stop(now + fade * 1.6 + 0.02);
     }
@@ -169,8 +173,9 @@ export class MusicPlayer {
     source.connect(gain).connect(this.output);
     if (source.loop) {
       gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(1, at + 9);
+      gain.gain.linearRampToValueAtTime(0.35, at + 9);
     }
+    if (id === 'leave' || id === 'surrender') gain.gain.value = 1.4;
     source.start(at);
     const entry = { source, gain };
     this.sounding.add(entry);

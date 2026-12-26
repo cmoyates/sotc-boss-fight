@@ -164,6 +164,7 @@ export class Game {
   private updateAudio(dt: number, camera: PerspectiveCamera): void {
     const state = this.audioState, { physics } = this.stage, position = camera.position;
     state.dt = dt; state.time = this.time; state.stage = this.encounter.stage; state.wind = Math.min(1, windState.strength); state.paused = this.paused;
+    state.stageTime = this.encounter.stageTime; state.endingFade = this.encounter.fade;
     state.listenerPosition.copy(position); camera.getWorldDirection(state.listenerForward); state.listenerUp.setFromMatrixColumn(camera.matrixWorld, 1);
     let grass = 0, water = 0;
     for (let i = 0; i < 8; i++) {

@@ -145,10 +145,11 @@ def broken_strike(rng, variant):
 def human_strike(rng, variant):
     """A person with a hook-key against eight metres of bronze lying on its side. Small, close, honest.
 
-    The hum hardly wakes. The tierce, which the wounds had taken, comes back late and very quietly.
+    The key reaches the ear before the shell moves. The hum swells out of the sand below the returning tierce.
     """
     seconds = 16.0
-    partials = [(1.0, 0.16, 15, 0.35), (1.2, 0.26, 15, 1.1), (1.5, 0.2, 12, 0.3), (2.0, 0.42, 12, 0.05), (2.4, 0.3, 10, 0.6),
+    partials = [(0.5, 0.94, 31, 0.28), (1.0, 0.73, 25, 0.12), (1.2, 0.36, 22, 0.86), (1.5, 0.2, 12, 0.3), (2.0, 0.37, 12, 0.05), (2.4, 0.23, 10, 0.6),
+                (2.67, 0.27, 11, 0.014), (3.38, 0.18, 9, 0.011), (6.79, 0.17, 6, 0.003),
                 (3.0, 0.40, 9, 0.02), (4.02, 0.40, 7.5, 0.008), (5.43, 0.32, 5.5, 0.005), (8.2, 0.24, 3.4, 0.003), (10.1, 0.16, 2.4, 0.002),
                 (12.7, 0.13, 1.6, 0.001), (17.3, 0.10, 1.1, 0.001), (23.9, 0.07, 0.7, 0.001)]
     note = ring([(r * rng.uniform(0.997, 1.003), a * rng.uniform(0.75, 1.2), d, rise) for r, a, d, rise in partials], rng, seconds)
@@ -160,11 +161,12 @@ def human_strike(rng, variant):
         edge = modal(PRIME * ratios, rng.uniform(0.2, 1, 34) * (14 / ratios) ** 0.6, 0.09 * (14 / ratios) ** 0.6, 0.12, rng)
         hand = bandpass(rng.standard_normal(len(t)), 240, 1700 * dull) * np.exp(-t / 0.007)
         return fade((edge / np.abs(edge).max() * 0.5 + hand / np.abs(hand).max()) * weight, 0.0003, 0.03)
-    lead = [0.006, 0.011][variant]
-    place(out, key(0.62, 1.0), 0.0)
-    place(out, key(0.4, 1.5), lead)
-    place(out, note, lead + 0.001)
+    lead = [0.021, 0.033][variant]
+    place(out, key(1.25, 0.9), 0.0)
+    place(out, key(0.8, 1.5), lead)
+    place(out, fade(clapper(rng, 2.4, 0.7), 0.001, 0.5), lead, 0.52)
+    place(out, note, lead + 0.004)
     if variant == 1:  # the hand was not steady: it touches once more
-        place(out, key(0.2, 0.8), 0.148)
-        place(out, note * 0.12, 0.149)
+        place(out, key(0.35, 0.8), 0.148)
+        place(out, note * 0.09, 0.149)
     return fade(out, 0.0002, 6.0)

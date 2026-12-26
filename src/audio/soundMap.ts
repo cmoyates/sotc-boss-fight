@@ -48,7 +48,7 @@ export const SOUNDS = {
   tollDistant: { group: 'bell/distant', bus: 'toll', loudness: -23, priority: 5, pitch: 0, level: 0, reverb: 0.1, maxVoices: 1, space: { reference: 300, rolloff: 0.6, maximum: 1200 } },
   bellClink: { group: 'bell/clink', bus: 'toll', loudness: -27, space: BODY, priority: 2, pitch: 0.3, level: 3, reverb: 0.4, maxVoices: 3, cooldown: 1.2 },
   bellBroken: { group: 'bell/broken', bus: 'toll', loudness: -10, space: HUGE, priority: 5, pitch: 0, level: 0, reverb: 0.4, maxVoices: 1 },
-  bellHuman: { group: 'bell/human', bus: 'toll', loudness: -21, space: BODY, priority: 5, pitch: 0, level: 0.5, reverb: 0.45, maxVoices: 6 },
+  bellHuman: { group: 'bell/human', bus: 'toll', loudness: -14, space: LARGE, priority: 5, pitch: 0, level: 0.5, reverb: 0.65, maxVoices: 6 },
 
   stepThump: creature('step/thump', -15, LARGE, 3, { maxVoices: 4, pitch: 1.2 }),
   stepCrack: creature('step/crack', -20, LARGE, 3),
@@ -69,7 +69,9 @@ export const SOUNDS = {
   lament: creature('voice/lament', -15, LARGE, 5, { maxVoices: 1, pitch: 0, level: 0 }),
   plateBreak: creature('plate', -13, LARGE, 4),
   collapse: creature('collapse', -9, HUGE, 5, { maxVoices: 1, pitch: 0, level: 0 }),
-  structureBreak: { group: 'world/structure', bus: 'world', loudness: -13, space: LARGE, priority: 5, pitch: 1, level: 1, reverb: 0.4, maxVoices: 2 },
+  structureBreak: { group: 'world/structure', bus: 'world', loudness: -18, space: LARGE, priority: 3, pitch: 1, level: 1, reverb: 0.4, maxVoices: 2, cooldown: 0.22 },
+  masonry: { group: 'world/debris', bus: 'world', loudness: -24, space: BODY, priority: 1, pitch: 1.8, level: 1, reverb: 0.25, maxVoices: 3, cooldown: 0.105 },
+  plunge: { group: 'world/plunge', bus: 'world', loudness: -22, space: BODY, priority: 1, pitch: 1, level: 1, reverb: 0.2, maxVoices: 2, cooldown: 0.25 },
 
   stepGrass: player('step/grass', -40),
   stepEarth: player('step/earth', -38),
@@ -96,8 +98,8 @@ export const SOUNDS = {
   landHeavy: player('land/heavy', -23, { priority: 4 }),
   roll: player('roll', -26),
   jump: player('jump', -33),
-  splash: player('splash', -25),
-  heave: player('heave', -18, { priority: 5, maxVoices: 2, pitch: 0.4, level: 0.7 }),
+  splash: player('splash', -25, { cooldown: 0.25 }),
+  heave: player('heave', -23, { priority: 5, maxVoices: 2, pitch: 0.4, level: 0.7 }),
   spikeFree: player('spike/free', -14, { priority: 5, pitch: 0.2, level: 0, reverb: 0.4, maxVoices: 1 }),
 
   rustle: { group: 'world/rustle', bus: 'player', loudness: -41, priority: 1, pitch: 2, level: 3, reverb: 0, maxVoices: 3 },
@@ -109,8 +111,8 @@ export type SoundName = keyof typeof SOUNDS;
 
 /** Continuous sounds. Level, rate and place are driven every frame. */
 export const LOOPS = {
-  windOpen: { group: 'world/wind/open', bus: 'world', loudness: -27 },
-  windGrass: { group: 'world/wind/grass', bus: 'world', loudness: -28 },
+  windOpen: { group: 'world/wind/open', bus: 'world', loudness: -29 },
+  windGrass: { group: 'world/wind/grass', bus: 'world', loudness: -30 },
   windHigh: { group: 'world/wind/high', bus: 'world', loudness: -25 },
   windRuins: { group: 'world/wind/ruins', bus: 'world', loudness: -31 },
   windBody: { group: 'world/wind/body', bus: 'world', loudness: -28 },
