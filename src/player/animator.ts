@@ -31,14 +31,25 @@ const DOWN = new Vector3(0, -1, 0);
 
 // ------------------------------------------------------------------ gait as a function of speed
 
-/** Steps per second. Fast bounding strides saturate, so extra speed becomes longer flight. */
-export const cadence = (speed: number) =>
-  speed < 5 ? lerp(1.15, 2.85, (speed / 5) ** 0.72) : speed < 10 ? lerp(2.85, 3.75, smoothstep(5, 10, speed) * 0.4 + ((speed - 5) / 5) * 0.6) : 3.75 + 0.5 * saturate((speed - 10) / 12);
-/** Fraction of the cycle a foot is on the ground, limited by how far a leg can reach. */
-export const dutyFactor = (speed: number) => {
-  const wanted = lerp(lerp(0.65, 0.37, smoothstep(1.5, 3.8, speed)), 0.26, smoothstep(4.5, 9.5, speed));
-  return Math.min(wanted, 1.22 / Math.max(0.1, (2 * speed) / cadence(speed)));
+/** 0 walking .. 1 running. People change gait near 2.3 m/s. */
+const running = (speed: number) => smoothstep(1.9, 2.8, speed);
+/** Steps per second, from human gait data. Past a sprint the cadence saturates, so extra speed becomes longer flight. */
+export const cadence = (speed: number) => {
+  const walk = 1.2 + 0.75 * (Math.min(speed, 3) / 1.6) ** 0.8;
+  const run = speed < 5 ? 2.6 + 0.65 * (speed / 5) ** 1.5 : 3.25 + 1.25 * saturate((speed - 5) / 4.2) ** 1.1 + 0.5 * saturate((speed - 9.2) / 12);
+  return lerp(walk, run, running(speed));
 };
+/** How far the body travels over one planted foot while running: from just ahead of the hips to a long push behind. */
+const RUN_TRAVEL = 0.94, RUN_AHEAD = 0.4;
+/** Fraction of the cycle a foot is on the ground. */
+export const dutyFactor = (speed: number) => {
+  const stride = Math.max(0.1, (2 * speed) / cadence(speed));
+  return lerp(lerp(0.66, 0.61, saturate(speed / 1.8)), Math.min(0.42, RUN_TRAVEL / stride), running(speed));
+};
+/** Distance from the hips to the ball of the foot at contact. */
+const reachAhead = (speed: number) => lerp(0.51 * dutyFactor(speed) * ((2 * speed) / cadence(speed)) + 0.03, RUN_AHEAD, running(speed));
+/** People stand on nearly straight legs; the simulated centre sits a little lower than that. */
+const STANDING_LIFT = 0.044;
 
 /** A point held on some surface, stored in that surface's own space. */
 class Contact {
@@ -239,7 +250,7 @@ export class PlayerAnimator {
       this.phase -= Math.floor(this.phase);
     }
     const pace = this.striding ? smoothstep(0.15, 1.3, this.speed) : 0;
-    this.runBlend = lerp(this.runBlend, smoothstep(1.9, 3.6, this.speed), approach(12, dt));
+    this.runBlend = lerp(this.runBlend, running(this.speed), approach(12, dt));
     const sprint = smoothstep(5.2, 9, this.speed), phase = this.canonicalPhase(this.phase);
     this.idleTime = pace > 0.1 ? 0 : this.idleTime + dt;
 
@@ -559,7 +570,7 @@ export class PlayerAnimator {
     const height = mode === 'roll' ? lerp(0.42, 0.7, smoothstep(0.75, 1, c.rollProgress)) : mode === 'tumble' ? 0.42 : CENTRE;
     this.pelvisHeight.step(height, mode === 'roll' ? 6 : 4, 0.95, dt);
     this.squash.step(0, 2.15, 0.68, dt); this.squash.value = clamp(this.squash.value, -0.05, 0.52);
-    this.centre.copy(this.renderPosition).addScaledVector(up, this.pelvisHeight.value);
+    this.centre.copy(this.renderPosition).addScaledVector(up, this.pelvisHeight.value + (mode === 'ground' ? STANDING_LIFT : 0));
     if (mode === 'ground' || mode === 'swim') this.centre.addScaledVector(WORLD_UP, this.bounce() - this.squash.value * 0.92);
 
     // --- lean: put the centre of mass where the next moment needs it
@@ -582,16 +593,15 @@ export class PlayerAnimator {
   bounce(): number {
     if (!this.striding || this.speed < 0.2) return 0;
     const steps = cadence(this.speed), u = (this.phase * 2) % 1, contact = this.duty * 2;
-    const walk = -0.021 * Math.cos((u - 0.1) * Math.PI * 2) * smoothstep(0.3, 1.4, this.speed) - 0.008;
+    // Walking vaults over a nearly straight leg: lowest just after the heel lands, highest over the standing foot.
+    const size = smoothstep(0.3, 1.6, this.speed), walk = -0.006 - 0.022 * size - (0.004 + 0.022 * size) * Math.cos((u - 0.1) * Math.PI * 2);
     if (contact >= 1) return walk;
     const flightTime = (1 - contact) / steps, stanceTime = contact / steps, gravity = this.body.params.gravity;
     const launch = (gravity * flightTime) / 2, depth = (launch * stanceTime) / Math.PI;
     let run: number;
     if (u < contact) run = -depth * Math.sin((Math.PI * u) / contact);
     else { const t = (u - contact) / steps; run = launch * t - 0.5 * gravity * t * t; }
-    // The nominal height is the average of the curve, so running does not make the player taller.
-    const mean = (-depth * 2 * stanceTime / Math.PI + (gravity * flightTime ** 3) / 12) * steps;
-    return lerp(walk, (run - mean) * 0.92, this.runBlend) - 0.018 * this.runBlend;
+    return lerp(walk, run * 0.85 - 0.046, this.runBlend);
   }
 
   // ================================================================ contacts
@@ -663,10 +673,12 @@ export class PlayerAnimator {
         if (!foot.planted && stance && !foot.released) { if (this.plantFoot(foot, s, local < duty * 0.55 ? 0 : (local / duty - 0.5) * duty, rate, lateral, sign)) this.footfall(foot, s); }
         if (foot.planted) {
           const t = saturate(local / duty);
-          const strike = Math.max(0, keyedPitch) * (1 - smoothstep(0.02, 0.26, t)), push = Math.min(0, keyedPitch) * smoothstep(0.42, 0.72, t);
+          // Heel first, then flat, then up over the ball. A sprinter lands on the forefoot instead and the heel only kisses the ground.
+          const strike = keyedPitch * (1 - smoothstep(0.02, 0.24, t)), push = -(lerp(0.3, 0.42, this.runBlend) * smoothstep(lerp(0.58, 0.42, this.runBlend), 0.86, t) + 0.55 * smoothstep(0.8, 1, t));
           wanted = strike + push;
           foot.target.copy(foot.contact.world); foot.normal.copy(foot.contact.normal);
         } else {
+          foot.forward.copy(toeForward); flatten(foot.forward, WORLD_UP).normalize(); // before the scratch vector is reused
           // Keyed swing, bent at both ends: starts exactly where the foot left the ground, ends exactly where it will land.
           const begin = foot.released ? foot.swingStart : duty, s01 = saturate((local - begin) / Math.max(0.05, (foot.released && local < begin ? 1 : 1 - begin)));
           foot.progress = s01;
@@ -675,7 +687,11 @@ export class PlayerAnimator {
           this.refresh(foot.landing);
           a2.copy(fk).addScaledVector(foot.from, 1 - smoothstep(0, 0.62, s01));
           if (!foot.released) {
-            const settle = smoothstep(0.5, 1, s01); a3.copy(foot.landing.world).addScaledVector(WORLD_UP, SOLE); a2.lerp(a3, settle);
+            // Keep the drawn arc and only shift it by how far the real landing differs from the drawn one; the last moment is exact.
+            a3.copy(this.renderPosition).addScaledVector(this.velocity, remaining).addScaledVector(this.velocity, reachAhead(this.speed) / Math.max(this.speed, 0.3));
+            a3.subVectors(foot.landing.world, a3); if (a3.lengthSq() > 0.36) a3.setLength(0.6);
+            a2.addScaledVector(a3, smoothstep(0.2, 0.85, s01));
+            a3.copy(foot.landing.world).addScaledVector(WORLD_UP, SOLE); a2.lerp(a3, smoothstep(0.8, 1, s01));
             clearance = Math.sin(Math.PI * saturate(s01 * 1.04)) * lerp(0.035, 0.06, this.runBlend);
             foot.normal.lerp(foot.landing.normal, approach(12, dt)).normalize();
           }
@@ -683,8 +699,7 @@ export class PlayerAnimator {
           if (this.castDown(foot.target, 0.7, 0.35)) {
             this.toRenderSpace(hit.point); const floor = hit.point.y + SOLE + clearance; if (foot.target.y < floor) foot.target.y = floor;
           }
-          wanted = keyedPitch * (1 - 0.7 * smoothstep(0.86, 1, s01)); // arrive with the toes nearly level
-          foot.forward.copy(toeForward); flatten(foot.forward, WORLD_UP).normalize();
+          wanted = keyedPitch;
         }
       } else this.standFoot(foot, s, lateral, sign, dt, fk);
 
@@ -693,7 +708,8 @@ export class PlayerAnimator {
       a2.copy(foot.target).add(foot.error);
       // How far is this leg from reaching?
       this.ankleFor(foot, a2, foot.pitch, a3);
-      const need = a3.distanceTo(rig.position[leg.thigh]!) - LEG_REACH * 0.985;
+      if (foot.planted) this.raiseHeel(foot, a2, rig.position[leg.thigh]!, a3);
+      const need = a3.distanceTo(rig.position[leg.thigh]!) - LEG_REACH * 0.99;
       if (foot.planted && need > 0) overreach = Math.max(overreach, need * 1.15);
     }
     // Pelvis comes down until the lower foot can stand: slopes, steps, long strides.
@@ -701,14 +717,20 @@ export class PlayerAnimator {
     if (drop > 1e-4) rig.translate(a0.copy(WORLD_UP).multiplyScalar(-drop));
     for (const s of [0, 1] as const) {
       const foot = this.feet[s]; a2.copy(foot.target).add(foot.error);
-      // Whatever is still missing, the heel gives.
-      for (let i = 0; i < 2; i++) {
-        const missing = this.ankleFor(foot, a2, foot.pitch, a3).distanceTo(rig.position[LEG[s]!.thigh]!) - LEG_REACH * 0.99;
-        if (missing > 0 && foot.planted) foot.pitch = Math.max(-0.95, foot.pitch - missing / 0.13);
-      }
+      if (foot.planted) this.raiseHeel(foot, a2, rig.position[LEG[s]!.thigh]!, a3);
       this.setLeg(s, a2, foot.pitch, 1);
       foot.seen = true;
     }
+  }
+
+  /** A trailing foot that no longer reaches rolls up over its ball, as far as it has to. */
+  private raiseHeel(foot: Limb, ball: Vector3, hip: Vector3, ankle: Vector3): void {
+    if (this.ankleFor(foot, ball, foot.pitch, ankle).distanceTo(hip) <= LEG_REACH * 0.99) return;
+    if (a4.copy(ball).sub(hip).dot(foot.forward) > -0.02) return;
+    let low = foot.pitch, high = -1.25;
+    if (this.ankleFor(foot, ball, high, ankle).distanceTo(hip) > LEG_REACH * 0.99) { foot.pitch = high; return; }
+    for (let i = 0; i < 7; i++) { const middle = (low + high) / 2; if (this.ankleFor(foot, ball, middle, ankle).distanceTo(hip) > LEG_REACH * 0.99) low = middle; else high = middle; }
+    foot.pitch = high; this.ankleFor(foot, ball, high, ankle);
   }
 
   private toRenderSpace(point: Vector3): void { if (this.body.frame) point.applyMatrix4(a7.copy(toSimulation).invert()); }
@@ -730,9 +752,9 @@ export class PlayerAnimator {
     const turnBy = clamp(this.bodyYawRate * time * 0.5, -0.7, 0.7); a2.applyAxisAngle(WORLD_UP, turnBy);
     // Under acceleration the feet land further back; under braking, further ahead.
     a3.copy(this.acceleration).setY(0).multiplyScalar(0.5 * time * time);
-    const ahead = rate > 0 ? ((this.duty / rate) * speed) / 2 : 0;
+    const ahead = rate > 0 ? reachAhead(speed) : 0;
     a1.copy(this.renderPosition).addScaledVector(a2, time).add(a3);
-    if (speed > 0.05) a1.addScaledVector(a2, (ahead * lerp(0.98, 0.9, this.runBlend)) / speed);
+    if (speed > 0.05) a1.addScaledVector(a2, ahead / speed);
     a1.addScaledVector(lateral, sign * lerp(0.075, 0.035, smoothstep(1, 7, speed)));
     a1.addScaledVector(a3.copy(this.acceleration).setY(0), this.skidBlend > 0.2 ? -0.006 : 0);
     if (this.castDown(a1, 0.75 + Math.abs(this.velocity.y) * time, 1.2 + Math.abs(this.velocity.y) * time) && hit.normal.y > 0.35) this.store(foot.landing, hit);
@@ -753,7 +775,7 @@ export class PlayerAnimator {
     this.refresh(foot.contact); a2.copy(foot.contact.world).addScaledVector(foot.contact.normal, SOLE);
     if (foot.contact.frame) a2.applyMatrix4(a7.copy(this.matrixOf(foot.contact.frame)).invert());
     foot.contact.local.copy(a2); this.refresh(foot.contact);
-    if (foot.seen) { foot.error.copy(foot.target).add(foot.error).sub(foot.contact.world); if (foot.error.lengthSq() > 0.36) foot.error.setLength(0.6); } else foot.error.set(0, 0, 0);
+    if (foot.seen) { foot.error.add(foot.target).sub(foot.contact.world); if (foot.error.lengthSq() > 0.36) foot.error.setLength(0.6); } else foot.error.set(0, 0, 0);
     foot.planted = true; foot.released = false; foot.stepping = false; foot.progress = 0;
     foot.forward.set(0, 0, 1).applyQuaternion(this.rig.rotation[LEG[s]!.foot]!); flatten(foot.forward, foot.contact.normal).normalize();
     // Toes mostly follow travel, whatever the keyed splay.
@@ -847,7 +869,7 @@ export class PlayerAnimator {
     for (const s of [0, 1] as const) {
       const foot = this.feet[s], leg = LEG[s]!, fk = rig.position[leg.toe]!;
       foot.planted = false; foot.stepping = false;
-      if (foot.seen && this.lastMode !== mode) { foot.error.copy(foot.target).add(foot.error).sub(fk); if (foot.error.length() > 0.5) foot.error.setLength(0.5); }
+      if (foot.seen && this.lastMode !== mode) { foot.error.add(foot.target).sub(fk); if (foot.error.length() > 0.5) foot.error.setLength(0.5); }
       a2.copy(fk).add(foot.error);
       let weight = 0;
       const nearGround = mode === 'slide' || mode === 'roll' || mode === 'tumble' || this.body.heightAboveGround < 0.9 || (mode === 'air' && this.body.airKind === 'scramble');

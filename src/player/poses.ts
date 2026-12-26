@@ -73,7 +73,7 @@ export const IDLE = definePose({
   hips: [1, 5, -3], spine: [3, -4, 4], neck: [6, -2, 0], head: [-5, -2, -1.5],
   clavL: [-1, 2], clavR: [-3, 3], armL: [-4, 13, 6], armR: [2, 11, -2], elbowL: [17, -18], elbowR: [24, -22],
   handL: [10, 0], handR: [12, 0], fistL: 0.32, fistR: 0.38,
-  legL: [1, 5, 9], legR: [6, 7, 13], kneeL: 3, kneeR: 13, footL: 2, footR: 5, root: [0.018, -0.012, 0],
+  legL: [0, 4, 9], legR: [5, 6, 13], kneeL: 2, kneeR: 11, footL: 2, footR: 5, root: [0.02, -0.004, 0],
 });
 const RELAXED = IDLE;
 export const CROUCH = definePose({
@@ -114,12 +114,12 @@ const WALK_KEYS: PoseSpec[] = [
   { // contact: legs open, heel about to roll, arms at their widest
     hips: [2, -7, 1], spine: [3, 13, -1], neck: [3, -4, 0], head: [-3, -3, 0], clavL: [-1, -5], clavR: [-1, 6],
     armL: [-24, 9, 4], armR: [20, 7, 0], elbowL: [12, -14], elbowR: [27, -20], handL: [6, 0], handR: [12, 0], fistL: 0.3, fistR: 0.34,
-    legL: [27, 1, 5], legR: [-19, 2, 6], kneeL: 4, kneeR: 21, footL: -14, footR: 20, toeR: 16, root: [0.004, -0.012, 0],
+    legL: [27, 1, 5], legR: [-19, 2, 6], kneeL: 4, kneeR: 21, footL: -14, footR: 20, toeR: 16, root: [0.004, 0, 0],
   },
   { // down: weight arrives over the left leg, right hip drops
     hips: [3, -5, 5], spine: [4, 8, -5], neck: [4, -2, -1], head: [-3, -2, 0], clavL: [-1, -3], clavR: [-1, 4],
     armL: [-20, 9, 4], armR: [18, 7, 0], elbowL: [11, -14], elbowR: [28, -20], handL: [9, 0], handR: [9, 0], fistL: 0.3, fistR: 0.34,
-    legL: [22, -1, 5], legR: [-9, 3, 6], kneeL: 17, kneeR: 50, footL: 4, footR: 24, toeR: 8, root: [0.02, -0.018, 0],
+    legL: [22, -1, 5], legR: [-9, 3, 6], kneeL: 17, kneeR: 50, footL: 4, footR: 24, toeR: 8, root: [0.02, 0, 0],
   },
   { // pass: tall over the left leg, right knee comes through
     hips: [2, 0, 4], spine: [3, 1, -4], neck: [3, 0, 0], head: [-3, 0, 0], clavL: [-1, 0], clavR: [-1, 0],
@@ -129,51 +129,51 @@ const WALK_KEYS: PoseSpec[] = [
   { // up: heel lifts, right leg swings long
     hips: [2, 5, 1], spine: [3, -9, -1], neck: [3, 3, 0], head: [-3, 2, 0], clavL: [-1, 4], clavR: [-1, -3],
     armL: [14, 8, 2], armR: [-17, 9, 4], elbowL: [21, -18], elbowR: [14, -15], handL: [9, 0], handR: [6, 0], fistL: 0.33, fistR: 0.3,
-    legL: [-13, 0, 5], legR: [31, 1, 5], kneeL: 4, kneeR: 27, footL: 9, footR: -8, toeL: 10, root: [0.012, 0.002, 0],
+    legL: [-13, 0, 5], legR: [31, 1, 5], kneeL: 4, kneeR: 27, footL: 9, footR: -8, toeL: 10, root: [0.012, 0, 0],
   },
 ];
 const RUN_KEYS: PoseSpec[] = [
-  { // contact
-    hips: [9, -9, 2], spine: [9, 21, -2], neck: [-6, -8, 0], head: [-6, -5, 0], clavL: [2, -10], clavR: [2, 10],
-    armL: [-46, 14, 10], armR: [30, 12, -14], elbowL: [78, -20], elbowR: [98, -36], handL: [4, 0], handR: [12, 0], fistL: 0.55, fistR: 0.6,
-    legL: [37, -1, 3], legR: [-7, 1, 3], kneeL: 20, kneeR: 88, footL: -7, footR: 34, root: [0, -0.035, 0],
+  { // contact: a light heel just ahead of the hips, knee almost straight
+    hips: [6, -8, 2], spine: [5, 19, -2], neck: [-3, -7, 0], head: [-5, -4, 0], clavL: [1, -9], clavR: [1, 9],
+    armL: [-42, 13, 10], armR: [26, 10, -16], elbowL: [84, -20], elbowR: [98, -36], handL: [4, 0], handR: [10, 0], fistL: 0.5, fistR: 0.55,
+    legL: [38, -1, 3], legR: [2, 1, 3], kneeL: 15, kneeR: 88, footL: -7, footR: 26, root: [0, 0, 0],
   },
-  { // down: deepest knee, everything heavy
-    hips: [12, -5, 6], spine: [13, 13, -6], neck: [-8, -5, 0], head: [-7, -4, 0], clavL: [-4, -7], clavR: [-4, 7],
-    armL: [-36, 13, 8], armR: [20, 12, -10], elbowL: [84, -20], elbowR: [92, -34], handL: [10, 0], handR: [16, 0], fistL: 0.55, fistR: 0.6,
-    legL: [20, -3, 3], legR: [20, 1, 3], kneeL: 42, kneeR: 108, footL: 6, footR: 22, root: [0.014, -0.05, 0],
+  { // mid-stance: weight over the foot, the other heel folded up behind
+    hips: [8, -4, 5], spine: [7, 10, -5], neck: [-5, -4, 0], head: [-5, -3, 0], clavL: [-3, -6], clavR: [-3, 6],
+    armL: [-30, 12, 8], armR: [16, 10, -12], elbowL: [88, -20], elbowR: [94, -34], handL: [9, 0], handR: [14, 0], fistL: 0.5, fistR: 0.55,
+    legL: [20, -3, 3], legR: [28, 1, 3], kneeL: 42, kneeR: 98, footL: 0, footR: 16, root: [0.014, 0, 0],
   },
-  { // drive: body tall and long, left leg pushing behind
-    hips: [10, 3, 4], spine: [9, -5, -4], neck: [-6, 2, 0], head: [-6, 1, 0], clavL: [0, 0], clavR: [0, 0],
-    armL: [-8, 11, 0], armR: [-14, 12, 2], elbowL: [90, -26], elbowR: [82, -26], handL: [8, 0], handR: [4, 0], fistL: 0.55, fistR: 0.55,
-    legL: [-14, -1, 4], legR: [50, 1, 3], kneeL: 20, kneeR: 90, footL: 24, footR: 4, toeL: 22, root: [0.01, -0.012, 0.012],
+  { // push: hip and knee open, up on the ball of the foot
+    hips: [7, 3, 3], spine: [5, -6, -3], neck: [-4, 2, 0], head: [-5, 1, 0], clavL: [0, 0], clavR: [0, 0],
+    armL: [-6, 11, 0], armR: [-12, 11, 2], elbowL: [92, -26], elbowR: [86, -26], handL: [7, 0], handR: [4, 0], fistL: 0.5, fistR: 0.5,
+    legL: [-8, -1, 4], legR: [47, 1, 3], kneeL: 20, kneeR: 78, footL: 22, footR: 2, toeL: 22, root: [0.01, 0, 0.006],
   },
-  { // up: flight
-    hips: [8, 9, 0], spine: [8, -20, 0], neck: [-5, 8, 0], head: [-5, 5, 0], clavL: [5, 8], clavR: [5, -8],
-    armL: [22, 12, -10], armR: [-40, 14, 8], elbowL: [98, -34], elbowR: [78, -22], handL: [2, 0], handR: [0, 0], fistL: 0.58, fistR: 0.55,
-    legL: [-24, 1, 5], legR: [54, 0, 3], kneeL: 38, kneeR: 58, footL: 40, footR: -4, toeL: 4, root: [0, 0, 0.01],
+  { // flight: short and low
+    hips: [5, 8, 0], spine: [4, -18, 0], neck: [-3, 7, 0], head: [-4, 4, 0], clavL: [3, 7], clavR: [3, -7],
+    armL: [20, 11, -12], armR: [-37, 13, 8], elbowL: [98, -34], elbowR: [84, -22], handL: [2, 0], handR: [1, 0], fistL: 0.52, fistR: 0.5,
+    legL: [-14, 1, 4], legR: [48, 0, 3], kneeL: 38, kneeR: 46, footL: 36, footR: -6, toeL: 4, root: [0, 0, 0.004],
   },
 ];
 const SPRINT_KEYS: PoseSpec[] = [
-  { // contact
-    hips: [15, -13, 2], spine: [15, 29, -2], neck: [-13, -11, 0], head: [-13, -6, 0], clavL: [4, -15], clavR: [4, 15],
-    armL: [-64, 17, 14], armR: [52, 11, -16], elbowL: [76, -16], elbowR: [92, -34], handL: [0, 0], handR: [6, 0], fistL: 0.35, fistR: 0.35,
-    legL: [44, -2, 2], legR: [-2, 1, 2], kneeL: 20, kneeR: 112, footL: -4, footR: 36, root: [0, -0.05, 0.02],
+  { // contact: forefoot, close under the hips
+    hips: [11, -11, 2], spine: [9, 26, -2], neck: [-8, -10, 0], head: [-9, -6, 0], clavL: [3, -14], clavR: [3, 14],
+    armL: [-60, 15, 14], armR: [46, 9, -18], elbowL: [82, -16], elbowR: [98, -34], handL: [0, 0], handR: [4, 0], fistL: 0.25, fistR: 0.25,
+    legL: [40, -2, 2], legR: [16, 1, 2], kneeL: 22, kneeR: 112, footL: 12, footR: 28, root: [0, 0, 0.01],
   },
-  { // down
-    hips: [18, -7, 6], spine: [18, 17, -6], neck: [-15, -7, 0], head: [-14, -4, 0], clavL: [-2, -10], clavR: [-2, 10],
-    armL: [-50, 16, 12], armR: [36, 11, -12], elbowL: [86, -18], elbowR: [86, -32], handL: [6, 0], handR: [12, 0], fistL: 0.35, fistR: 0.35,
-    legL: [20, -4, 2], legR: [36, 1, 2], kneeL: 38, kneeR: 126, footL: 10, footR: 20, root: [0.012, -0.06, 0.02],
+  { // mid-stance: barely sinks
+    hips: [13, -5, 5], spine: [10, 14, -5], neck: [-9, -6, 0], head: [-9, -4, 0], clavL: [-2, -9], clavR: [-2, 9],
+    armL: [-46, 14, 12], armR: [30, 10, -14], elbowL: [88, -18], elbowR: [90, -32], handL: [4, 0], handR: [8, 0], fistL: 0.25, fistR: 0.25,
+    legL: [20, -4, 2], legR: [48, 1, 2], kneeL: 36, kneeR: 112, footL: 8, footR: 16, root: [0.01, 0, 0.012],
   },
-  { // drive
-    hips: [17, 5, 4], spine: [14, -9, -4], neck: [-13, 4, 0], head: [-12, 2, 0], clavL: [2, 2], clavR: [2, -2],
-    armL: [-8, 13, 0], armR: [-20, 14, 4], elbowL: [92, -26], elbowR: [84, -24], handL: [6, 0], handR: [2, 0], fistL: 0.35, fistR: 0.35,
-    legL: [-20, -2, 3], legR: [70, 0, 2], kneeL: 15, kneeR: 98, footL: 32, footR: 2, toeL: 26, root: [0.008, -0.01, 0.035],
+  { // push: one long line from toe to head, the other knee high
+    hips: [12, 5, 3], spine: [8, -9, -3], neck: [-8, 4, 0], head: [-8, 2, 0], clavL: [2, 2], clavR: [2, -2],
+    armL: [-8, 12, 0], armR: [-18, 13, 4], elbowL: [94, -26], elbowR: [88, -24], handL: [4, 0], handR: [2, 0], fistL: 0.25, fistR: 0.25,
+    legL: [-10, -2, 3], legR: [72, 0, 2], kneeL: 16, kneeR: 92, footL: 30, footR: 0, toeL: 26, root: [0.008, 0, 0.02],
   },
-  { // up: full split
-    hips: [14, 13, 0], spine: [13, -28, 0], neck: [-12, 11, 0], head: [-12, 6, 0], clavL: [7, 13], clavR: [7, -13],
-    armL: [44, 11, -14], armR: [-58, 17, 12], elbowL: [90, -34], elbowR: [72, -18], handL: [-4, 0], handR: [-6, 0], fistL: 0.35, fistR: 0.35,
-    legL: [-34, 1, 5], legR: [70, -1, 2], kneeL: 38, kneeR: 58, footL: 46, footR: -4, toeL: 6, root: [0, 0, 0.03],
+  { // flight
+    hips: [10, 11, 0], spine: [8, -25, 0], neck: [-7, 10, 0], head: [-8, 6, 0], clavL: [5, 12], clavR: [5, -12],
+    armL: [40, 9, -16], armR: [-54, 15, 12], elbowL: [98, -34], elbowR: [80, -18], handL: [-2, 0], handR: [-4, 0], fistL: 0.25, fistR: 0.25,
+    legL: [-18, 1, 4], legR: [64, -1, 2], kneeL: 38, kneeR: 58, footL: 42, footR: 2, toeL: 6, root: [0, 0, 0.018],
   },
 ];
 /** Crouched walk: same rhythm, knees never straighten. */
