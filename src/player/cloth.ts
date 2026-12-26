@@ -17,7 +17,7 @@ const COLUMNS = 27, ROWS = 9;
 const RIBBON_POINTS = 24, RIBBON_LENGTH = 1.55, RIBBON_WIDTH = 0.062;
 const MANTLE_COUNT = COLUMNS * ROWS, PARTICLES = MANTLE_COUNT + RIBBON_POINTS * 2;
 /** Render subdivision of the mantle grid. */
-const FINE_COLUMNS = (COLUMNS - 1) * 2 + 1, FINE_ROWS = (ROWS - 1) * 2 + 1;
+export const FINE_COLUMNS = (COLUMNS - 1) * 2 + 1, FINE_ROWS = (ROWS - 1) * 2 + 1;
 
 const scratchA = new Vector3(), scratchB = new Vector3(), scratchC = new Vector3(), scratchQ = new Quaternion();
 const gust = { x: 0, z: 0 };
