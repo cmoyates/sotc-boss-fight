@@ -37,7 +37,7 @@ const BODY_GIVE = 2.2;
 /** Seconds an arm or a leg needs for each metre: nobody's hand is a bullet. */
 const QUICKEST = 0.24;
 /** On flat stone the hand is cupped: heel of the palm and fingertips touch, the knuckles stand off. */
-const CUPPED = 0.3;
+const CUPPED = 0.24;
 /** Room a knee keeps from the rock: its own thickness and a little. */
 const KNEE_ROOM = 0.085;
 /** The shoulder follows the hand by this much before the arm is straight. */
@@ -390,7 +390,7 @@ export class HoldPlanner {
       xAxis.copy(surface).multiplyScalar(i ? -1 : 1); yAxis.copy(forward).negate(); zAxis.crossVectors(xAxis, yAxis); handS.setFromRotationMatrix(basis.makeBasis(xAxis, yAxis, zAxis));
       wrist.copy(point).addScaledVector(forward, -PALM_ALONG).addScaledVector(surface, PALM_THICK);
       if (!candidate.edge) { // turn about the heel of the hand, so the knuckles rise and the fingers have to bend
-        q0.setFromAxisAngle(zAxis, (i ? 1 : -1) * CUPPED); v0.copy(point).addScaledVector(forward, -PALM_ALONG * 0.6); wrist.sub(v0).applyQuaternion(q0).add(v0); handS.premultiply(q0);
+        q0.setFromAxisAngle(zAxis, (i ? -1 : 1) * CUPPED); v0.copy(point).addScaledVector(forward, -PALM_ALONG * 0.6); wrist.sub(v0).applyQuaternion(q0).add(v0); handS.premultiply(q0);
       }
       this.curlFingers(limb, i ? 1 : -1, candidate.edge);
     } else {
@@ -404,12 +404,12 @@ export class HoldPlanner {
   /** Bends the fingers until they meet the rock, joint by joint: flat on a face, hooked over an edge, tight in a crack. */
   private curlFingers(limb: HeldLimb, palm: number, edge: boolean): void {
     v3.set(0, -FINGER_ROOT, 0.004).applyQuaternion(handS).add(wrist);
-    limb.curl = this.bend(v3, 0, palm, 0.3, -1.45); if (!edge) limb.curl *= 0.6; q2.copy(handS).multiply(q0.setFromAxisAngle(AXIS_Z, -palm * limb.curl));
+    limb.curl = this.bend(v3, 0, palm, edge ? 0.3 : 0, -1.45, edge ? -0.8 : -0.5); if (!edge) limb.curl *= 0.62; q2.copy(handS).multiply(q0.setFromAxisAngle(AXIS_Z, -palm * limb.curl));
     v3.addScaledVector(v0.set(0, -1, 0).applyQuaternion(q2), FINGER);
-    limb.tipCurl = this.bend(v3, limb.curl, palm, 0.05, -1.3);
+    limb.tipCurl = this.bend(v3, limb.curl, palm, 0.05, -1.3, edge ? -0.75 : -0.5);
   }
   /** Angle, on top of `already`, at which the next finger bone from `joint` rests on the surface. */
-  private bend(joint: Vector3, already: number, palm: number, open: number, closed: number): number {
+  private bend(joint: Vector3, already: number, palm: number, open: number, closed: number, relaxed: number): number {
     let last = open, gap = 0;
     for (let k = 0; k <= 7; k++) {
       const angle = lerp(open, closed, k / 7); q2.copy(handS).multiply(q0.setFromAxisAngle(AXIS_Z, -palm * (already + angle)));
@@ -418,7 +418,7 @@ export class HoldPlanner {
       if (now < 0.003) return k === 0 ? open : lerp(last, angle, saturate(gap / Math.max(gap - now, 1e-4)));
       last = angle; gap = now;
     }
-    return already < -0.5 ? -0.5 : -0.35; // nothing there: a relaxed hook
+    return relaxed; // nothing there: a hook
   }
 
   // ---------------------------------------------------------------- moving through the air, and the limb itself
