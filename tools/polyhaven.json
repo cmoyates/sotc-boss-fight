@@ -39,5 +39,9 @@
     "searsia_burchellii": { "size": "2k", "use": "Bushes" },
     "island_tree_01": { "size": "2k", "use": "Trees" },
     "dead_tree_trunk_02": { "size": "2k", "use": "Driftwood by the lake" }
+  },
+  "hdris": {
+    "bloem_field_sunrise": { "size": "1k", "use": "Checking the light on spheres, clear low sun (development only, not in the game)" },
+    "farmland_overcast": { "size": "1k", "use": "Checking the light on spheres, overcast (development only, not in the game)" }
   }
 }

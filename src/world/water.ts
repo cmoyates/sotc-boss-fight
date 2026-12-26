@@ -42,8 +42,10 @@ void main() {
   float rim = smoothstep(45.0, 12.0, thickness) * smoothstep(30.0, 70.0, eye);
   if (rim > 0.0) { vec3 above = textureLod(uReflection, bank, 0.0).rgb; seen.rgb = mix(seen.rgb, min(seen.rgb, above), rim); }
   vec3 reflection = seen.rgb;
-  float nv = saturate(dot(n, view)); float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0); fresnel = mix(fresnel, fresnel * 0.86, saturate(length(slope) * 3.0)); vec3 h = normalize(view + uSunDirection); float glint = ggxD(saturate(dot(n, h)), 0.055 + 0.05 * g) * 0.030;
-  vec3 specular = uSunColor * min(glint, 9.0) * shadow * fresnel * 1.6;
+  float nv = saturate(dot(n, view)); float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0); fresnel = mix(fresnel, fresnel * 0.86, saturate(length(slope) * 3.0)); vec3 h = normalize(view + uSunDirection); 
+  // The sun in the water, with the same facets as on every other surface (shade in glsl.ts). It is held back so that ripples stay visible in it, and goes out behind closed cloud.
+  float nl = saturate(dot(n, uSunDirection)), facets = 0.055 + 0.05 * g, glint = ggxD(saturate(dot(n, h)), facets) * ggxV(max(nl, 1e-3), nv + 1e-3, facets) * nl * (0.02 + 0.98 * pow(1.0 - saturate(dot(view, h)), 5.0));
+  vec3 specular = uSunColor * 0.09 * glint / (1.0 + (0.045 + 0.20 * uDread) * glint) * shadow * (1.0 - 0.95 * smoothstep(0.35, 0.90, uWeather.x) * (1.0 - uDread));
   // The last centimetres of water are only a film on the sand.
   float film = smoothstep(0.0, 0.035, depth); vec3 color = mix(body, reflection, fresnel * mix(0.35, 1.0, film)) + specular * film;
   // A narrow crescent on the sky-facing side remains legible against an even reflection.

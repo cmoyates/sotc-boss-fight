@@ -6,10 +6,12 @@ baked for the game; the originals are fetched with `bun tools/polyhaven.ts` and 
 | Source | By | Meant for |
 |---|---|---|
 | [Bark Willow](https://polyhaven.com/a/bark_willow) | Dario Barresi, Dimitrios Savva | Roots, sinew, and tree and bush bark |
+| [Bloem Field Sunrise](https://polyhaven.com/a/bloem_field_sunrise) | Jenelle van Heerden, Greg Zaal | Checking the light on spheres, clear low sun (development only, not in the game) |
 | [Brown Leather](https://polyhaven.com/a/brown_leather) | Rob Tuytel | Boots and straps |
 | [Damp Sand](https://polyhaven.com/a/damp_sand) | eye-candy.xyz | Lake shore |
 | [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) | Jenelle van Heerden, Rico Cilliers | Driftwood by the lake |
 | [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | Bare earth |
+| [Farmland Overcast](https://polyhaven.com/a/farmland_overcast) | Grzegorz Wronkowski | Checking the light on spheres, overcast (development only, not in the game) |
 | [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers | Shaded corners of the ruins |
 | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) | Rico Cilliers | Dry grass tufts |
 | [Grass Path 2](https://polyhaven.com/a/grass_path_2) | Rob Tuytel | Ground between the grass |

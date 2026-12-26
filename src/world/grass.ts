@@ -107,7 +107,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float shadeVar = mix(1.0, 0.88 + 0.18 * fibre + 0.12 * midrib - 0.10 * groove, close);
   s.albedo = vColor * shadeVar * (0.96 + 0.08 * abs(across));
   s.roughness = mix(0.74, 0.62, midrib * close) + 0.08 * (1.0 - fibre) * close + 0.08 * vSurface.g;
-  s.matte = 0.80;
+  s.matte = 0.70;
   s.ao = vSurface.r * mix(1.0, 0.88 + 0.12 * fibre, close);
   // Transmission only on the upper blade (above t = 0.4) so roots stay dark and tips glow.
   s.translucency = smoothstep(0.38, 0.62, t) * mix(0.95, 0.65, vSurface.g);

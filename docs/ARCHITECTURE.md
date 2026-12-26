@@ -24,6 +24,16 @@ Read `VISION.md` first. Contracts live in `src/contracts/index.ts` (types), `src
 `uSkySun` stays in the north-west while `uSunDirection` passes to the eye. Weather never drives gameplay wind.
 
 - `uWeather` carries cloud, rain, wet film and standing water. Materials call `soak` after choosing surface properties and before lighting.
+- `src/render/environment.ts` turns the painted sky and the valley floor into light: one octahedral map (`uIrradiance`) holds the light on
+  matt surfaces and mirrors of six roughnesses. One of its seven tiles is redrawn per frame; `Pipeline.cut()` and a new sky redraw all.
+  Read it only through `ambientLight` and `environmentLight` in `glsl.ts`.
+- Every solid surface goes through `shade`. Water, rain, dust and the sky have shaders of their own, but take their light from the same functions.
+  `shade` leaves `environmentWeight`, `environmentMirrored` and `environmentRough` behind for a pass that finds nearer reflections.
+  `Surface.geometric` is the face without its relief. Below height 0 nothing mirrors the sky: that is under the lake.
+- Roughness comes from the scans where there is one (`Scan.roughness`, 0.85 where there is none). A mass of blades, leaves or fibres sets `matte`.
+- `light.html` (development only) shows the game's light beside brute force on spheres, under the game's sky or a panorama from
+  `bun tools/polyhaven.ts`. `tools/scenarios/spheres.ts` prints the difference, `light.ts` takes close stills with their brightness,
+  `versus.ts` compares the cost with an older copy.
 - `uRainMotion` carries metres fallen and drifted, fall speed and squall strength. Drops, wet streaks, rings,
   dust and mist stop with the fall. The first bell strike restarts lake waves before the drops descend.
 - The half-resolution occlusion pass stores ambient visibility in red and contact visibility in green.

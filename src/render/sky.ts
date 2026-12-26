@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { COMMON, HEADER, SKY_SAMPLE } from './glsl';
 import { globals, MOON_DIRECTION, SUN_DIRECTION } from './globals';
+import { EnvironmentLight } from './environment';
 import { Pass } from './fullscreen';
 
 /** Tileable Perlin-Worley (R) and Worley octaves (G, B) for clouds and mist. */
@@ -221,16 +222,6 @@ void main() {
   outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
 }`;
 
-/** Cosine-weighted light of the whole dome for every direction a surface can face. */
-const IRRADIANCE = /* glsl */ `${HEADER}${COMMON}${SKY_SAMPLE}
-in vec2 vUv; out vec4 outColor;
-void main() {
-  float a = (vUv.x - 0.5) * 2.0 * PI, e = vUv.y * PI; vec3 n = vec3(sin(e) * cos(a), cos(e), sin(e) * sin(a)), sum = vec3(0.0); const int AROUND = 24, UP = 8;
-  for (int j = 0; j < UP; j++) { float s = (float(j) + 0.5) / float(UP), c = sqrt(1.0 - s * s); // equal steps in height are equal areas
-    for (int i = 0; i < AROUND; i++) { float b = (float(i) + 0.5) / float(AROUND) * 2.0 * PI; vec3 d = vec3(c * cos(b), s, c * sin(b)); float w = dot(n, d); if (w > 0.0) sum += sampleSky(d, 7.0).rgb * w; } }
-  outColor = vec4(sum * 2.0 / float(AROUND * UP), 0.5 - 0.5 * n.y); // over pi, so that it multiplies the albedo directly
-}`;
-
 const DOME_WIDTH = 6144, DOME_HEIGHT = 1024, STRIPS = 256;
 
 export class Sky {
@@ -250,8 +241,8 @@ export class Sky {
   private readonly clearPass: Pass;
   private readonly cloudPass: Pass;
   private readonly shadowPass: Pass;
-  private readonly irradiance = new WebGLRenderTarget(48, 25, { depthBuffer: false, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
-  private readonly irradiancePass: Pass;
+  /** The sky and the valley as light on everything. */
+  readonly environment: EnvironmentLight;
   private strip = 0;
   private writing = 2;
   private blendStart = 0;
@@ -284,7 +275,7 @@ export class Sky {
     this.shadowPass = new Pass(CLOUD_SHADOW, this.uniforms as never);
     this.drawPass = new Pass(SKY_FRAGMENT, this.uniforms as never);
     this.drawPass.material.depthTest = true;
-    this.irradiancePass = new Pass(IRRADIANCE, this.uniforms as never); this.irradiance.texture.wrapS = RepeatWrapping;
+    this.environment = new EnvironmentLight(renderer);
     this.rebuild();
   }
 
@@ -303,11 +294,11 @@ export class Sky {
     globals.uSkyA.value = this.domes[0]!.texture; globals.uSkyB.value = this.domes[1]!.texture; globals.uSkyBlend.value = 1;
     this.shade();
     globals.uCloudShadow.value = this.shadow.texture;
-    this.writing = 2; this.strip = 0;
+    this.writing = 2; this.strip = 0; this.environment.refresh();
   }
 
-  /** Adds up the sky for the shade. Costs next to nothing, so it follows every change of cloud and tint. */
-  gather(): void { globals.uIrradiance.value = null; this.irradiancePass.render(this.renderer, this.irradiance); globals.uIrradiance.value = this.irradiance.texture; }
+  /** Turns the sky into light. Goes on while the clouds stand still, because its tint and the ground change as well. */
+  gather(): void { this.environment.update(); }
 
   private shadeTime = 40;
   private shade(): void {
