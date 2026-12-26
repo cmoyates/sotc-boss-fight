@@ -155,7 +155,6 @@ export class Ruin {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(crownMatrix);
       mesh.matrixWorld.copy(crownMatrix);
-      mesh.frustumCulled = false;
       mesh.visible = false;
       trackMotion(mesh);
       this.view.object.add(mesh);
@@ -172,8 +171,8 @@ export class Ruin {
       blocks: specs,
       platform: false,
       staticColliders: false,
-      outwardSpeed: [3.6, 4.9],
-      ghostSeconds: 0.48,
+      outwardSpeed: [3.1, 3.8],
+      ghostSeconds: 1.05,
       solitarySeconds: 0.55,
     });
     for (let i = 0; i < specs.length; i++) this.view.follow(structure.bodyIds[i]!, meshes[i]!, shadows[i]!);
@@ -308,19 +307,19 @@ export class Ruin {
     const crown = this.crown;
     if (!crown) return;
     const { random } = this.destruction;
-    const count = Math.round(9 * intensity);
+    const count = Math.round(11 * intensity);
     for (let i = 0; i < count; i++) {
       // Sample along the 300-deg solid parapet arc (-74 deg .. +224 deg)
       const angle = ((-74 + random.next() * 298) * Math.PI) / 180;
       const sinA = Math.sin(angle), cosA = Math.cos(angle);
-      const r = 6.18 + random.signed() * 0.14;
+      const r = 6.20 + random.signed() * 0.14;
       const x = crown.base.x + sinA * r;
       const y = crown.base.y + (random.next() < 0.6 ? random.range(-0.05, 0.25) : random.range(0.85, 1.35));
       const z = crown.base.z + cosA * r;
-      const out = random.range(1.0, 2.8) * intensity;
-      this.particles.emit('dust', x, y, z, sinA * out, random.range(-1.8, -0.3), cosA * out, random.range(0.8, 1.7), random.range(1.2, 2.0), random.range(2.4, 4.2), 0.48 * Math.min(1.2, intensity));
+      const out = random.range(1.1, 2.9) * intensity;
+      this.particles.emit('dust', x, y, z, sinA * out, random.range(-2.2, -0.4), cosA * out, random.range(1.0, 2.1), random.range(1.4, 2.2), random.range(2.8, 4.6), 0.58 * Math.min(1.2, intensity));
       if (i % 3 === 0) {
-        this.particles.emit('chip', x, y, z, sinA * (out + 0.8), random.range(-1.2, 0.4), cosA * (out + 0.8), random.range(0.08, 0.16), 0, random.range(1.6, 2.8), 1);
+        this.particles.emit('chip', x, y, z, sinA * (out + 0.7), random.range(-1.4, 0.2), cosA * (out + 0.7), random.range(0.09, 0.18), 0, random.range(1.8, 3.0), 1);
       }
     }
   }
@@ -328,25 +327,25 @@ export class Ruin {
   /** Slow, heavy ochre dust cloud rising where a multi-tonne crown block slams into the valley floor. */
   private emitCrownLandingCloud(at: Vector3, power: number, water: boolean): void {
     const { random } = this.destruction;
-    this.particles.impactRing(at, 3.0, 3.0, 0, 1, Math.min(1.35, 0.85 + power * 0.45), water);
+    this.particles.impactRing(at, 3.4, 3.4, 0, 1, Math.min(1.45, 0.95 + power * 0.45), water);
     if (water) return;
-    const puffs = Math.round(14 + 10 * power);
+    const puffs = Math.round(18 + 12 * power);
     for (let i = 0; i < puffs; i++) {
       const a = random.next() * Math.PI * 2;
-      const rad = random.range(0.4, 3.4);
-      const out = random.range(1.4, 5.2) * (0.6 + 0.4 * power);
+      const rad = random.range(0.4, 3.8);
+      const out = random.range(1.2, 4.4) * (0.6 + 0.4 * power);
       this.particles.emit(
         'dust',
         at.x + Math.cos(a) * rad,
-        at.y + random.range(0.4, 2.2),
+        at.y + random.range(0.4, 2.4),
         at.z + Math.sin(a) * rad,
         Math.cos(a) * out,
-        random.range(1.0, 3.8),
+        random.range(0.9, 3.2),
         Math.sin(a) * out,
-        random.range(2.2, 4.4),
-        random.range(2.0, 3.4),
-        random.range(6.0, 10.5),
-        random.range(0.46, 0.68),
+        random.range(2.8, 5.2),
+        random.range(2.2, 3.6),
+        random.range(7.5, 12.0),
+        random.range(0.55, 0.78),
       );
     }
   }

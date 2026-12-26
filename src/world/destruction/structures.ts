@@ -270,8 +270,8 @@ export class CrumbleTower implements Structure {
     this.customBlocks = Boolean(options.blocks && options.blocks.length > 0);
     this.hasPlatform = options.platform ?? !this.customBlocks;
     this.hasStaticColliders = options.staticColliders ?? true;
-    this.outwardSpeed = options.outwardSpeed ?? [3.6, 4.9];
-    this.ghostSeconds = options.ghostSeconds ?? (this.customBlocks ? 0.48 : 0);
+    this.outwardSpeed = options.outwardSpeed ?? [3.1, 3.8];
+    this.ghostSeconds = options.ghostSeconds ?? (this.customBlocks ? 1.05 : 0);
     this.solitarySeconds = options.solitarySeconds ?? (this.customBlocks ? 0.55 : 0.45);
     this.toughness = options.toughness ?? 1.5e5;
     this.platformTurn.setFromAxisAngle(UP, options.yaw ?? 0);
@@ -341,7 +341,7 @@ export class CrumbleTower implements Structure {
       const distance = this.blockCentres[i]!.distanceTo(position);
       this.damage[i]! += strength * Math.exp(-distance / reach) * 1.4;
       if (this.damage[i]! >= 1) {
-        const courseLag = this.customBlocks ? (this.courses - 1 - this.course[i]!) * 0.14 : 0;
+        const courseLag = this.customBlocks ? (this.courses - 1 - this.course[i]!) * 0.10 : 0;
         this.due[i] = Math.min(this.due[i]!, this.time + distance / CRACK_SPEED + courseLag);
         any = true;
       }
@@ -357,14 +357,15 @@ export class CrumbleTower implements Structure {
     if (this.customBlocks) {
       const out = this.blockOutward[i]!;
       const level = this.course[i]!;
-      const speed = random.range(this.outwardSpeed[0], this.outwardSpeed[1]) + level * 0.35;
+      const speed = random.range(this.outwardSpeed[0], this.outwardSpeed[1]) + level * 0.20;
       // Tangential axis = UP x outward (positive spin pitches the top of the block outward over its outer lip).
       probe.crossVectors(UP, out).normalize();
-      velocity.copy(out).multiplyScalar(speed).addScaledVector(probe, random.signed() * 0.45);
-      velocity.y = random.range(0.15, 0.55) + level * 0.16;
-      arm.copy(probe).multiplyScalar(random.range(0.65, 1.35) + level * 0.15)
-        .addScaledVector(UP, random.signed() * 0.3)
-        .addScaledVector(out, random.signed() * 0.25);
+      velocity.copy(out).multiplyScalar(speed).addScaledVector(probe, random.signed() * 0.35);
+      velocity.y = random.range(0.0, 0.22) + level * 0.08;
+      arm.copy(probe).multiplyScalar(random.range(0.55, 1.15) + level * 0.12)
+        .addScaledVector(UP, random.signed() * 0.24)
+        .addScaledVector(out, random.signed() * 0.20);
+      bodies.setMaterial(id, 0.92, 0.05, 0.14);
       bodies.makeDynamic(id, velocity, arm);
       if (this.ghostSeconds > 0) bodies.setGhost(id, this.ghostSeconds);
       if (this.solitarySeconds > 0) bodies.setSolitary(id, this.solitarySeconds);
@@ -391,9 +392,10 @@ export class CrumbleTower implements Structure {
       this.cascading = true;
       let nearest = Infinity;
       for (let i = 0; i < count; i++) if (!this.loose[i]) nearest = Math.min(nearest, this.blockCentres[i]!.distanceTo(this.hitPoint));
+      const cascade = this.customBlocks ? 5.8 : CASCADE_SPEED;
       for (let i = 0; i < count; i++) if (!this.loose[i]) {
-        const courseLag = this.customBlocks ? (this.courses - 1 - this.course[i]!) * 0.14 : 0;
-        this.due[i] = Math.min(this.due[i]!, this.time + 0.15 + (this.blockCentres[i]!.distanceTo(this.hitPoint) - nearest) / CASCADE_SPEED + courseLag);
+        const courseLag = this.customBlocks ? (this.courses - 1 - this.course[i]!) * 0.10 : 0;
+        this.due[i] = Math.min(this.due[i]!, this.time + 0.12 + (this.blockCentres[i]!.distanceTo(this.hitPoint) - nearest) / cascade + courseLag);
       }
       this.context.events?.emit('world/structureBreak', { position: this.hitPoint.clone(), size: this.platformSize.x });
     }
