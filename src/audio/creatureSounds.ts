@@ -95,7 +95,7 @@ export class CreatureSounds {
         if (name === 'crown') mixer.play('bellBroken', { track: this.boneTracker('bell'), part: 'bell', delay: 1.7 });
       }),
       events.on('world/bellStruck', ({ position }) => {
-        mixer.play('bellHuman', { position });
+        mixer.play('bellHuman', { position, part: 'bell', throughBody: true });
         mixer.duck('human');
       }),
     ];
