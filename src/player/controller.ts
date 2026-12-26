@@ -117,8 +117,6 @@ export class PlayerController {
   climbGrip = 1;
   climbMaterial: SurfaceMaterial = 'stone';
   stamina = 1; strain = 0;
-  /** Seconds spent resting on moss. */
-  mossTime = 0;
   /** 0 = both hands hold, 1 = one hand is swinging free. */
   handLoose = 0;
   /** 0..1: how violently the hold moves. Climbing fades out with it. */
@@ -143,6 +141,8 @@ export class PlayerController {
   /** Where the climber is really attached: a ball resting on the surface, local to `frame`. The hands reach from there. */
   private readonly ballLocal = new Vector3();
   private readonly crawler: Crawler;
+  /** Velocity over the ground, smoothed over a few tenths of a second. */
+  private readonly headway = new Vector3();
   private fruitless = 0; private pushing = 0; private wandered = 0; private readonly wanderMark = new Vector3(); private wanderFrame: MovingFrame | null = null;
   /** A way round an obstacle, kept to for a while once found. Local to `frame`. */
   private readonly detour = new Vector3(); private detourTime = 0; private overhangTime = 0; private overhangLeads = false;
@@ -482,7 +482,9 @@ export class PlayerController {
       const stay = this.findStay();
       if (stay) { this.enterDraw(stay); return; }
       // Pushing against something without getting anywhere counts as wanting to climb it.
-      this.pushing = this.wish.lengthSq() > 0.1 && relative.length() < 0.6 && this.modeTime > 0.2 ? this.pushing + dt : 0;
+      // It is headway that counts, not speed: wedged between two toes one is thrown to and fro all the time.
+      this.headway.lerp(relative, approach(6, dt));
+      this.pushing = this.wish.lengthSq() > 0.1 && this.headway.dot(this.wish) / this.wish.length() < 0.6 && this.modeTime > 0.2 ? this.pushing + dt : 0;
       if ((steep || this.pushing > 0.15 || this.wallAhead()) && this.tryGrab()) return;
     }
     // On a body one climbs, a step that lands on something steep is only a step; it has to stay steep to become a slide.

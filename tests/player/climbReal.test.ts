@@ -16,3 +16,8 @@ for (const [name, extra] of [['standing', []], ['walking', ['--walk']]] as [stri
     expect(froze).toBeLessThanOrEqual(5);
   }, 60_000);
 }
+
+test('from beside the foot, wedged between two toes, the grip still finds the way up', async () => {
+  const child = Bun.spawn(['bun', new URL('./climbToKnee.ts', import.meta.url).pathname], { stdout: 'pipe', stderr: 'inherit' });
+  expect(await new Response(child.stdout).text()).toMatch(/beside footR: reached/);
+}, 90_000);
