@@ -159,14 +159,15 @@ export class Game {
     if (this.rig.photoMode) this.rig.updatePhoto(realDelta, this.lookInput); else if (dt > 0) this.rig.update(dt, this.lookInput, this.player.view, this.creature.view);
     this.lookInput.lookX = this.lookInput.lookY = 0;
     this.encounter.render(dt, this.stage.pipeline.sky);
-    this.effects.update(dt, this.player.view.velocity); this.sifting.update(dt, this.camera.position);
+    const weatherDelta = dt * this.encounter.weather.state.fall;
+    this.stage.disturbance.ringing = this.encounter.stage === 'remain';
+    this.effects.update(dt, this.player.view.velocity); this.sifting.update(weatherDelta, this.camera.position);
     this.ruin.render(alpha);
     const camera = this.camera; camera.updateMatrixWorld();
     this.wildlife.render(alpha, camera.position);
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.shelter(dt, camera.position);
-    const weatherDelta = dt * this.encounter.weather.state.fall;
     this.particles.update(weatherDelta, camera.position); this.motes.uDrift.value += weatherDelta * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);

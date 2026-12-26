@@ -60,6 +60,7 @@ export class Particles {
   private random(): number { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
 
   emit(kind: PuffKind, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, growth: number, life: number, opacity: number): void {
+    if (globals.uRainMotion.value.z === 0) return;
     const i = this.count < CAPACITY ? this.count++ : Math.floor(this.random() * CAPACITY);
     this.position.set([x, y, z], i * 3); this.velocity.set([vx, vy, vz], i * 3); this.shape.set([size, growth, 0, life], i * 4); this.look.set([this.random(), KIND[kind], opacity], i * 3);
   }

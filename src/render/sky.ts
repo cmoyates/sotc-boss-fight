@@ -298,6 +298,8 @@ export class Sky {
 
   /** Amortised: one strip of the next dome per frame, then cross-fade to it over the time the following one takes. */
   update(dt: number): void {
+    // Hold the cross-fade too. Resume drawing only when the opening eye changes the light.
+    if (this.cloudSpeed === 0 && globals.uDread.value === 0) return;
     this.domeTime += dt * this.cloudSpeed;
     const target = this.domes[this.writing]!;
     if (this.strip === 0) this.uniforms.uCloudTime.value = this.domeTime;

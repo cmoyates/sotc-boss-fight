@@ -59,6 +59,8 @@ export class Disturbance {
   private readonly waves = blank(); private waveCount = 0;
   private wakeX = 0; private wakeZ = 0; private wading = false;
   private centreX = 0; private centreZ = 0; private rippleClock = 0; private farClock = 0; private started = false;
+  /** The first toll wakes the lake before the falling rain resumes. */
+  ringing = false;
   readonly uRipple = { value: null as unknown };
 
   constructor(private readonly renderer: WebGLRenderer, terrainUniforms: Record<string, { value: unknown }>) {
@@ -112,7 +114,7 @@ export class Disturbance {
       this.stamp(this.far, this.farA, this.farB, this.farCount, [0, 0, globals.uTrampleArea.value.w], [0, 0], 0.006, this.farClock);
       this.farCount = 0; this.farClock = 0; globals.uTrampleFar.value = this.far.read.texture;
     }
-    const flow = globals.uRainMotion.value.z;
+    const flow = this.ringing ? 1 : globals.uRainMotion.value.z;
     if (flow > 0) this.wake(dt);
     else { this.wading = false; this.waveCount = 0; }
     this.rippleClock = Math.min(this.rippleClock + dt * flow, 0.05);
