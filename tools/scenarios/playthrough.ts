@@ -4,14 +4,15 @@ import type { CaptureContext } from '../capture';
  * A bot that plays the whole game with controller-like input: practice stay, knee, shoulder, crown, tongue, then an ending.
  * The simulation is stepped without drawing, so ten minutes of play take about a minute. A still is drawn now and then.
  *
+ *   BRACE=0 (a bot that never holds still while it is shaken)
  *   LIMIT=900 (game seconds)  STILLS=45 (seconds between stills)  ENDING=remain|leave  ORDER=knee,shoulder,crown  FROM=knee
  */
 export default async ({ page, shot, out }: CaptureContext) => {
   const limit = Number(process.env.LIMIT ?? 900), stills = Number(process.env.STILLS ?? 45);
-  await page.evaluate(({ order, ending, from }) => {
+  await page.evaluate(({ order, ending, from, brace }) => {
     const toll = (window as any).__toll, { game } = toll, { player, creature, encounter, rig } = game, V = player.view.position.constructor;
     const target = new V(), socket = new V(), foot = new V(), away = new V(), before = new V();
-    const bot = { yaw: 0, log: [] as string[], falls: 0, thrown: 0, mode: '', idle: 0, side: 1, sideTime: 0, stage: '', rest: false, highest: 0, checkTime: 0, best: Infinity, stuck: 0, milestones: [] as string[], onBody: false, done: false };
+    const bot = { yaw: 0, log: [] as string[], falls: 0, thrown: 0, mode: '', idle: 0, side: 1, sideTime: 0, stage: '', rest: false, highest: 0, checkTime: 0, best: Infinity, stuck: 0, milestones: [] as string[], onBody: false, done: false, alarm: 0, tense: false, spent: false };
     (window as any).__bot = bot;
     Object.defineProperty(rig, 'yaw', { get: () => bot.yaw, configurable: true });
     const say = (text: string) => bot.log.push(`${game.time.toFixed(0)}s ${text}`);
@@ -36,6 +37,10 @@ export default async ({ page, shot, out }: CaptureContext) => {
         const dx = goal.x - p.x, dz = goal.z - p.z, flat = Math.hypot(dx, dz); turn(Math.atan2(-dx, -dz), 4, dt); input.moveY = 1; input.moveX = bot.side * (bot.sideTime > 0 ? 0.9 : 0); input.sprint = flat > sprint; return flat;
       };
       bot.sideTime -= dt;
+      // A person notices the shaking a third of a second late, holds still, and goes on a third of a second after it has passed.
+      const shaking = player.controller.shaken > 0.25; bot.alarm = shaking === bot.tense ? 0 : bot.alarm + dt;
+      if (bot.alarm > 0.33) { bot.tense = shaking; bot.alarm = 0; }
+      const calm = !brace || !bot.tense;
       if (encounter.stage === 'choice' || encounter.stage === 'remain') {
         if (ending === 'leave') { walkTo(game.options.places.spawn, 6); if (bot.stuck > 1) { input.jump = Math.floor(game.time * 2) % 2 === 0; input.grip = true; } }
         else { foot.setFromMatrixPosition(creature.view.boneMatrix('bell')); const flat = Math.hypot(foot.x - p.x, foot.z - p.z); if (flat > 7) walkTo(foot, 14); else input.interact = game.time % 1 < 0.2; }
@@ -45,7 +50,7 @@ export default async ({ page, shot, out }: CaptureContext) => {
       socket.copy(stay.localPosition); if (stay.frame) socket.applyMatrix4(stay.frame.matrix);
       target.copy(socket).sub(p); target.y -= 1.1;
       if (stay.name === 'practice') { const flat = walkTo(socket, 99); if (held) turn(bot.yaw, 1, dt); input.grip = flat < 4.5; input.moveX = 0; if (flat < 0.8 && mode === 'ground') input.moveY = 0; return; }
-      if (mode === 'draw') { input.grip = true; return; }
+      if (mode === 'draw') { input.grip = true; if (view.stamina < 0.25) bot.spent = true; if (view.stamina > 0.6) bot.spent = false; input.moveY = calm && !bot.spent ? 1 : 0; return; }
       if (stay.name === 'tongue') {
         // Walk to the open hand, stand still in the palm while it lifts, then take hold.
         if (target.length() < 2) { input.grip = true; return; }
@@ -62,13 +67,14 @@ export default async ({ page, shot, out }: CaptureContext) => {
         const flat = walkTo(foot); input.grip = flat < 9; input.jump = (flat < 7.5 || bot.stuck > 1) && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
       }
       // On the body: rest where there is a floor, otherwise go for the stay by the straightest line.
-      if (mode === 'ground' && view.stamina < 0.55) bot.rest = true; if (view.stamina > 0.93 || mode !== 'ground') bot.rest = false;
+      if (mode === 'ground' && view.stamina < 0.8) bot.rest = true; if (view.stamina > 0.93 || mode !== 'ground') bot.rest = false;
       if (bot.rest) { input.grip = false; return; }
       const flat = Math.hypot(target.x, target.z), right = target.x * Math.cos(bot.yaw) - target.z * Math.sin(bot.yaw);
       if (held) { const n = view.support?.normal; if (n && Math.hypot(n.x, n.z) > 0.3) turn(Math.atan2(n.x, n.z), 2.5, dt); }
       else if (flat > 1) turn(Math.atan2(-target.x, -target.z), 4, dt);
       input.grip = view.stamina > 0.06; input.moveY = held ? Math.max(-0.7, Math.min(1, target.y * 0.8)) : flat > 1.4 || target.y > 1 ? 1 : 0; input.moveX = held ? Math.max(-0.8, Math.min(0.8, right * 0.5)) : 0;
       if (bot.sideTime > 0) { input.moveX = bot.side; input.moveY = 1; }
+      if (held && !calm) input.moveX = input.moveY = 0;
       if (mode === 'ground' && bot.stuck > 1) input.jump = Math.floor(game.time * 1.5) % 2 === 0;
       progress(target.length(), dt);
     };
@@ -89,7 +95,7 @@ export default async ({ page, shot, out }: CaptureContext) => {
       const text = `${game.time.toFixed(0)}s ${encounter.stage}/${creature.view.mood} ${v.mode} on ${v.support?.frame?.id ?? 'earth'} at ${before.toArray().map((n: number) => n.toFixed(0))} stamina ${v.stamina.toFixed(2)} for ${stay?.name ?? '-'} ${stay ? target.length().toFixed(1) : ''} m, stuck ${bot.stuck}, ${((performance.now() - started) / Math.max(1, steps)).toFixed(2)} ms/step`;
       return { text, moment, done: bot.done, time: game.time, log: bot.log.splice(0) };
     };
-  }, { order: (process.env.ORDER ?? 'knee,shoulder,crown').split(','), ending: process.env.ENDING ?? 'remain', from: process.env.FROM ?? '' });
+  }, { order: (process.env.ORDER ?? 'knee,shoulder,crown').split(','), ending: process.env.ENDING ?? 'remain', from: process.env.FROM ?? '', brace: process.env.BRACE !== '0' });
   const wall = performance.now(); let time = 0, lastStill = 0, index = 0;
   while (time < limit && performance.now() - wall < 100_000) {
     const result = await page.evaluate(() => (window as any).__advance(15)); time = result.time;
