@@ -28,6 +28,6 @@ export const createParams = () => ({
   shakeFrom: 7, shakeFull: 16, handLooseAcceleration: 18, braceHold: 1.9, pushPatience: 0.75, throwDelay: 0.5, throwAfter: 0.75,
   shakeDrain: 4, shakeDrainBraced: 0.8,
   // drawing a stay
-  drawReach: 2.2, drawPulse: 1.15, drawPulses: 12, drawBreakAcceleration: 15, drawBreakAfter: 0.3, drawBraceHold: 2.4, drawDrain: 24,
+  drawReach: 2.2, drawPulse: 1.15, drawPulses: 9, drawBreakAcceleration: 15, drawBreakAfter: 0.3, drawBraceHold: 2.4, drawDrain: 24,
 });
 export type PlayerParams = ReturnType<typeof createParams>;

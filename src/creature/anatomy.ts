@@ -37,6 +37,8 @@ export const BONES: BoneSpec[] = [
 ];
 export const BONE_BY_NAME: Record<string, BoneSpec> = Object.fromEntries(BONES.map((b) => [b.name, b]));
 export const STAYS = raw.stays as unknown as StaySpec[];
+/** How far a stay slides before it is out. A little less than the depth of its shaft, so that it stays in its hole until the last heave. */
+export const STAY_TRAVEL = 2.9;
 export const EYES = raw.eyes as [number, number, number][];
 export const FOOTPRINT = raw.footprint;
 export const CREATURE_HEIGHT = raw.height;

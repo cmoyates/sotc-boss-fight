@@ -1,5 +1,6 @@
 import { Mesh, Quaternion, Vector3 } from 'three';
 import type { Creature } from '../creature';
+import { STAY_TRAVEL } from '../creature/anatomy';
 import type { CreatureVisual } from '../world/creatureVisual';
 import type { Particles } from '../world/particles';
 import { trackMotion } from '../render/materials';
@@ -21,7 +22,7 @@ export class PracticeStay {
 
   constructor(socket: { position: number[]; direction: number[] }, private readonly creature: Creature, private readonly particles: Particles) {
     this.rest = new Vector3(...socket.position as [number, number, number]); this.axis = new Vector3(...socket.direction as [number, number, number]).normalize();
-    this.stay = { name: 'practice', frame: null, localPosition: this.rest.clone(), localDirection: this.axis.clone(), length: 1.7, progress: 0 };
+    this.stay = { name: 'practice', frame: null, localPosition: this.rest.clone(), localDirection: this.axis.clone(), length: STAY_TRAVEL * SCALE, progress: 0 };
   }
 
   /** After the creature's meshes have loaded: it is the same spike, cast smaller. */
@@ -47,5 +48,5 @@ export class PracticeStay {
     if (before < ANSWER_AFTER + ANSWER_LENGTH && this.sinceDrawn >= ANSWER_AFTER + ANSWER_LENGTH) this.creature.force(null);
   }
 
-  render(): void { this.mesh?.position.copy(this.rest).addScaledVector(this.axis, this.stay.progress * this.stay.length * 0.86); }
+  render(): void { this.mesh?.position.copy(this.rest).addScaledVector(this.axis, this.stay.progress * this.stay.length); }
 }

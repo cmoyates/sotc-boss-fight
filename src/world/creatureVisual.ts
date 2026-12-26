@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Sphere, SphereGeometry, Vector3,
 } from 'three';
 import { loadSculpt, surfaceArrays } from '../core/tmsh';
-import { BONE_BY_NAME, EYES, STAYS, type StaySpec } from '../creature/anatomy';
+import { BONE_BY_NAME, EYES, STAYS, STAY_TRAVEL, type StaySpec } from '../creature/anatomy';
 import type { Creature } from '../creature';
 import { Collider, type World } from '../physics/world';
 import { CUTAWAY } from '../render/cutaway';
@@ -70,6 +70,16 @@ void surface(inout Surface s, vec3 world, vec3 view) { vec3 d = normalize(vLocal
 const GHOST_SURFACE = /* glsl */ `uniform float uFade; ${CUTAWAY}${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
 void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, uFade, 2.1)) discard; stoneSurface(s, world, view); }`;
 
+/** The stay was sculpted with a short, thin root. What nobody sees until it is pulled is drawn out to the depth it really has. */
+function deepen(spike: BufferGeometry): void {
+  const position = spike.attributes.position!, from = -0.5, reach = (STAY_TRAVEL + 0.2 + from) / (1.72 + from);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i); if (y >= from) continue;
+    const stout = 1 + 0.6 * Math.min(1, (from - y) / 0.3); position.setXYZ(i, position.getX(i) * stout, from + (y - from) * reach, position.getZ(i) * stout);
+  }
+  position.needsUpdate = true; spike.computeBoundingBox(); spike.computeBoundingSphere();
+}
+
 /** Everything about the Tenor that is seen but not thought: materials, lamps, lids, stays, moss grass. */
 export class CreatureVisual {
   readonly material: GameMaterial = createSculptMaterial({ name: 'tenor' });
@@ -118,7 +128,7 @@ export class CreatureVisual {
       const collider = this.world.add(new Collider(geometry, { frame: joint.frame, ...surfaceArrays(geometry) }));
       this.plates.set(name, { mesh, collider, bone: info.bone });
     }
-    const spike = parts.get('stay');
+    const spike = parts.get('stay'); if (spike) deepen(spike);
     for (const spec of STAYS) {
       if (!spike) break;
       const joint = rig.bones[spec.bone]!, axis = new Vector3(...spec.dir).normalize(), rest = new Vector3(...spec.pos).sub(new Vector3(...BONE_BY_NAME[spec.bone]!.head));
@@ -215,7 +225,7 @@ export class CreatureVisual {
     for (const [name, stay] of this.stays) {
       if (!stay.mesh.visible) continue;
       const progress = view.drawProgress[name as 'knee'];
-      stay.mesh.position.copy(stay.rest).addScaledVector(stay.axis, progress * stay.spec.length * 0.86);
+      stay.mesh.position.copy(stay.rest).addScaledVector(stay.axis, progress * STAY_TRAVEL);
       if (view.drawn[name as 'knee']) this.releaseStay(name, stay.mesh);
     }
     for (const { mesh, owner } of this.tufts) {

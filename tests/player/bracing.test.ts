@@ -54,8 +54,8 @@ const pull = (acceleration: number, input: (r: Rehearsal) => InputFrame, seconds
   return { r, causes, took, pulled, stay: r.player.stays[0]! };
 };
 describe('drawing a stay', () => {
-  test('about 14 s of heaving when nothing interrupts', () => {
-    const { pulled, took, stay } = pull(0, pushOn, 20); expect(stay.progress).toBe(1); expect(pulled).toBeCloseTo(1, 2); expect(took).toBeGreaterThan(13); expect(took).toBeLessThan(16);
+  test('about 10 s of heaving when nothing interrupts', () => {
+    const { pulled, took, stay } = pull(0, pushOn, 20); expect(stay.progress).toBe(1); expect(pulled).toBeCloseTo(1, 2); expect(took).toBeGreaterThan(9); expect(took).toBeLessThan(12.5);
   });
   test('nothing gives while the stick rests, and what has given stays', () => {
     const { r, stay } = pull(0, pushOn, 6), before = stay.progress; expect(before).toBeGreaterThan(0.2);

@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { EventBus, GameStage, InputFrame } from '../contracts';
 import { windState } from '../core/wind';
 import type { Creature, Stay as StayName } from '../creature';
-import { BONE_BY_NAME, STAYS } from '../creature/anatomy';
+import { BONE_BY_NAME, STAYS, STAY_TRAVEL } from '../creature/anatomy';
 import type { Sky } from '../render/sky';
 import type { Pipeline } from '../render/pipeline';
 import { globals } from '../render/globals';
@@ -59,7 +59,7 @@ export class Encounter {
     this.atmosphere = new Atmosphere(pipeline);
     this.stays = STAYS.map((spec) => ({
       name: spec.name, frame: view.frame(spec.bone), localPosition: new Vector3(...spec.pos).sub(new Vector3(...BONE_BY_NAME[spec.bone]!.head)),
-      localDirection: new Vector3(...spec.dir).normalize(), length: spec.length, progress: 0,
+      localDirection: new Vector3(...spec.dir).normalize(), length: STAY_TRAVEL, progress: 0,
     }));
     this.tongue = { name: 'tongue', frame: view.frame('tongue'), localPosition: new Vector3(0, -7.6, 0.75), localDirection: new Vector3(0, -0.55, 0.83).normalize(), length: 2.4, progress: 0 };
     player.setStays(this.available());
