@@ -77,17 +77,17 @@ export function createLabOverlays(probeCount: number, host: HTMLElement = docume
   const hud = document.createElement('div');
   hud.style.cssText = [
     'position:fixed',
-    'top:16px',
-    'right:16px',
+    'top:14px',
+    'right:14px',
     'z-index:500',
-    'padding:12px 16px',
-    'background:rgba(16,18,22,0.78)',
+    'padding:10px 14px',
+    'background:rgba(16,18,22,0.8)',
     'border:1px solid rgba(233,225,207,0.18)',
     'color:#e9e1cf',
-    'font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace',
-    'letter-spacing:0.03em',
+    'font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace',
+    'white-space:pre',
+    'letter-spacing:0.02em',
     'pointer-events:none',
-    'min-width:255px',
     'backdrop-filter:blur(4px)',
   ].join(';');
   host.appendChild(hud);
