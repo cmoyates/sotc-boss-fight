@@ -1,0 +1,266 @@
+import { Vector3 } from 'three';
+import type { CreatureMood, CreatureView, EventBus, PlayerView } from '../contracts';
+import { type Drive, type Gait, type Side } from './gait';
+import { clamp, smooth } from './ik';
+import type { Senses } from './senses';
+
+export const circuitDefault: number[][] = [
+  [-70, -120], [0, -135], [70, -110], [72, -20], [62, 60], [-10, 88], [-85, 72], [-128, 10], [-100, -60],
+];
+export const durations: Record<CreatureMood, number> = {
+  dormant: 14, patrol: Infinity, drink: 21, rest: 22, toll: 9, watchMoon: 19, curious: 17, inspect: 12,
+  wary: 8, brush: 10, shake: 6, stomp: 6, scrape: 18, reach: 10, stagger: 4.5, kneel: 19,
+  shelter: 11, surrender: Infinity, dying: 25, dead: Infinity,
+};
+export const tower = new Vector3(-125, 51, -98);
+const forwardTarget = new Vector3(), heading = new Vector3();
+const violent = new Set<CreatureMood>(['reach', 'shake', 'stomp', 'brush', 'scrape', 'inspect']);
+const armPattern = /Arm|forearm|hand|finger|thumb|clav/;
+const legPattern = /thigh|shin|foot|toes/;
+
+export class Brain {
+  readonly drive: Drive;
+  readonly params = { speed: 6, turn: 0, single: false, shuffle: false };
+  readonly attention = new Vector3();
+  readonly destination = new Vector3();
+  readonly target = new Vector3();
+  private forced: CreatureMood | null = null;
+  private sinceToll = 52;
+  private sinceKneel = 0;
+  private recovery = 0;
+  private nextStop = 22;
+  private stopIndex = 0;
+  private choice: CreatureMood = 'patrol';
+  private score = 0;
+  private approach = false;
+  private nextDrink = 0;
+  private nextRest = 0;
+  private inspecting = false;
+  private stampCount = 0;
+  private singleCount = 0;
+  private dying = 0;
+  private trip = 0;
+  private waterFound = false;
+  waypoint = 1;
+  elapsed = 0;
+  time = 0;
+  anticipation = 1;
+  action = 0;
+  side: Side = 'R';
+  location = '';
+  death = 0;
+  pull = 0;
+
+  constructor(readonly view: CreatureView, readonly events: EventBus, readonly gait: Gait,
+    readonly senses: Senses, readonly circuit: number[][]) {
+    this.drive = { heading: gait.heading.value, speed: 0, limp: false, stamp: null, kick: false, lock: false, single: false };
+    this.waypoint %= circuit.length;
+    this.attention.copy(gait.centre).addScaledVector(gait.forward, 60);
+    this.attention.y += 22;
+  }
+
+  force = (mood: CreatureMood | null) => {
+    this.forced = mood;
+    this.params.single = false;
+    this.enter(mood ?? 'patrol');
+  };
+
+  singleStep() {
+    this.force('patrol');
+    this.params.single = true;
+    this.singleCount = this.gait.stepCount;
+  }
+
+  private enter(to: CreatureMood) {
+    const { view, senses, gait } = this;
+    const from = view.mood;
+    if (violent.has(from)) this.recovery = 6 + (1 - view.distress) * 6;
+    view.mood = to;
+    this.elapsed = 0;
+    this.anticipation = 1.45 - 0.65 * view.distress;
+    this.location = senses.touch;
+    this.side = this.location.endsWith('L') ? 'L' : this.location.endsWith('R') ? 'R' :
+      heading.subVectors(senses.memory, gait.centre).dot(gait.lateral) > 0 ? 'L' : 'R';
+    if (to === 'toll') this.sinceToll = 0;
+    if (to === 'kneel') this.sinceKneel = 0;
+    if (to === 'inspect') this.inspecting = true;
+    if (to === 'shake') this.inspecting = false;
+    this.stampCount = gait.stepCount + (gait.active ? 1 : 0);
+    this.drive.heading = gait.heading.value;
+    if (from === to) return;
+    this.events.emit('creature/mood', { from, to });
+    const kind = to === 'curious' ? 'curious' : to === 'dying' ? 'lament' :
+      to === 'stagger' ? 'groan' : to === 'surrender' ? 'sigh' : to === 'shake' ? 'alarm' : null;
+    if (kind) this.events.emit('creature/voice', { kind, position: view.headPosition.clone() });
+  }
+
+  private offer(mood: CreatureMood, utility: number) {
+    if (utility > this.score) {
+      this.choice = mood;
+      this.score = utility;
+    }
+  }
+
+  private decide() {
+    const { view, senses, gait } = this;
+    const { awareness, distress, drawn, mood } = view;
+    if (mood === 'inspect' && this.elapsed >= durations.inspect && armPattern.test(senses.touch)) {
+      this.enter('shake');
+      return;
+    }
+    if (mood !== 'patrol' && this.elapsed < durations[mood]) return;
+    if (mood !== 'patrol') {
+      this.enter('patrol');
+      return;
+    }
+    if (this.elapsed < 1.8) return;
+    this.choice = 'patrol';
+    this.score = 0.28;
+    const towerDistance = Math.hypot(gait.centre.x - tower.x, gait.centre.z - tower.z);
+    const nearWater = Number.isFinite(gait.world.waterHeight(gait.centre.x, gait.centre.z));
+    if (gait.recovery > 0) this.offer('stagger', 2);
+    if (this.sinceToll > 66) this.offer('toll', 1.2);
+    if (drawn.knee && this.sinceKneel > 41) this.offer('kneel', 1.1);
+    if (this.time > this.nextRest && towerDistance < 43) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
+    if (nearWater && this.time > this.nextDrink) this.offer('drink', 0.82);
+    if (this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
+    if (this.recovery <= 0) {
+      if (!senses.touch) this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
+      else {
+        const aware = awareness + distress * 0.28;
+        if (armPattern.test(senses.touch)) this.offer(this.inspecting ? 'shake' : 'inspect', aware * 1.36);
+        if (legPattern.test(senses.touch)) this.offer('stomp', aware * (this.trip % 2 ? 0.8 : 1.3));
+        if (/yoke|head|neck|spine|chest/.test(senses.touch)) this.offer('reach', aware * 1.15);
+        this.offer('brush', aware);
+        this.offer('shake', distress * (this.trip % 3 ? 0.9 : 1.65));
+        if (drawn.shoulder) this.offer('shelter', this.trip % 3 === 1 ? 1.05 : 0.2);
+      }
+    }
+    if (this.choice === 'patrol') return;
+    this.trip++;
+    const chosen = this.choice as CreatureMood;
+    if (chosen === 'drink') this.nextDrink = this.time + 90;
+    if (chosen === 'rest' || chosen === 'scrape') this.nextRest = this.time + 95;
+    if (chosen === 'watchMoon' || chosen === 'dormant') {
+      this.stopIndex++;
+      this.nextStop = this.time + 39;
+    }
+    this.enter(chosen);
+  }
+
+  private seekWater() {
+    const { gait } = this;
+    this.approach = false;
+    if (!this.waterFound) {
+      this.waterFound = true;
+      this.destination.copy(gait.centre);
+      let best = Infinity;
+      for (let x = -140; x <= 85; x += 6) for (let z = -94; z <= 60; z += 6) {
+        const depth = gait.world.waterHeight(x, z) - gait.world.terrainHeight(x, z);
+        const distance = Math.hypot(gait.centre.x - x, gait.centre.z - z);
+        if (depth > 0 && depth < 1.5 && distance < best) {
+          this.destination.set(x, 0, z);
+          best = distance;
+        }
+      }
+    }
+    this.approach = Math.hypot(gait.centre.x - this.destination.x, gait.centre.z - this.destination.z) > 9;
+  }
+
+  private steer(x: number, z: number, speed: number) {
+    const { gait, drive } = this;
+    heading.set(x - gait.centre.x, 0, z - gait.centre.z).normalize();
+    for (const obstacle of gait.obstacles) {
+      const dx = obstacle.x - gait.centre.x, dz = obstacle.z - gait.centre.z;
+      const ahead = dx * heading.x + dz * heading.z;
+      const across = dx * heading.z - dz * heading.x;
+      const clearance = obstacle.radius + 15;
+      if (ahead > 0 && ahead < clearance + 18 && Math.abs(across) < clearance) {
+        const deflection = (across >= 0 ? -1 : 1) * (1 - Math.abs(across) / clearance) * 1.85;
+        const east = heading.x;
+        heading.x += heading.z * deflection;
+        heading.z -= east * deflection;
+        heading.normalize();
+      }
+    }
+    drive.heading = Math.atan2(heading.x, heading.z);
+    drive.speed = speed;
+  }
+
+  step(dt: number, player: PlayerView) {
+    const { view, drive, gait, params, senses } = this;
+    this.elapsed += dt;
+    this.time += dt;
+    this.sinceToll += dt;
+    this.sinceKneel += dt;
+    this.recovery -= dt;
+    this.pull *= Math.exp(-dt * 3);
+    const drawn = view.drawn;
+    view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (senses.touch ? 0.009 : -0.024)),
+      (drawn.knee ? 0.22 : 0) + (drawn.shoulder ? 0.37 : 0), 1);
+    if (drawn.tongue || this.forced === 'dying') {
+      this.dying += dt;
+      const state = this.dying >= 25 ? 'dead' : 'dying';
+      if (view.mood !== state) this.enter(state);
+    } else if (drawn.crown) {
+      this.seekWater();
+      const state = this.approach ? 'shelter' : 'surrender';
+      if (view.mood !== state) this.enter(state);
+    } else {
+      this.waterFound = this.approach = false;
+      this.dying = 0;
+      if (!this.forced && (view.mood === 'surrender' || view.mood === 'dead' || view.mood === 'dying')) this.enter('patrol');
+      if (!this.forced) this.decide();
+    }
+    const mood = view.mood;
+    this.death = mood === 'dead' ? 1 : smooth(this.dying / 25);
+    this.action = smooth((this.elapsed - this.anticipation) / 1.5) *
+      (this.forced ? 1 : smooth((durations[mood] - this.elapsed) / 2.4));
+    drive.limp = drawn.knee;
+    drive.lock = mood === 'dead' || (params.single && gait.stepCount > this.singleCount);
+    drive.single = params.single && !drive.lock;
+    drive.speed = 0;
+    drive.stamp = null;
+    drive.kick = false;
+    const origin = gait.centre;
+    if (this.approach) this.steer(this.destination.x, this.destination.z, 6);
+    else if (mood === 'patrol') {
+      if (this.forced) {
+        drive.heading += params.turn * dt;
+        drive.speed = params.shuffle ? 2 : params.speed;
+      } else {
+        const point = this.circuit[this.waypoint];
+        if (Math.hypot(point[0] - origin.x, point[1] - origin.z) < 14) this.waypoint = (this.waypoint + 1) % this.circuit.length;
+        const next = this.circuit[this.waypoint];
+        this.steer(next[0], next[1], params.speed);
+      }
+    } else if ((mood === 'stomp' || (mood === 'shake' && legPattern.test(this.location))) &&
+        this.elapsed > this.anticipation && gait.stepCount <= this.stampCount) {
+      drive.stamp = this.side;
+      drive.kick = mood === 'shake' || view.distress < 0.45;
+    } else if (mood === 'curious') {
+      const distance = Math.hypot(this.target.x - origin.x, this.target.z - origin.z);
+      this.steer(this.target.x, this.target.z, distance > 46 ? 3.5 : 0);
+    } else if (mood === 'rest' || mood === 'scrape') {
+      const distance = Math.hypot(tower.x - origin.x, tower.z - origin.z);
+      const approach = distance > (mood === 'rest' ? 28 : 17) && this.elapsed < 8;
+      this.steer(tower.x, tower.z, approach ? 4 : 0);
+      if (!approach && mood === 'scrape') drive.heading += Math.PI;
+    }
+    this.target.copy(this.forced || mood === 'surrender' ? player.position : senses.memory);
+    if (!this.forced) {
+      this.target.x += (1 - view.awareness) * 3 * Math.sin(this.trip);
+      this.target.z += (1 - view.awareness) * 3 * Math.cos(this.trip);
+    }
+    forwardTarget.copy(origin).addScaledVector(gait.forward, 65);
+    forwardTarget.y += 14;
+    if (mood === 'toll' || mood === 'watchMoon' || (mood === 'surrender' && this.elapsed % 18 > 9))
+      forwardTarget.set(190, 326, -925).add(origin);
+    else if (mood === 'inspect') forwardTarget.setFromMatrixPosition(view.boneMatrix('hand' + this.side));
+    else if (mood === 'curious' || mood === 'surrender' || mood === 'wary' || violent.has(mood))
+      forwardTarget.copy(this.target).addScaledVector(player.up, 1.3);
+    else if (mood === 'drink') forwardTarget.setFromMatrixPosition(view.boneMatrix('handR'));
+    this.attention.lerp(forwardTarget, 1 - Math.exp(-dt * (mood === 'surrender' ? 0.55 : 2)));
+    view.gazeTarget.copy(this.attention);
+  }
+}
