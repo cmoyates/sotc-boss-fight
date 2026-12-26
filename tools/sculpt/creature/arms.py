@@ -63,7 +63,7 @@ def build_forearm(side, seed):
         w = FORE.coords(p); s = w.s; q = along(p, w, 0); d = smin(w.d, np.linalg.norm(p - ELBOW.astype(F), axis=1) - 2.6, .4); d = smin(d, inter(w.d - .7 * smoothstep(4.6, 2.4, s), s - 5.0, 1.8 - s), .1); t = np.full(len(p), 9., F)
         for angle, sill, width, height in ((-36, 5.7, 1.1, 2.1), (-36, 9.4, 1.2, 2.4), (-98, 9.4, 1.2, 2.4), (150, 5.7, 1.1, 2.2), (150, 9.4, 1.1, 2.3), (-150, 9.4, 1.0, 2.2), (112, 9.4, .9, 2.0)):
             f = along(p, w, angle); cut_ = arch(f, 0, sill, width, height, .8); d = carve(d, cut_, .04); t = np.minimum(t, carve(hood(f, 0, sill, width, height), cut_, .02))
-        d = dress(p, d, w.theta * 2.4, s, seed, .78, 1.4)
+        ball = smoothstep(13.6, 14.6, s); d = dress(p, d, w.theta * 2.4, s, seed, .78, 1.4, flat=ball) + bearing(p, ELBOW, seed) * ball
         x, _ = fold(w.theta * 2.6, 1.02); t = np.minimum(t, inter(np.abs(x) - .28, np.abs(w.d - .72) - .2, np.abs(s - 2.25) - .62)); t = np.minimum(t, course_moulding(q, 3.1, .85, .4)); t = np.minimum(t, course_moulding(q, 5.1, .32, .45)); t = np.minimum(t, course_moulding(q, 12.9, .3, .5))
         for angle, k in ((-66, 1.0), (-126, .85), (178, .7)): t = np.minimum(t, bitten(p, flyer(along(p, w, angle), 0, .36, [(4.4, .3 * k), (6.2, .9 * k), (9.4, 1.75 * k), (12.0, 1.5 * k), (13.6, .3)], [(5.6, 8.2), (8.7, 12.0)]), seed + int(angle), 3, .9, .58))
         shelf = ledge(q, 9.3, .75, .32, seed, .4, 1.2); t = np.minimum(t, np.where(np.abs(along(p, w, WALK)[:, 0]) > 1.3, shelf, 9.))

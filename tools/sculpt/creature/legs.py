@@ -28,7 +28,7 @@ def build_shin(side, seed):
         # balcony on a corbelled half-cone
         disc = np.hypot(p[:, 0] - 6.75, (p[:, 2] + .15) * .95) - 3.0; cone = inter(disc + np.clip((PLATFORM_Y - .5 - y) * .85, 0, 9), y - PLATFORM_Y + .3, PLATFORM_Y - 3.4 - y); d = smin(d, cone, .15)
         d, frames = openings(p, w, d, ((36, 5.95, 1.05, 2.05), (-92, 6.0, 1.3, 2.6), (92, 8.5, 1.2, 2.7), (-28, 8.5, 1.05, 2.3), (160, 8.5, 1.0, 2.05)))
-        d = dress(p, d, w.theta * 2.4, y, seed, .78, 1.45)
+        ball = smoothstep(13.2, 13.9, y); d = dress(p, d, w.theta * 2.4, y, seed, .78, 1.45, flat=ball) + bearing(p, KNEE, seed) * ball
         t = frames
         # openwork calf: big webs behind, lighter ones outside and in front
         t = np.minimum(t, bitten(p, flyer(wall(p, w, -58), 0, .36, [(5.5, .9), (7.2, 1.7), (9.6, 2.15), (11.6, 1.3), (13.0, .2)], [(6.3, 8.3), (8.75, 11.2)]), seed + 1, 3, .9, .62))
