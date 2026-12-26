@@ -1,5 +1,6 @@
 export type QualityPreset = 'high' | 'medium' | 'low';
 export type FilmGrainMotion = 'animated' | 'still' | 'off';
+export type MotionBlur = 'off' | 'low' | 'full';
 export type HoldOrToggle = 'hold' | 'toggle';
 export type AutoAlignMode = 'gamepad' | 'always' | 'off';
 
@@ -23,6 +24,7 @@ export interface GameSettings {
   quality: QualityPreset;
   renderScale: number; // 0.5..1.0
   filmGrain: FilmGrainMotion;
+  motionBlur: MotionBlur;
 }
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   quality: 'high',
   renderScale: 1.0,
   filmGrain: 'animated',
+  motionBlur: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'off' : 'low',
 });
 
 export interface SettingsChangeEvent {
@@ -105,6 +108,8 @@ function sanitize(raw: Partial<GameSettings>): GameSettings {
     quality,
     renderScale: clamp(Number.isFinite(raw.renderScale) ? raw.renderScale! : DEFAULT_SETTINGS.renderScale, 0.5, 1.0),
     filmGrain,
+    motionBlur: raw.motionBlur === 'off' || raw.motionBlur === 'low' || raw.motionBlur === 'full'
+      ? raw.motionBlur : DEFAULT_SETTINGS.motionBlur,
   };
 }
 

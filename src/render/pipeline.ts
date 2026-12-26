@@ -17,7 +17,7 @@ export { BODY_COUNT };
 
 const halton = (index: number, base: number) => { let f = 1, r = 0; for (let i = index; i > 0; i = Math.floor(i / base)) { f /= base; r += f * (i % base); } return r; };
 
-export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; reflections: boolean; grain: number }
+export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; reflections: boolean; grain: number; motionBlur: number }
 
 export class Pipeline {
   /** Opaque world. */
@@ -28,7 +28,7 @@ export class Pipeline {
   readonly effectScene = new Scene();
   readonly shadows = new Shadows();
   readonly sky: Sky;
-  readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1 };
+  readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1, motionBlur: 0 };
   /** Saturation, contrast, warmth of the highlights, light from the eye. */
   readonly grade = new Vector4(1.17, 1.18, 1, 0);
   fade = 1; /** Lids closing over the picture, 0 open to 1 shut. */ lids = 0; exposureBias = 0.25;
