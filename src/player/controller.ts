@@ -47,6 +47,8 @@ const rayHit = makeHit(), rayHit2 = makeHit(), nearHit = makeHit(), probeHit = m
 const LINGER = 0.4;
 const hangingWay = new Vector3(), clearFrom = new Vector3(), clearWay = new Vector3();
 /** Metres by which rock pushes a hanging body per solver round, and metres per second it may gain by it in one step. */
+/** Heights along the body and the room each needs while it goes over an edge, and how fast it can be pushed aside, in m/s. */
+const BODY_ROOM = [[0.95, 0.15], [1.25, 0.2], [1.6, 0.17]] as const, VAULT_GIVE = 4;
 const SQUEEZE = 0.012, SQUEEZED_SPEED = 0.6;
 /** A body that lies flat (its up vector this level) beside or above its hold for this many seconds does not hang: it is swung under the hold, or climbs where there is no room. */
 const LYING = 0.3, LYING_TIME = 0.25;
@@ -961,7 +963,7 @@ export class PlayerController {
     return true;
   }
 
-  private startVault(kind: VaultKind, frame: MovingFrame | null, edge: Vector3, end: Vector3, duration: number, height: number): void {
+  private startVault(kind: VaultKind, frame: MovingFrame | null, edge: Vector3, end: Vector3, duration: number, height: number): void { this.vaultAside.set(0, 0, 0);
     this.setMode('vault'); this.vaultRound = false; this.vaultCatch = false;
     this.vaultKind = kind; this.vaultProgress = 0; this.vaultDuration = duration; this.vaultFrame = frame; this.vaultHeight = height;
     this.frame = frame; this.hasSupport = false; this.ledge = false;
@@ -996,9 +998,10 @@ export class PlayerController {
       const a = (v5.y - v3.y - (top - v3.y) / peak) / (1 - peak), b = (top - v3.y) / peak - a * peak;
       this.position.set(lerp(v3.x, v5.x, t), v3.y + b * t + a * t * t, lerp(v3.z, v5.z, t));
     }
+    this.up.lerp(WORLD_UP, approach(14, dt)).normalize();
+    this.keepVaultClear(dt, t);
     this.trackFrame(dt, this.position);
     this.velocity.copy(this.position).sub(this.previousPosition).divideScalar(dt);
-    this.up.lerp(WORLD_UP, approach(14, dt)).normalize();
     this.relativeVelocity.copy(this.velocity).sub(this.frameVelocityNow);
     this.crouch = lerp(this.crouch, this.vaultKind === 'mantle' ? 0.8 : 0.3, approach(12, dt));
     if (t < 1) return;
@@ -1019,6 +1022,20 @@ export class PlayerController {
       if (this.vaultKind === 'vault') { this.landings++; this.landingImpact = 3; this.landedRolling = false; }
     } else { this.velocity.y -= 1; this.leaveGround(); }
   }
+
+  /** The way over is planned from the feet; hips, chest and head bend it outwards where the rock bulges into it, and it settles back behind. */
+  private keepVaultClear(dt: number, t: number): void {
+    const aside = this.vaultAside, frame = this.vaultFrame; aside.multiplyScalar(Math.exp(-(t > 0.8 ? 16 : 5) * dt));
+    v0.copy(aside); if (frame) v0.transformDirection(frame.matrix).multiplyScalar(aside.length()); this.position.add(v0); v3.set(0, 0, 0);
+    if (t < 0.85) for (const [above, radius] of BODY_ROOM) {
+      v4.copy(this.position).addScaledVector(this.up, above).add(v3);
+      if (this.world.closestSurface(v4, 0.6, rayHit) && rayHit.distance < radius) v3.addScaledVector(rayHit.normal, radius - rayHit.distance);
+    }
+    const push = v3.length(); if (push < 1e-4) return;
+    v3.multiplyScalar(Math.min(1, (VAULT_GIVE * dt) / push)); this.position.add(v3); aside.copy(v0).add(v3); if (aside.length() > 0.6) aside.setLength(0.6);
+    if (frame) { const size = aside.length(); aside.transformDirection(frame.inverse).multiplyScalar(size); }
+  }
+  private readonly vaultAside = new Vector3();
 
   /** Finds a graspable edge in front of the head and shoulders, and takes it. */
   private tryLedge(): boolean {
@@ -1062,11 +1079,12 @@ export class PlayerController {
         const t = k / 7, across = via ? t : smoothstep(0.4, 1, t), rise = via ? t : smoothstep(0, 0.74, t), left = 1 - t;
         if (via) way.copy(from).multiplyScalar(left * left).addScaledVector(via, 2 * left * t).addScaledVector(end, t * t);
         else way.set(lerp(from.x, end.x, across), lerp(from.y, end.y, rise), lerp(from.z, end.z, across));
-        way.addScaledVector(this.up, above * (1 - t)); way.y += above * t; way.sub(probe);
+        const tilted = Math.exp(-9 * t); way.addScaledVector(this.up, above * tilted); way.y += above * (1 - tilted); way.sub(probe); // upright long before it is over
         const distance = way.length(); if (distance < 1e-3) continue;
         const enters = this.world.raycast(probe, way.divideScalar(distance), distance, rayHit2); probe.addScaledVector(way, distance);
         // Brushing past a bump is climbing; going into the rock is not.
-        if (enters && !(this.world.closestSurface(probe, 0.5, rayHit2) && rayHit2.distance > -0.12)) return this.noOtherWay();
+        if (!enters) continue; const depth = this.world.closestSurface(probe, 0.5, rayHit2) ? -rayHit2.distance : 1;
+        if (depth > 0.2) return depth < 0.5 && this.noOtherWay(); // the body bends this much out of the way as it goes
       }
     }
     return true;
@@ -1391,7 +1409,7 @@ export class PlayerController {
     }
     if (!lost) return false;
     this.wandered = 0; this.wanderMark.copy(this.ballLocal);
-    let best = 0.4, first = 0;
+    let best = 0.4, first = 0, leads = false;
     for (let i = 0; i < 9; i++) {
       const angle = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.62;
       if (flatten(way.copy(wantedWay), normal).lengthSq() < 1e-4) return false;
@@ -1403,13 +1421,13 @@ export class PlayerController {
       for (let leg = i ? 0.8 : far; leg <= far + 0.01; leg = leg < 1 ? 1.7 : leg < far ? far : far + 1) {
         let gain = this.crawler.lookAhead(centre, normal, way, goal, far, leg) - 0.12 * Math.abs(angle) - 0.03 * leg;
         // Twice without an answer: anywhere else is a better place to try from.
-        if (this.fruitless > 1) gain += 0.4 * this.crawler.travelled;
-        if (gain > best) { best = gain; first = leg; bestWay.copy(way); }
+        const ahead = gain > best; if (this.fruitless > 1) gain += Math.min(0.2 * this.fruitless, 1.4) * this.crawler.travelled;
+        if (gain > best) { best = gain; first = leg; bestWay.copy(way); leads = ahead; }
       }
     }
     if (first > 0) {
       this.detour.copy(bestWay); if (this.frame) this.detour.transformDirection(this.frame.inverse);
-      this.detourTime = first * 0.55; this.fruitless = 0; return false;
+      this.detourTime = first * 0.55; this.fruitless = leads ? 0 : this.fruitless + 1; return false;
     }
     this.fruitless++;
     v3.crossVectors(goal, normal); if (v3.lengthSq() < 0.01) v3.crossVectors(wantedWay, normal); v3.normalize();

@@ -714,7 +714,7 @@ export class PlayerAnimator {
     if (mode === 'climb') this.centre.addScaledVector(facing, 0.07 * this.tuck).addScaledVector(up, -0.07 * this.tuck).add(this.sway.value);
 
     if (mode === 'climb') this.leanToRock(dt, changed);
-    this.keepHeadClear(dt, mode === 'climb' || mode === 'hang');
+    this.keepHeadClear(dt, mode === 'climb' || mode === 'hang' || mode === 'vault');
     this.keepRootContinuous(dt, changed);
 
     // --- lean: put the centre of mass where the next moment needs it
