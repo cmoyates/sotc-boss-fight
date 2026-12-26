@@ -55,7 +55,7 @@ const SQUEEZE = 0.012, SQUEEZED_SPEED = 0.6;
 /** A body that lies flat (its up vector this level) beside or above its hold for this many seconds does not hang: it is swung under the hold, or climbs where there is no room. */
 const LYING = 0.3, LYING_TIME = 0.25;
 const DOWN = new Vector3(0, -1, 0);
-const ball = new Vector3(), goal = new Vector3(), way = new Vector3(), wantedWay = new Vector3(), bestWay = new Vector3();
+const ball = new Vector3(), goal = new Vector3(), way = new Vector3(), wantedWay = new Vector3();
 const launch = new Vector3(), exit = new Vector3(), lip = new Vector3(), beyond = new Vector3();
 
 export class PlayerController {
@@ -1147,7 +1147,7 @@ export class PlayerController {
   private storeBall(centre: Vector3): void { this.ballLocal.copy(centre); if (this.frame) this.ballLocal.applyMatrix4(this.frame.inverse); }
   /** A new climb starts with no memory; going from wall to ceiling and back is still the same climb. */
   private resetProgress(): void {
-    this.stalled = 0; this.climbMark.set(1e3, 0, 0); this.overhangTime = 0;
+    this.stalled = 0; this.climbMark.set(1e3, 0, 0); this.overhangTime = 0; this.lookTurn = -1;
     if (this.mode === 'climb' || this.mode === 'hang' || this.mode === 'vault') return;
     this.wandered = 0; this.detourTime = 0; this.wanderFrame = null;
   }
@@ -1319,7 +1319,7 @@ export class PlayerController {
       if (stick > 0.3 && this.handLoose < 0.5 && this.shaken < 0.35 && this.lookForAWay(dt, ball, normal)) return;
     } else {
       if (pushed && this.shovedOff(dt, ball, normal, up)) return;
-      this.stalled = 0; this.wandered = 0; this.climbMark.set(1e3, 0, 0);
+      this.stalled = 0; this.wandered = 0; this.climbMark.set(1e3, 0, 0); this.lookTurn = -1;
       // At rest nothing is re-queried, so nothing can drift. Only the body's up settles.
       v3.copy(WORLD_UP); flatten(v3, normal);
       if (v3.length() > 0.35) {
@@ -1417,52 +1417,63 @@ export class PlayerController {
     return pushed;
   }
 
+  /** The search under way: which look comes next (-1: none), how far they go, and the best so far, its direction local to the surface. */
+  private lookTurn = -1; private lookFar = 0; private lookBest = 0; private lookFirst = 0; private lookLeads = false; private readonly lookWay = new Vector3();
   /**
    * Boxed in, or going round in circles: look a couple of metres along other directions, and if none of them leads anywhere make
-   * one long reach for the best hold around. `goal` is where the stick wants to go in the world.
+   * one long reach for the best hold around. `goal` is where the stick wants to go in the world. One look per step: all of them
+   * at once would hold up the picture for three frames, and nobody misses a fifth of a second in a dead end.
    */
   private lookForAWay(dt: number, centre: Vector3, normal: Vector3): boolean {
     if (this.wanderFrame !== this.frame) {
       if (this.wanderFrame === null) { this.wandered = 0; this.wanderMark.copy(this.ballLocal); }
       else { this.wanderMark.applyMatrix4(this.wanderFrame.matrix); if (this.frame) this.wanderMark.applyMatrix4(this.frame.inverse); }
-      this.wanderFrame = this.frame; this.climbMark.copy(this.ballLocal); this.stalled = 0;
+      this.wanderFrame = this.frame; this.climbMark.copy(this.ballLocal); this.stalled = 0; this.lookTurn = -1;
     }
     this.stalled += dt; this.wandered += dt;
-    let lost = false, far = 2.6;
-    if (this.stalled > STALL_PATIENCE) {
-      lost = this.climbMark.distanceTo(this.ballLocal) < 0.05;
-      this.climbMark.copy(this.ballLocal); this.stalled = 0;
-    }
-    if (this.wandered > DETOUR_PATIENCE) {
-      v3.copy(this.ballLocal).sub(this.wanderMark); if (this.frame) v3.applyQuaternion(turn.setFromRotationMatrix(this.frame.matrix));
-      if (v3.dot(goal) < 0.22) { lost = true; far = 5; } this.wanderMark.copy(this.ballLocal); this.wandered = 0;
-    }
-    if (!lost) return false;
-    this.wandered = 0; this.wanderMark.copy(this.ballLocal);
-    let best = 0.4, first = 0, leads = false;
-    for (let i = 0; i < 9; i++) {
-      const angle = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.62;
-      if (flatten(way.copy(wantedWay), normal).lengthSq() < 1e-4) return false;
-      way.normalize(); v3.crossVectors(way, normal).normalize();
-      way.multiplyScalar(Math.cos(angle)).addScaledVector(v3, Math.sin(angle)); flatten(way, normal);
-      if (way.lengthSq() < 0.01) continue;
-      way.normalize();
-      // Either all the way in that direction, or a little of it and then on as before.
-      for (let leg = i ? 0.8 : far; leg <= far + 0.01; leg = leg < 1 ? 1.7 : leg < far ? far : far + 1) {
-        let gain = this.crawler.lookAhead(centre, normal, way, goal, far, leg) - 0.12 * Math.abs(angle) - 0.03 * leg;
-        // Twice without an answer: anywhere else is a better place to try from.
-        const ahead = gain > best; if (this.fruitless > 1) gain += Math.min(0.2 * this.fruitless, 1.4) * this.crawler.travelled;
-        if (gain > best) { best = gain; first = leg; bestWay.copy(way); leads = ahead; }
+    if (this.lookTurn < 0) {
+      let lost = false, far = 2.6;
+      if (this.stalled > STALL_PATIENCE) {
+        lost = this.climbMark.distanceTo(this.ballLocal) < 0.05;
+        this.climbMark.copy(this.ballLocal); this.stalled = 0;
       }
+      if (this.wandered > DETOUR_PATIENCE) {
+        v3.copy(this.ballLocal).sub(this.wanderMark); if (this.frame) v3.applyQuaternion(turn.setFromRotationMatrix(this.frame.matrix));
+        if (v3.dot(goal) < 0.22) { lost = true; far = 5; } this.wanderMark.copy(this.ballLocal); this.wandered = 0;
+      }
+      if (!lost) return false;
+      this.lookTurn = 0; this.lookFar = far; this.lookBest = 0.4; this.lookFirst = 0; this.lookLeads = false;
     }
-    if (first > 0) {
-      this.detour.copy(bestWay); if (this.frame) this.detour.transformDirection(this.frame.inverse);
-      this.detourTime = first * 0.55; this.fruitless = leads ? 0 : this.fruitless + 1; return false;
+    if (this.lookTurn > 24) return this.lookForAReach(centre, normal);
+    // Nine directions, each all the way (only this for straight on), or a little of it and then on as before.
+    const look = this.lookTurn++, i = Math.ceil(look / 3), far = this.lookFar, leg = look === 0 ? far : [0.8, 1.7, far][(look - 1) % 3]!;
+    const angle = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.62;
+    if (flatten(way.copy(wantedWay), normal).lengthSq() < 1e-4) { this.lookTurn = -1; return false; }
+    way.normalize(); v3.crossVectors(way, normal).normalize();
+    way.multiplyScalar(Math.cos(angle)).addScaledVector(v3, Math.sin(angle)); flatten(way, normal);
+    if (way.lengthSq() > 0.01) {
+      way.normalize();
+      let gain = this.crawler.lookAhead(centre, normal, way, goal, far, leg) - 0.12 * Math.abs(angle) - 0.03 * leg;
+      // Twice without an answer: anywhere else is a better place to try from.
+      const ahead = gain > this.lookBest; if (this.fruitless > 1) gain += Math.min(0.2 * this.fruitless, 1.4) * this.crawler.travelled;
+      if (gain > this.lookBest) { this.lookBest = gain; this.lookFirst = leg; this.lookLeads = ahead; this.lookWay.copy(way); if (this.frame) this.lookWay.transformDirection(this.frame.inverse); }
     }
-    this.fruitless++;
+    if (look < 24) return false;
+    if (this.lookFirst > 0) {
+      this.endLook();
+      this.detour.copy(this.lookWay); this.detourTime = this.lookFirst * 0.55; this.fruitless = this.lookLeads ? 0 : this.fruitless + 1; return false;
+    }
+    this.fruitless++; this.lookBest = 0; return false;
+  }
+  private endLook(): void { this.lookTurn = -1; this.stalled = 0; this.wandered = 0; this.climbMark.copy(this.ballLocal); this.wanderMark.copy(this.ballLocal); }
+  /** Nothing to crawl to: seven steps each try one direction for a long reach, and the eighth goes the best way, measured from where everything is by then. */
+  private lookForAReach(centre: Vector3, normal: Vector3): boolean {
+    const turn = this.lookTurn++ - 28, last = turn > 3; if (last) this.endLook();
+    if (last && this.lookBest === 0) return false;
     v3.crossVectors(goal, normal); if (v3.lengthSq() < 0.01) v3.crossVectors(wantedWay, normal); v3.normalize();
-    if (!this.crawler.longReach(centre, normal, goal, v3, this.fruitless > 1 ? 1.9 : 1.3, this.frame)) return false;
-    return this.reachAcross(this.crawler.reached, this.crawler.reachedNormal, this.crawler.hold);
+    const gain = this.crawler.longReach(centre, normal, goal, v3, this.fruitless > 1 ? 1.9 : 1.3, this.frame, last ? this.lookFirst : turn);
+    if (!last) { if (gain > this.lookBest) { this.lookBest = gain; this.lookFirst = turn; } return false; }
+    return gain > 0 && this.reachAcross(this.crawler.reached, this.crawler.reachedNormal, this.crawler.hold);
   }
 
   /** One long stretch, body swinging after the hand, to a hold that cannot be crawled to. */
@@ -1781,7 +1792,7 @@ export class PlayerController {
     this.climbVelocity.lerp(v3.multiplyScalar(0.95 * pull * (1 - this.handLoose) * (1 - 0.94 * this.shaken)), approach(9, dt));
     if (this.wish.lengthSq() > 0.05) this.facing.lerp(v3.copy(this.wish).normalize(), approach(3.5, dt));
     const speed = this.climbVelocity.length();
-    if (speed < 0.02 && this.wish.lengthSq() < 0.05) { this.stalled = 0; return false; }
+    if (speed < 0.02 && this.wish.lengthSq() < 0.05) { this.stalled = 0; this.lookTurn = -1; return false; }
     this.climbPhase += (speed * dt) / 0.44;
     this.ballWorld(ball); this.giveWay(ball, dt);
     goal.copy(this.wish); if (this.input.moveY > 0.3) goal.addScaledVector(WORLD_UP, 0.9); goal.normalize();

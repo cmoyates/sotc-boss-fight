@@ -142,10 +142,13 @@ export class Crawler {
   travelled = 0;
   readonly reached = new Vector3(); readonly reachedNormal = new Vector3();
 
-  /** A free ball position with a hold within `reach`, as far as possible along `goal`, that can be got to in one long stretch. */
-  longReach(centre: Vector3, smooth: Vector3, goal: Vector3, side: Vector3, reach: number, frame: MovingFrame | null): boolean {
+  /**
+   * A free ball position with a hold within `reach` that can be got to in one long stretch, `turn` (-3 to 3) sideways steps off the way to `goal`.
+   * Returns how far it gets along `goal`, or 0 when there is none.
+   */
+  longReach(centre: Vector3, smooth: Vector3, goal: Vector3, side: Vector3, reach: number, frame: MovingFrame | null, turn: number): number {
     let best = 0.3, found = false;
-    for (let turn = -3; turn <= 3; turn++) {
+    {
       const angle = turn * 0.42;
       for (let far = 0.5; far <= reach; far += 0.2) {
         for (let out = -0.25; out < 0.8; out += 0.25) {
@@ -165,6 +168,6 @@ export class Crawler {
         }
       }
     }
-    return found;
+    return found ? best : 0;
   }
 }

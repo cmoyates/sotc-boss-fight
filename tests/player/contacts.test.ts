@@ -4,8 +4,8 @@ import { scrub, survey, type ContactResult } from './contacts';
 /** Hands and feet stay where they are put, on the real creature, as drawn. Run contacts.ts itself for the full tables. */
 const quantile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))] ?? 0;
 
-/** Fewer climbers than this measure luck: with 18, the same stone passed and failed from one build to the next. */
-const STARTS = 72;
+/** Fewer climbers than this measure luck: with 18, and once with 72, the same stone passed and failed from one build to the next. */
+const STARTS = 144;
 
 for (const doing of ['standing', 'walking', 'shaking'] as const) {
   describe(`climbing the ${doing} creature`, () => {

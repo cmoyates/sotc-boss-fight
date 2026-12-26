@@ -15,3 +15,8 @@ test('a display at 60 that misses one frame in ten gets fewer pixels', () => {
   run(r, (scale) => (scale === 1 && ++frame % 10 === 0 ? 2 / 60 : 1 / 60), 10); expect(r.scale).toBeLessThan(1); expect(r.scale).toBeGreaterThan(0.85);
 });
 test('a hitch now and then is not a slow machine', () => { const r = new AdaptiveResolution(); let frame = 0; expect(run(r, () => (++frame % 100 === 0 ? 0.12 : 1 / 60), 120)).toBe(0); });
+test('one bad second changes nothing, and a bad patch is made good in time', () => {
+  const r = new AdaptiveResolution(); run(r, () => 1 / 60, 10);
+  expect(run(r, () => 1 / 45, 1)).toBe(0); expect(run(r, () => 1 / 60, 10)).toBe(0);
+  run(r, () => 1 / 45, 5); expect(r.scale).toBeLessThan(1); run(r, () => 1 / 60, 120); expect(r.scale).toBe(1);
+});
