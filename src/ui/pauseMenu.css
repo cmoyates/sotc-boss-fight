@@ -404,3 +404,13 @@
     gap: 0.4rem;
   }
 }
+
+/* Short windows: tighter rows, so that the rail never reaches the footer. */
+@media (max-height: 720px) {
+  .toll-pause-root { padding-top: 5vh; padding-bottom: 4vh; }
+  .toll-pause-header { padding-bottom: 0.7rem; }
+  .toll-pause-body { padding: 2vh 0; }
+  .toll-pause-nav { gap: 0; }
+  .toll-pause-nav-item { padding-top: min(0.5rem, 1vh); padding-bottom: min(0.5rem, 1vh); }
+  .toll-pause-nav-divider { margin: 1vh 0; }
+}
