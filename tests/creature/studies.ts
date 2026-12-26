@@ -5,7 +5,7 @@ import { dt, fixture } from './fixture';
 export const studies: [CreatureMood, number, Stay?][] = [
   ['dormant', 7], ['patrol', 4.3], ['drink', 12], ['rest', 11], ['toll', 4.6], ['watchMoon', 7],
   ['curious', 9], ['inspect', 7], ['wary', 4], ['brush', 5.6], ['shake', 2.85], ['stomp', 3.4],
-  ['scrape', 13], ['reach', 6], ['stagger', 1.4], ['kneel', 9], ['shelter', 6], ['surrender', 10],
+  ['scrape', 13], ['reach', 6], ['stagger', 3.1], ['kneel', 9], ['shelter', 6], ['surrender', 10],
   ['dying', 14], ['dead', 12], ['patrol', 8, 'knee'], ['patrol', 8, 'shoulder'],
   ['patrol', 10, 'crown'], ['patrol', 37, 'tongue'],
 ];

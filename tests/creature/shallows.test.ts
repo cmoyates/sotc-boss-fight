@@ -4,6 +4,8 @@ import layout from '../../public/assets/layout.json';
 import { loadSculpt } from '../../src/core/tmsh';
 import { sides } from '../../src/creature/gait';
 import { shallows } from '../../src/creature/shallows';
+import { createEmptyInputFrame } from '../../src/input';
+import { createPlayer, type Player } from '../../src/player';
 import { makeHit } from '../../src/physics/world';
 import { MOON_DIRECTION } from '../../src/render/globals';
 import { loadTerrain } from '../../src/world/terrainData';
@@ -60,6 +62,53 @@ test('twelve moving circuit starts converge on one kneel with a rideable yoke an
   console.log({ earliest, latest, peak });
   expect(peak).toBeLessThan(40);
 }, 30000);
+
+test('a resting rider recovers on the yoke, then descends via the left hand without injury', () => {
+  let rider: Player;
+  const { creature, world, events, gait, rig } = fixture(source.height, {
+    circuit: layout.circuit, obstacles: layout.obstacles, player: () => rider.view,
+  });
+  world.terrain = source;
+  rider = createPlayer({ world, events, scene: null });
+  rider.teleport(new Vector3(18, 26, 232), 0);
+  creature.attachParts(sculpt);
+  creature.setDrawn('knee');
+  creature.setDrawn('shoulder');
+  for (let tick = 0; tick < 660; tick++) creature.step(dt);
+
+  const start = new Vector3(4, 6.5, -3).applyMatrix4(creature.view.boneMatrix('yoke'));
+  const down = new Vector3(0, -1, 0), hit = makeHit();
+  world.raycast(start.addScaledVector(down, -12), down, 55, hit);
+  expect(hit.frame?.id).toBe('yoke');
+  rider.teleport(hit.point.clone().addScaledVector(down, -0.04), 0);
+  rider.controller.stamina = 0.25;
+  creature.setDrawn('crown');
+  const input = createEmptyInputFrame(), direction = new Vector3();
+  const visited = new Set<string>();
+  let injuries = 0;
+  events.on('player/hurt', () => injuries++);
+  for (let tick = 0; tick < 69 / dt; tick++) {
+    creature.step(dt);
+    // Rest through the walk. When the head has lowered, aim back at the
+    // cupped palm, follow the fingers forward and jump off the last knuckle.
+    const position = rider.view.position;
+    direction.copy(rig.bones.handL.position).addScaledVector(gait.forward, 3).sub(position);
+    if (tick > 60 * 120 + 10) input.moveY = 0.65;
+    input.jump = position.y < 4.5 && position.y > 3;
+    rider.step(dt, input, position.y > 14 ? Math.atan2(-direction.x, -direction.z) : gait.heading.value + Math.PI);
+    const support = rider.view.support?.frame;
+    if (support) visited.add(support.id);
+    if (tick === 50 * 120) {
+      expect(support?.id).toBe('yoke');
+      expect(rider.view.stamina).toBe(1);
+    }
+  }
+  expect(visited.has('handL')).toBe(true);
+  expect(rider.view.mode).toBe('ground');
+  expect(rider.view.support?.frame).toBeNull();
+  expect(injuries).toBe(0);
+  creature.dispose();
+});
 
 test('the Tenor waits if the player steps into an already planned print', () => {
   const { player, creature, gait } = journey(0);

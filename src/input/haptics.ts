@@ -178,6 +178,24 @@ export function createHaptics(options: HapticsOptions): HapticsSystem {
     }),
   );
 
+  // Struck by hand, the bell comes back up the arm: a crack, then the long beating hum of the bronze.
+  unsubs.push(
+    events.on('world/bellStruck', (e) => {
+      const { scale } = distanceAtten(e.position, 14, 120, 0.5);
+      if (scale < 0.02) return;
+      trigger({ strong: scale, weak: scale, attack: 0.004, hold: 0.05, decay: 0.18 });
+      for (let i = 0; i < 6; i++) trigger({ strong: scale * 0.55 * 0.7 ** i, weak: scale * 0.42 * 0.74 ** i, attack: 0.12, hold: 0.06, decay: 0.34, delay: 0.16 + i * 0.42 });
+    }),
+  );
+
+  unsubs.push(
+    events.on('world/debrisImpact', (e) => {
+      const { scale, delay } = distanceAtten(e.position, 9, 70, 0.4), amp = clamp01(Math.min(1, (e.mass / 6000) ** 0.35 * (e.speed / 12)) * scale);
+      if (amp < 0.06) return;
+      trigger({ strong: amp * 0.8, weak: amp * 0.35, attack: 0.006, hold: 0.02, decay: 0.12 + amp * 0.12, delay });
+    }),
+  );
+
   unsubs.push(
     events.on('creature/toll', (e) => {
       const { scale, delay } = distanceAtten(e.position, 95, 340, 0.65);

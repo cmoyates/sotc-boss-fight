@@ -30,7 +30,8 @@ void main() {
   vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5; ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998); vec3 reflection = textureLod(uReflection, ruv, 0.0).rgb;
   float nv = saturate(dot(n, view)); float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0); fresnel = mix(fresnel, fresnel * 0.86, saturate(length(slope) * 3.0)); vec3 h = normalize(view + uSunDirection); float glint = ggxD(saturate(dot(n, h)), 0.055 + 0.05 * g) * 0.030;
   vec3 color = mix(body, reflection, fresnel) + uSunColor * min(glint, 9.0) * shadow * fresnel * 1.6;
-  float shore = smoothstep(0.055, 0.0, depth) * (0.35 + 0.65 * smoothstep(0.35, 0.7, texture(uDetail, vWorld.xz * 0.5 - WIND_DIR * uWindTime * 0.06).b)); float foam = saturate(ripple.b * smoothstep(0.30, 0.62, texture(uDetail, vWorld.xz * 0.27 + slope).b + ripple.b * 0.35)) * 0.75 + shore * 0.25;
+  float shore = smoothstep(0.055, 0.0, depth) * (0.35 + 0.65 * smoothstep(0.35, 0.7, texture(uDetail, vWorld.xz * 0.5 - WIND_DIR * uWindTime * 0.06).b)); // Foam is lace: however much there is, half of the water still shows through, and it opens into holes as it dies.
+  float lace = texture(uDetail, vWorld.xz * 0.31 + slope).b * 0.55 + texture(uDetail, vWorld.zx * 1.17 - slope * 0.6).b * 0.45, gate = mix(0.74, 0.47, sqrt(ripple.b)); float foam = smoothstep(gate, gate + 0.11, lace) * saturate(ripple.b * 2.6) * 0.72 + shore * 0.25;
   color = mix(color, vec3(0.62, 0.62, 0.58) * (uSunColor * 0.20 * shadow + ambientLight(vec3(0, 1, 0)) * 0.85), foam);
   outColor = vec4(color, 0.0); outNormalVelocity = vec4(octEncode(n), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
 }`;

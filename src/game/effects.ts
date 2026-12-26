@@ -30,7 +30,8 @@ export class WorldEffects {
     events.on('creature/toll', ({ position, strength }) => this.gust(position.x, position.z, 4, 1.15 * strength, 62));
     events.on('world/bellStruck', ({ position }) => {
       this.gust(position.x, position.z, 6, 1.5, 55);
-      for (let i = 0; i < 4; i++) disturbance.splash(position.x + Math.cos(i * 1.57) * 3, position.z + Math.sin(i * 1.57) * 3, 5, 0.3);
+      // The rim hums against the lake: fine clean rings, too gentle to break into foam.
+      for (let i = 0; i < 8; i++) disturbance.splash(position.x + Math.cos(i * 0.785) * 4.2, position.z + Math.sin(i * 0.785) * 4.2, 1.5, 0.075);
     });
     events.on('creature/plateBreak', ({ position, size }) => this.crumble(position, size));
     events.on('world/structureBreak', ({ position, size }) => this.crumble(position, size * 1.4));
