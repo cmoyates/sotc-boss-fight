@@ -1,5 +1,6 @@
 /** Dresses the Ringer in the game's own materials: woven cloth that glows when backlit, shadows, and motion vectors. */
-import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, Vector3, type BufferGeometry, type Material, type Mesh, type WebGLRenderer } from 'three';
+import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, Vector3, type BufferGeometry, type Material, type Mesh } from 'three';
+import type { Scans } from '../render/scans';
 import type { PhysicsWorld } from '../contracts';
 import { dressMantle } from './ringer/mantle';
 import { loadFigure, loadFibres, textiles } from './ringer/figure';
@@ -65,10 +66,11 @@ export class PlayerVisual {
   private readonly clothes: Mesh[] = [];
   private figure?: Awaited<ReturnType<typeof loadFigure>>;
   private breathing = 0;
+  private startDressing?: () => void;
   private readonly hoodVelocity = new Vector3();
   private readonly lastVelocity = new Vector3();
 
-  constructor(private readonly player: Player, private readonly materials: RingerMaterials, private readonly shadows: Shadows, private readonly renderer: WebGLRenderer, private readonly capture: boolean, private readonly physics: PhysicsWorld) {
+  constructor(private readonly player: Player, private readonly materials: RingerMaterials, private readonly shadows: Shadows, private readonly scans: Scans, private readonly capture: boolean, private readonly physics: PhysicsWorld) {
     const { skeleton } = player;
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     const { width, height } = skeleton.boneTexture!.image as { width: number; height: number };
@@ -90,10 +92,12 @@ export class PlayerVisual {
   }
 
   async load(): Promise<void> {
-    const dressing = loadFigure(this.renderer, textiles).catch(error => {
+    // Wait for the first hidden frame before competing with the critical assets.
+    const start = this.capture ? Promise.resolve() : new Promise<void>(resolve => { this.startDressing = resolve; });
+    const dressing = start.then(() => loadFigure(this.scans, textiles)).catch(error => {
       console.warn('Keeping the travelling clothes', error);
     });
-    const fibres = loadFibres(textiles).catch(error => console.warn('Missing cloth scans', error));
+    const fibres = start.then(() => loadFibres(textiles)).catch(error => console.warn('Missing cloth scans', error));
     const mantle = dressMantle(this.player, this.physics, this.shadows, textiles).catch(error => {
       console.warn('Keeping the simple mantle', error); this.fallback();
     });
@@ -138,6 +142,7 @@ export class PlayerVisual {
 
   /** Remembers this frame's pose for the next frame's motion vectors. */
   afterRender(): void {
+    if (this.startDressing) { this.startDressing(); this.startDressing = undefined; }
     (this.previousBones.image.data as unknown as Float32Array).set(this.player.skeleton.boneMatrices as unknown as Float32Array); this.previousBones.needsUpdate = true;
     for (const { geometry } of this.clothes) {
       const previous = geometry.attributes.previousPosition as BufferAttribute; (previous.array as Float32Array).set(geometry.attributes.position!.array as Float32Array); previous.needsUpdate = true;
