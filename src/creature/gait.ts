@@ -55,18 +55,19 @@ export class Foot extends Print {
 
   swing(phase: number, height: number, stamp: boolean) {
     // Accelerate, coast under the hip, then brake. Keep the sole high until the last third.
-    const ramp = 0.29;
+    const ramp = 0.31;
     const travel = phase < ramp ? phase ** 2 / (2 * ramp) :
       phase > 1 - ramp ? 1 - ramp - (1 - phase) ** 2 / (2 * ramp) : phase - ramp / 2;
     this.position.lerpVectors(this.start.position, this.target.position, travel / (1 - ramp));
     this.rotation.slerpQuaternions(this.start.rotation, this.target.rotation, smooth(phase));
     const lift = smooth(phase / 0.48) * (1 - smooth((phase - (stamp ? 0.62 : 0.52)) / (stamp ? 0.38 : 0.48)));
     this.position.y += height * lift;
-    const pitch = 0.21 * smooth(phase / 0.32) * (1 - smooth((phase - 0.32) / 0.39))
-      - 0.115 * smooth((phase - 0.58) / 0.22) * (1 - smooth((phase - 0.8) / 0.2));
-    pivot.set(0, 0, pitch > 0 ? 4.8 : -3.5).applyQuaternion(this.rotation);
+    const pitch = 0.105 * smooth(phase / 0.32) * (1 - smooth((phase - 0.32) / 0.39))
+      - 0.058 * smooth((phase - 0.58) / 0.22) * (1 - smooth((phase - 0.8) / 0.2));
+    const pivotZ = 4.8 - 8.3 * smooth((phase - 0.35) / 0.54);
+    pivot.set(0, 0, pivotZ).applyQuaternion(this.rotation);
     this.rotation.multiply(roll.setFromAxisAngle(right, pitch));
-    this.position.add(pivot).sub(offset.set(0, 0, pitch > 0 ? 4.8 : -3.5).applyQuaternion(this.rotation));
+    this.position.add(pivot).sub(offset.set(0, 0, pivotZ).applyQuaternion(this.rotation));
     this.toePitch = -0.8 * pitch;
   }
 
@@ -156,7 +157,7 @@ export class Gait {
     if (closing && Math.abs(turning) < 0.06 && Math.abs(angle(foot.yaw - other.yaw)) < 0.08 && Math.abs(spread) < 1) return;
     const yaw = this.desiredYaw + clamp(turning, -0.54, 0.54);
     const stepForward = Math.sin(yaw), stepSouth = Math.cos(yaw);
-    const stride = drive.single ? 9 : Math.min(13.6, speed * 2.17) * clamp(1.32 - Math.abs(turning), 0, 1);
+    const stride = drive.single ? 9 : Math.min(13.2, speed * 2.07) * clamp(1.32 - Math.abs(turning), 0, 1);
     candidate.copy(other.position);
     candidate.x += stepForward * stride + stepSouth * 12.8 * foot.sign;
     candidate.z += stepSouth * stride - stepForward * 12.8 * foot.sign;
@@ -202,10 +203,10 @@ export class Gait {
     this.from.copy(this.supportCentre);
     this.destination.lerpVectors(foot.target.position, other.position, 0.5);
     const length = foot.position.distanceTo(foot.target.position);
-    this.shiftTime = catching ? 0.24 : this.restTime > 0.3 ? 0.82 : 0.27;
-    this.duration = this.shiftTime + (drive.stamp ? 2.2 : Math.max(1.19, Math.sqrt(length / 6.25)) *
+    this.shiftTime = catching ? 0.24 : this.restTime > 0.3 ? 0.82 : 0.22;
+    this.duration = this.shiftTime + (drive.stamp ? 2.2 : Math.max(1.48, Math.sqrt(length / 5.1)) *
       (drive.speed > 7 ? 0.91 : 1) * (drive.limp && side === 'L' ? 0.88 : 1));
-    this.height = drive.stamp ? 5.2 : clamp(length * 0.12, 1.35, 3.25);
+    this.height = drive.stamp ? 4.6 : clamp(length * 0.104, 0.9, 2.85);
     this.restTime = 0;
   }
 

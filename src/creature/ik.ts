@@ -29,6 +29,8 @@ function orient(joint: Joint, offset: Vector3, displacement: Vector3, basis: Qua
 
 // Analytic two-link solve. Keep a little flex at extension, where the bend otherwise has infinite derivative.
 export class Limb {
+  private readonly lastBend = new Vector3();
+  private swivel = 0;
   readonly upperLength: number;
   readonly lowerLength: number;
   readonly maxReach: number;
@@ -41,19 +43,32 @@ export class Limb {
       2 * this.upperLength * this.lowerLength * Math.cos(maxFlex));
   }
 
-  solve(target: Vector3, pole: Vector3, basis: Quaternion) {
+  solve(target: Vector3, pole: Vector3, basis: Quaternion, softness = 0, dt = 0) {
     const origin = this.upper.pose().position;
     direction.subVectors(target, origin);
     const requested = direction.length();
     if (requested < 1e-6) direction.set(0, -1, 0);
     else direction.divideScalar(requested);
-    const reach = clamp(requested, this.minReach, this.maxReach);
+    let reach = clamp(requested, this.minReach, this.maxReach);
+    if (softness > 0) {
+      reach -= softness * 0.25 * clamp(1 - Math.abs(requested - this.maxReach) / softness) ** 2;
+      reach += softness * 0.25 * clamp(1 - Math.abs(requested - this.minReach) / softness) ** 2;
+    }
     const along = (reach * reach + this.upperLength ** 2 - this.lowerLength ** 2) / (2 * reach);
     const across = Math.sqrt(Math.max(0, this.upperLength ** 2 - along * along));
     bend.copy(pole).addScaledVector(direction, -pole.dot(direction));
     if (bend.lengthSq() < 1e-6) bend.set(1, 0, 0).cross(direction);
     if (bend.lengthSq() < 1e-6) bend.set(0, 0, 1);
     bend.normalize();
+    // Transport the elbow pole through overhead reaches. Steering it directly toward the
+    // projected pole would flip the entire arm when the wrist passes the shoulder.
+    if (dt && this.lastBend.lengthSq() > 0) {
+      const transported = this.lastBend.addScaledVector(direction, -this.lastBend.dot(direction)).normalize();
+      const error = Math.atan2(segment.crossVectors(transported, bend).dot(direction), transported.dot(bend));
+      this.swivel += clamp(5 * error - 4 * this.swivel, -0.95, 0.95) * dt;
+      bend.copy(transported).applyAxisAngle(direction, this.swivel * dt);
+    }
+    this.lastBend.copy(bend);
     segment.copy(direction).multiplyScalar(along).addScaledVector(bend, across);
     this.lower.position.copy(origin).add(segment);
     orient(this.upper, this.lower.offset, segment, basis);

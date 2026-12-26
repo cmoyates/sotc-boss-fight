@@ -91,7 +91,7 @@ export class Body {
     root.position.copy(centre);
     root.rotation.copy(basis);
     const pelvis = bones.pelvis;
-    pelvis.pose(-0.03 * compression, torsoYaw, hipRoll);
+    pelvis.pose(-0.006 * compression, torsoYaw, hipRoll);
     pelvis.position.addScaledVector(lateral, sway).addScaledVector(forward, 11.6 * knee);
     if (knee > 0.001) {
       let pad = 0;
@@ -100,15 +100,17 @@ export class Body {
         const ground = world.terrainHeight(goal.x, goal.z);
         pad += 0.5 * (Number.isFinite(ground) ? ground : centre.y);
       }
-      this.kneeHeight = pad + 16.55;
-    } else this.kneeHeight = centre.y + 16.55;
-    pelvis.position.y = (centre.y + 26.96 + stepBob - 0.26 * compression) * (1 - knee) + this.kneeHeight * knee;
+      this.kneeHeight = pad + 16.12;
+    } else this.kneeHeight = centre.y + 16.12;
+    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression) * (1 - knee) + this.kneeHeight * knee;
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
       const hip = leg.upper.pose().position;
       const horizontal = (hip.x - foot.ankle.x) ** 2 + (hip.z - foot.ankle.z) ** 2;
       const ceiling = foot.ankle.y + Math.sqrt(Math.max(0, (leg.maxReach - 0.15) ** 2 - horizontal));
-      pelvis.position.y -= Math.max(0, hip.y - ceiling);
+      // Smooth minimum preserves a rigid stance without a velocity discontinuity at full extension.
+      const excess = hip.y - ceiling;
+      pelvis.position.y -= Math.max(0, excess) + 0.95 * clamp(1 - Math.abs(excess) / 3.8) ** 2;
     }
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
@@ -119,10 +121,10 @@ export class Body {
     }
     const buck = shake * 0.076;
     bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);
-    bones.spine2.pose(bow * 0.25 + 0.022 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
+    bones.spine2.pose(bow * 0.25 + 0.009 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
     bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);
-    bones.yoke.pose(0.012 * shock(age, 0.38, 1.2), 0, 0.02 * pain);
-    this.secondary.head(dt, bow, shock(age, 0.43, 1.15));
+    bones.yoke.pose(0.012 * shock(age, 0.33, 1.01), 0, 0.02 * pain);
+    this.secondary.head(dt, bow, shock(age, 0.38, 0.98));
     this.secondary.swing(dt, basis, cradle);
     for (const side of sides) this.arms[side].step(dt, basis, shock(age, 0.26, 0.86), knee, cradle, shake, breath);
     view.centreOfMass.copy(pelvis.position).lerp(bones.chest.position, 0.34);

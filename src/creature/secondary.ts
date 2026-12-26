@@ -15,9 +15,12 @@ class Pendulum {
   step(dt: number, force: Vector3, frequencySquared: number, drag: number, limit: number) {
     this.velocity.addScaledVector(force, dt).addScaledVector(this.tilt, -frequencySquared * dt)
       .multiplyScalar(Math.exp(-drag * dt));
+    const deflection = this.tilt.length();
+    if (deflection > limit * 0.7)
+      this.velocity.addScaledVector(this.tilt, -dt * 64 * (deflection / limit - 0.7) ** 2);
     this.tilt.addScaledVector(this.velocity, dt);
-    if (this.tilt.lengthSq() > limit * limit) {
-      this.tilt.setLength(limit);
+    if (this.tilt.lengthSq() > 2 * limit * limit) {
+      this.tilt.setLength(limit * 1.414);
       this.velocity.addScaledVector(this.tilt, -1.2 * this.velocity.dot(this.tilt) / (limit * limit));
     }
   }
@@ -41,6 +44,7 @@ export class Secondary {
   private started = false;
   private cooldown = 0;
   private previousAngle = 0;
+  private rebound = 0;
   private lastToll = -100;
   private blink = 7;
 
@@ -92,6 +96,10 @@ export class Secondary {
     delta.copy(acceleration).multiplyScalar(0.12).addScaledVector(gait.forward, -0.48 * effort);
     this.bell.step(dt, delta, 1.62, drag, 0.51);
     delta.copy(acceleration).multiplyScalar(0.19).addScaledVector(this.bell.tilt, 0.3);
+    if (this.rebound > 0) {
+      delta.addScaledVector(this.bell.tilt, 15).addScaledVector(this.tongue.tilt, -15);
+      this.rebound -= dt;
+    }
     this.tongue.step(dt, delta, 2.55, drag * 0.6, 0.73);
     const free = (1 - 0.9 * cradle) * (1 - death);
     this.bell.orient(bell.rotation, basis, free);
@@ -107,7 +115,7 @@ export class Secondary {
       const strength = deliberate ? 1 : clamp(this.tongue.velocity.distanceTo(this.bell.velocity) * 0.3, 0.04, 0.23);
       events.emit('creature/toll', { position: bell.position.clone(), strength });
       if (deliberate) this.lastToll = time;
-      this.tongue.velocity.lerp(this.bell.velocity, 1.32);
+      this.rebound = 0.18;
       this.cooldown = 2.5;
     }
     this.previousAngle = separation;

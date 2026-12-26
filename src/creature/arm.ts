@@ -14,6 +14,7 @@ export class Arm {
   readonly velocity = new Vector3();
   readonly swing = new Spring();
   readonly pitch = new Spring();
+  readonly droop = new Spring();
   readonly curls = digits.map(() => new Spring());
   readonly sign: number;
   readonly tip = new Vector3();
@@ -42,8 +43,9 @@ export class Arm {
     const brace = !slack && ((drawn.knee && side === 'L') || gait.recovery > 1.1 || knee > 0.15);
     const carried = affected && (mood === 'inspect' || (mood === 'shake' && /arm|hand|finger|thumb/i.test(brain.location)));
     const elevation = carried ? 0.32 * brain.action : 0;
+    const droop = this.droop.update(slack ? 0.32 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
     this.clavicle.pose(impact * 0.034, -sign * shake * 0.11,
-      sign * (breath * 0.035 + elevation - (slack ? 0.32 : 0) - (brace ? 0.18 * smooth(knee * 3) : 0)));
+      sign * (breath * 0.035 + elevation - droop));
     const shoulder = limb.upper.pose().position;
     const momentum = this.swing.update(-sign * gait.transfer.value * (slack ? 2 : 4.5) - gait.velocity.dot(forward) * 0.45,
       dt, slack ? 1.55 : 2.55, slack ? 0.28 : 0.64);
@@ -80,6 +82,7 @@ export class Arm {
     } else if (mood === 'rest' && side === 'R') {
       action.copy(tower).addScaledVector(forward, -6);
       action.y += 3;
+      action.addScaledVector(lateral, -3);
       goal.lerp(action, focus);
       pitch = -1.34 * focus;
     } else if (carried) {
@@ -119,7 +122,7 @@ export class Arm {
     this.wrist.addScaledVector(this.velocity, dt);
     pole.copy(lateral).multiplyScalar(sign * 0.96).addScaledVector(forward, -1);
     pole.y = -0.6;
-    limb.solve(this.wrist, pole, basis);
+    limb.solve(this.wrist, pole, basis, 3.8, dt);
     limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3, 1, 1.22)));
     for (let index = 0; index < this.fingers.length; index++) {
       const flex = (1 - death) * smooth(1 - Math.abs((time + index * 0.38 + sign * 1.4) % 13 - 6) / 2);
