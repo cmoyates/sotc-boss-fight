@@ -1358,11 +1358,11 @@ export class PlayerController {
   }
 
   /** One step of the ball, ending where there is something to hold (left in `nearHit`); otherwise it stays at `before`. */
-  private crawl(centre: Vector3, before: Vector3, normal: Vector3, direction: Vector3, distance: number): boolean {
-    if (this.crawler.roll(centre, normal, direction, distance) && this.crawler.findHold(centre, nearHit) && this.allowedHold(nearHit)) return true;
+  private crawl(centre: Vector3, before: Vector3, normal: Vector3, direction: Vector3, distance: number, prefer?: Vector3): boolean {
+    if (this.crawler.roll(centre, normal, direction, distance) && this.crawler.findHold(centre, nearHit, prefer) && this.allowedHold(nearHit)) return true;
     centre.copy(before);
     // A notch the size of a finger can trap a tiny step; a hand's width gets over it.
-    if (this.stalled > 0.12 && this.crawler.roll(centre, normal, direction, 0.07) && this.crawler.findHold(centre, nearHit) && this.allowedHold(nearHit)) {
+    if (this.stalled > 0.12 && this.crawler.roll(centre, normal, direction, 0.07) && this.crawler.findHold(centre, nearHit, prefer) && this.allowedHold(nearHit)) {
       this.smoothing.add(v3.copy(before).sub(centre)); return true;
     }
     centre.copy(before);
@@ -1792,9 +1792,12 @@ export class PlayerController {
     }
     v4.copy(ball);
     // Only something overhead can be hung from: the same body curving up into a wall is fine, a floor or a wall going down is not.
-    const usable = this.crawl(ball, v4, normal, way, speed * dt) && (this.crawler.heading.y > -0.75 || this.detourTime > 0);
+    const usable = this.crawl(ball, v4, normal, way, speed * dt, hold) && (this.crawler.heading.y > -0.75 || this.detourTime > 0);
     if (!usable) { ball.copy(v4); this.climbVelocity.multiplyScalar(0.8); this.storeBall(ball); } else {
-      hold.copy(nearHit.point); this.climbGrip = nearHit.grip; this.climbMaterial = nearHit.material; this.frame = nearHit.frame;
+      // Reaching across a slick band or crease moves the pendulum pivot smoothly instead of teleporting it.
+      const jump = v3.copy(nearHit.point).sub(hold).length(), limit = Math.max(speed * 2, 2.5) * dt;
+      if (jump > limit) hold.addScaledVector(v3, limit / jump); else hold.copy(nearHit.point);
+      this.climbGrip = nearHit.grip; this.climbMaterial = nearHit.material; this.frame = nearHit.frame;
       this.surfaceNormal(ball, way, normal, this.frame, v3);
       normal.lerp(v3, approach(9, dt)).normalize();
       this.storeAnchor(hold, normal, flatten(way, normal).normalize()); this.storeBall(ball);
