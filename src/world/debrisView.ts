@@ -35,7 +35,10 @@ export class DebrisView {
   /** From now on `mesh`, which stands where it was last drawn, moves with the body. */
   follow(body: number, mesh: Mesh, shadow: Mesh): void {
     this.bodies.setHidden(body, true);
-    this.followers.push({ body, mesh, shadow, offset: this.bodies.getMatrix(body, new Matrix4()).invert().multiply(mesh.matrixWorld) });
+    const existing = this.followers.find((f) => f.mesh === mesh);
+    const offset = this.bodies.getMatrix(body, new Matrix4()).invert().multiply(mesh.matrixWorld);
+    if (existing) { existing.body = body; existing.offset.copy(offset); }
+    else this.followers.push({ body, mesh, shadow, offset });
     mesh.matrixAutoUpdate = false;
   }
   /** The body broke or is gone: its sculpted mesh goes with it. */
@@ -54,6 +57,7 @@ export class DebrisView {
       for (const attribute of [mesh.instanceMatrix, previous]) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, batch.count * 16); attribute.needsUpdate = true; }
     });
     for (const { body, mesh, offset } of this.followers) {
+      if (!mesh.visible) continue;
       mesh.matrix.multiplyMatrices(this.bodies.renderMatrix(body, pose), offset); mesh.matrixWorldNeedsUpdate = true; mesh.updateMatrixWorld(true);
     }
   }

@@ -45,11 +45,13 @@ export class Props {
   readonly material: GameMaterial = createSculptMaterial({ name: 'ruins', instanced: true });
   readonly rockMaterial: GameMaterial = createSculptMaterial({ name: 'rocks', instanced: true, stoneTint: [0.78, 0.78, 0.8] });
   readonly batches: Batch[] = [];
+  readonly assets = new Map<string, Map<string, BufferGeometry>>();
   readonly colliders = new Map<PropPlacement, Collider>();
   readonly missing = new Set<string>();
+  private readonly hidden = new Set<PropPlacement>();
 
   async load(baseUrl: string, placements: PropPlacement[], world: World, shadows: Shadows): Promise<void> {
-    const assets = new Map<string, Map<string, BufferGeometry>>();
+    const { assets } = this;
     await Promise.all([...new Set(placements.map((p) => p.asset))].map(async (asset) => {
       try { assets.set(asset, await loadSculpt(asset.startsWith('/') ? asset : `${baseUrl}${asset}`)); }
       catch { this.missing.add(asset); }
@@ -96,11 +98,32 @@ export class Props {
       if (i < 0) continue;
       const collider = this.colliders.get(placement), matrix = batch.matrices[i]!;
       if (collider) { world.remove(collider); this.colliders.delete(placement); }
+      this.hidden.delete(placement);
       for (const list of [batch.placements, batch.matrices, batch.centres, batch.radii]) list.splice(i, 1);
-      batch.matrices.forEach((m, k) => batch.far.setMatrixAt(k, m)); batch.far.count = batch.matrices.length; batch.far.instanceMatrix.needsUpdate = true;
+      this.refreshFar(batch);
       return { geometry: batch.mesh.geometry, coarse: batch.near.geometry, matrix };
     }
     return null;
+  }
+
+  /** Reversibly hides or restores a static prop (mesh, shadows and collider) without allocating. */
+  setHidden(placement: PropPlacement, hidden: boolean): boolean {
+    for (const batch of this.batches) {
+      const i = batch.placements.indexOf(placement);
+      if (i < 0) continue;
+      if (hidden) this.hidden.add(placement); else this.hidden.delete(placement);
+      const collider = this.colliders.get(placement);
+      if (collider) collider.enabled = !hidden;
+      this.refreshFar(batch);
+      return true;
+    }
+    return false;
+  }
+
+  private refreshFar(batch: Batch): void {
+    let far = 0;
+    for (let k = 0; k < batch.matrices.length; k++) if (!this.hidden.has(batch.placements[k]!)) batch.far.setMatrixAt(far++, batch.matrices[k]!);
+    batch.far.count = far; batch.far.visible = far > 0; batch.far.instanceMatrix.needsUpdate = true;
   }
 
   /** Puts the light version of everything in place of the full one while the lake's mirror image is drawn. */
@@ -117,6 +140,7 @@ export class Props {
     for (const batch of this.batches) {
       let detailed = 0, coarse = 0, near = 0, mirrored = 0;
       for (let i = 0; i < batch.matrices.length; i++) {
+        if (this.hidden.has(batch.placements[i]!)) continue;
         const distance = Math.max(0, batch.centres[i]!.distanceTo(eye) - batch.radii[i]!);
         if (distance < 75) batch.near.setMatrixAt(near++, batch.matrices[i]!);
         this.sphere.center.copy(batch.centres[i]!); this.sphere.radius = batch.radii[i]!;
