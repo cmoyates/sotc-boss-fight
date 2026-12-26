@@ -10028,6 +10028,3135 @@
         1
       ],
       "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        47.769,
+        0.431,
+        -66.186
+      ],
+      "quaternion": [
+        0.162746,
+        0.683462,
+        0.70346,
+        -0.107413
+      ],
+      "scale": [
+        0.94,
+        0.94,
+        0.94
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        46.147,
+        0.192,
+        -65.951
+      ],
+      "quaternion": [
+        0.01911,
+        0.66233,
+        0.720015,
+        -0.206233
+      ],
+      "scale": [
+        0.733,
+        0.733,
+        0.733
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        50.221,
+        0.398,
+        -65.66
+      ],
+      "quaternion": [
+        -0.545468,
+        -0.059307,
+        -0.403925,
+        0.731978
+      ],
+      "scale": [
+        0.944,
+        0.944,
+        0.944
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        46.694,
+        0.219,
+        -65.904
+      ],
+      "quaternion": [
+        0.350287,
+        0.533922,
+        0.59951,
+        -0.482508
+      ],
+      "scale": [
+        0.692,
+        0.692,
+        0.692
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -38.189,
+        0.512,
+        -89.694
+      ],
+      "quaternion": [
+        0.114781,
+        0.521927,
+        0.718677,
+        -0.444882
+      ],
+      "scale": [
+        0.914,
+        0.914,
+        0.914
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -37.389,
+        0.305,
+        -88.675
+      ],
+      "quaternion": [
+        -0.671241,
+        0.168974,
+        -0.075838,
+        0.717727
+      ],
+      "scale": [
+        0.863,
+        0.863,
+        0.863
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -53.074,
+        0.56,
+        62.897
+      ],
+      "quaternion": [
+        -0.318267,
+        0.357442,
+        0.606753,
+        0.634659
+      ],
+      "scale": [
+        0.825,
+        0.825,
+        0.825
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -54.478,
+        0.271,
+        60.953
+      ],
+      "quaternion": [
+        -0.184296,
+        0.635121,
+        0.633057,
+        0.402362
+      ],
+      "scale": [
+        1.022,
+        1.022,
+        1.022
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -121.847,
+        0.442,
+        -61.973
+      ],
+      "quaternion": [
+        -0.400716,
+        -0.370984,
+        -0.58337,
+        0.601229
+      ],
+      "scale": [
+        1.044,
+        1.044,
+        1.044
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -119.996,
+        0.244,
+        -61.452
+      ],
+      "quaternion": [
+        -0.359505,
+        0.677859,
+        0.636531,
+        0.078047
+      ],
+      "scale": [
+        0.75,
+        0.75,
+        0.75
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -119.705,
+        0.362,
+        -62.541
+      ],
+      "quaternion": [
+        0.648667,
+        -0.540749,
+        -0.237143,
+        -0.480192
+      ],
+      "scale": [
+        0.989,
+        0.989,
+        0.989
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -119.535,
+        0.434,
+        -63.084
+      ],
+      "quaternion": [
+        -0.439616,
+        -0.259129,
+        -0.534286,
+        0.67389
+      ],
+      "scale": [
+        0.941,
+        0.941,
+        0.941
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        34.743,
+        0.62,
+        -82.106
+      ],
+      "quaternion": [
+        0.200327,
+        0.571509,
+        0.676116,
+        -0.419659
+      ],
+      "scale": [
+        0.736,
+        0.736,
+        0.736
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        35.898,
+        0.801,
+        -84.298
+      ],
+      "quaternion": [
+        -0.589611,
+        0.10016,
+        0.366477,
+        0.712756
+      ],
+      "scale": [
+        0.844,
+        0.844,
+        0.844
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        36.736,
+        0.704,
+        -82.527
+      ],
+      "quaternion": [
+        -0.654018,
+        -0.048957,
+        -0.149283,
+        0.739985
+      ],
+      "scale": [
+        0.717,
+        0.717,
+        0.717
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        33.278,
+        0.551,
+        -83.395
+      ],
+      "quaternion": [
+        -0.010867,
+        0.661017,
+        0.742771,
+        0.105971
+      ],
+      "scale": [
+        1.005,
+        1.005,
+        1.005
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -142.328,
+        0.412,
+        -59.108
+      ],
+      "quaternion": [
+        -0.560506,
+        0.184459,
+        0.424532,
+        0.686717
+      ],
+      "scale": [
+        0.79,
+        0.79,
+        0.79
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -141.037,
+        0.327,
+        -58.068
+      ],
+      "quaternion": [
+        -0.589737,
+        0.639288,
+        0.38219,
+        0.312173
+      ],
+      "scale": [
+        1.043,
+        1.043,
+        1.043
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -140.656,
+        0.28,
+        -59.764
+      ],
+      "quaternion": [
+        -0.470278,
+        -0.486077,
+        -0.516764,
+        0.524903
+      ],
+      "scale": [
+        0.785,
+        0.785,
+        0.785
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        19.82,
+        0.666,
+        61.349
+      ],
+      "quaternion": [
+        0.652516,
+        -0.331465,
+        -0.306455,
+        -0.608637
+      ],
+      "scale": [
+        0.912,
+        0.912,
+        0.912
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        21.44,
+        0.613,
+        62.338
+      ],
+      "quaternion": [
+        -0.599388,
+        0.145149,
+        0.407397,
+        0.673568
+      ],
+      "scale": [
+        0.964,
+        0.964,
+        0.964
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        19.043,
+        0.614,
+        62.164
+      ],
+      "quaternion": [
+        0.344998,
+        0.635985,
+        0.603498,
+        -0.335096
+      ],
+      "scale": [
+        0.611,
+        0.611,
+        0.611
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        21.43,
+        0.615,
+        62.434
+      ],
+      "quaternion": [
+        0.682305,
+        -0.065688,
+        0.275751,
+        -0.673874
+      ],
+      "scale": [
+        0.761,
+        0.761,
+        0.761
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -138.239,
+        0.482,
+        -40.481
+      ],
+      "quaternion": [
+        0.655201,
+        0.36683,
+        0.311683,
+        -0.582238
+      ],
+      "scale": [
+        0.888,
+        0.888,
+        0.888
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -137.342,
+        0.307,
+        -39.982
+      ],
+      "quaternion": [
+        0.013565,
+        0.644994,
+        0.698918,
+        0.308728
+      ],
+      "scale": [
+        0.963,
+        0.963,
+        0.963
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -140.48,
+        0.5,
+        -39.259
+      ],
+      "quaternion": [
+        -0.362893,
+        0.717286,
+        0.594556,
+        0.01767
+      ],
+      "scale": [
+        0.748,
+        0.748,
+        0.748
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -138.916,
+        0.421,
+        -41.859
+      ],
+      "quaternion": [
+        0.478979,
+        0.487549,
+        0.551237,
+        -0.478552
+      ],
+      "scale": [
+        1.027,
+        1.027,
+        1.027
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -14.338,
+        0.563,
+        -89.706
+      ],
+      "quaternion": [
+        -0.504233,
+        -0.4102,
+        -0.481486,
+        0.587926
+      ],
+      "scale": [
+        0.976,
+        0.976,
+        0.976
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -13.661,
+        0.554,
+        -90.856
+      ],
+      "quaternion": [
+        -0.634456,
+        0.11964,
+        0.236717,
+        0.726028
+      ],
+      "scale": [
+        0.814,
+        0.814,
+        0.814
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -16.238,
+        0.505,
+        -90.413
+      ],
+      "quaternion": [
+        0.436611,
+        0.579234,
+        0.573261,
+        -0.381091
+      ],
+      "scale": [
+        1.091,
+        1.091,
+        1.091
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -67.139,
+        0.678,
+        -88.422
+      ],
+      "quaternion": [
+        -0.576552,
+        -0.31459,
+        -0.404216,
+        0.636577
+      ],
+      "scale": [
+        0.842,
+        0.842,
+        0.842
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -69.279,
+        0.581,
+        -87.612
+      ],
+      "quaternion": [
+        -0.661697,
+        0.136214,
+        0.034872,
+        0.736469
+      ],
+      "scale": [
+        0.626,
+        0.626,
+        0.626
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -65.866,
+        0.467,
+        -88.147
+      ],
+      "quaternion": [
+        -0.381384,
+        0.624562,
+        0.59986,
+        0.323476
+      ],
+      "scale": [
+        0.79,
+        0.79,
+        0.79
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -83.023,
+        0.353,
+        46.258
+      ],
+      "quaternion": [
+        -0.620183,
+        0.040776,
+        0.362677,
+        0.694389
+      ],
+      "scale": [
+        0.741,
+        0.741,
+        0.741
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -83.075,
+        0.163,
+        44.872
+      ],
+      "quaternion": [
+        0.720882,
+        0.258977,
+        0.164817,
+        -0.621366
+      ],
+      "scale": [
+        0.969,
+        0.969,
+        0.969
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -83.801,
+        0.244,
+        45.416
+      ],
+      "quaternion": [
+        0.675827,
+        -0.523657,
+        -0.184311,
+        -0.484841
+      ],
+      "scale": [
+        0.904,
+        0.904,
+        0.904
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -137.891,
+        0.562,
+        0.968
+      ],
+      "quaternion": [
+        0.7103,
+        0.064317,
+        -0.046408,
+        -0.699416
+      ],
+      "scale": [
+        1.048,
+        1.048,
+        1.048
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -137.11,
+        0.341,
+        -0.855
+      ],
+      "quaternion": [
+        -0.589054,
+        0.638394,
+        0.344947,
+        0.355641
+      ],
+      "scale": [
+        0.671,
+        0.671,
+        0.671
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -138.171,
+        0.415,
+        -0.761
+      ],
+      "quaternion": [
+        -0.651031,
+        0.041755,
+        0.254966,
+        0.713728
+      ],
+      "scale": [
+        0.606,
+        0.606,
+        0.606
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -137.359,
+        0.412,
+        2.7
+      ],
+      "quaternion": [
+        0.702289,
+        -0.124349,
+        -0.068435,
+        -0.697598
+      ],
+      "scale": [
+        1.06,
+        1.06,
+        1.06
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -22.317,
+        0.615,
+        57.9
+      ],
+      "quaternion": [
+        -0.367138,
+        0.560411,
+        0.601886,
+        0.434606
+      ],
+      "scale": [
+        0.848,
+        0.848,
+        0.848
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -23.366,
+        0.639,
+        59.287
+      ],
+      "quaternion": [
+        -0.091176,
+        0.722594,
+        0.650225,
+        -0.216224
+      ],
+      "scale": [
+        0.996,
+        0.996,
+        0.996
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -24.435,
+        0.33,
+        56.95
+      ],
+      "quaternion": [
+        0.738351,
+        0.026528,
+        -0.009561,
+        -0.673827
+      ],
+      "scale": [
+        1.016,
+        1.016,
+        1.016
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        15.48,
+        0.722,
+        -90.974
+      ],
+      "quaternion": [
+        0.627893,
+        0.585329,
+        0.301839,
+        -0.41477
+      ],
+      "scale": [
+        0.889,
+        0.889,
+        0.889
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        16.149,
+        0.515,
+        -90.035
+      ],
+      "quaternion": [
+        -0.499062,
+        0.212468,
+        0.485003,
+        0.685978
+      ],
+      "scale": [
+        0.618,
+        0.618,
+        0.618
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        13.525,
+        0.527,
+        -90.416
+      ],
+      "quaternion": [
+        -0.601622,
+        0.232391,
+        0.324507,
+        0.691911
+      ],
+      "scale": [
+        0.613,
+        0.613,
+        0.613
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        13.675,
+        0.578,
+        -90.781
+      ],
+      "quaternion": [
+        -0.403863,
+        0.640718,
+        0.605283,
+        0.244966
+      ],
+      "scale": [
+        1.094,
+        1.094,
+        1.094
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "log_a",
+      "position": [
+        -139.236,
+        0.466,
+        -21.488
+      ],
+      "quaternion": [
+        0.715186,
+        0.190682,
+        0.044454,
+        -0.67095
+      ],
+      "scale": [
+        1.038,
+        1.038,
+        1.038
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -139.5,
+        0.353,
+        -20.076
+      ],
+      "quaternion": [
+        0.039517,
+        0.70192,
+        0.696105,
+        0.145546
+      ],
+      "scale": [
+        0.631,
+        0.631,
+        0.631
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        57.103,
+        22.239,
+        206.082
+      ],
+      "quaternion": [
+        0.777598,
+        0.342929,
+        0.246576,
+        -0.46577
+      ],
+      "scale": [
+        1.191,
+        1.191,
+        1.191
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        56.808,
+        22.085,
+        205.47
+      ],
+      "quaternion": [
+        0.692943,
+        0.173422,
+        0.429206,
+        -0.552754
+      ],
+      "scale": [
+        1.103,
+        1.103,
+        1.103
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        58.55,
+        26.034,
+        219.872
+      ],
+      "quaternion": [
+        0.452307,
+        0.244654,
+        0.623865,
+        -0.588519
+      ],
+      "scale": [
+        1.049,
+        1.049,
+        1.049
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        57.289,
+        26.031,
+        218.885
+      ],
+      "quaternion": [
+        0.755344,
+        -0.195642,
+        0.038116,
+        -0.624281
+      ],
+      "scale": [
+        0.735,
+        0.735,
+        0.735
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        34.045,
+        25.05,
+        212.9
+      ],
+      "quaternion": [
+        0.488625,
+        0.715381,
+        0.46902,
+        -0.171743
+      ],
+      "scale": [
+        1.106,
+        1.106,
+        1.106
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        33.868,
+        24.922,
+        211.703
+      ],
+      "quaternion": [
+        0.687916,
+        0.029773,
+        0.255974,
+        -0.6785
+      ],
+      "scale": [
+        1.101,
+        1.101,
+        1.101
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        40.923,
+        25.871,
+        217.824
+      ],
+      "quaternion": [
+        -0.218576,
+        0.73291,
+        0.64001,
+        0.073857
+      ],
+      "scale": [
+        0.882,
+        0.882,
+        0.882
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        41.105,
+        25.832,
+        217.426
+      ],
+      "quaternion": [
+        0.182222,
+        0.738952,
+        0.635232,
+        0.131243
+      ],
+      "scale": [
+        0.893,
+        0.893,
+        0.893
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        50.581,
+        23.559,
+        206.266
+      ],
+      "quaternion": [
+        -0.456586,
+        0.768914,
+        0.394754,
+        0.210881
+      ],
+      "scale": [
+        0.842,
+        0.842,
+        0.842
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        51.557,
+        23.649,
+        207.119
+      ],
+      "quaternion": [
+        0.099329,
+        0.771901,
+        0.577988,
+        0.245425
+      ],
+      "scale": [
+        1.11,
+        1.11,
+        1.11
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        48.75,
+        27.082,
+        222.439
+      ],
+      "quaternion": [
+        0.727489,
+        -0.472266,
+        -0.204564,
+        -0.453738
+      ],
+      "scale": [
+        0.726,
+        0.726,
+        0.726
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        49.999,
+        27.151,
+        222.184
+      ],
+      "quaternion": [
+        -0.442554,
+        -0.314907,
+        -0.533562,
+        0.648299
+      ],
+      "scale": [
+        0.748,
+        0.748,
+        0.748
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -47.517,
+        26.606,
+        231.812
+      ],
+      "quaternion": [
+        -0.443273,
+        0.392901,
+        0.602243,
+        0.535203
+      ],
+      "scale": [
+        0.912,
+        0.912,
+        0.912
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -47.461,
+        26.551,
+        231.513
+      ],
+      "quaternion": [
+        0.570087,
+        -0.387889,
+        -0.501318,
+        -0.522707
+      ],
+      "scale": [
+        0.839,
+        0.839,
+        0.839
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -46.7,
+        24.258,
+        214.431
+      ],
+      "quaternion": [
+        0.066504,
+        0.767108,
+        0.617049,
+        0.162395
+      ],
+      "scale": [
+        0.768,
+        0.768,
+        0.768
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -46.763,
+        23.728,
+        212.544
+      ],
+      "quaternion": [
+        0.795622,
+        0.028558,
+        -0.111162,
+        -0.594822
+      ],
+      "scale": [
+        0.938,
+        0.938,
+        0.938
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -43.837,
+        25.205,
+        220.582
+      ],
+      "quaternion": [
+        0.742938,
+        -0.24349,
+        -0.134781,
+        -0.608761
+      ],
+      "scale": [
+        0.745,
+        0.745,
+        0.745
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -42.322,
+        25.545,
+        221.649
+      ],
+      "quaternion": [
+        -0.354759,
+        -0.340518,
+        -0.548552,
+        0.676228
+      ],
+      "scale": [
+        0.704,
+        0.704,
+        0.704
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -48.425,
+        24.675,
+        219.859
+      ],
+      "quaternion": [
+        0.653908,
+        0.559644,
+        0.218021,
+        -0.460075
+      ],
+      "scale": [
+        0.898,
+        0.898,
+        0.898
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -49.682,
+        24.676,
+        220.729
+      ],
+      "quaternion": [
+        -0.101034,
+        0.552524,
+        0.690372,
+        0.455956
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -34.236,
+        27.16,
+        228.36
+      ],
+      "quaternion": [
+        -0.370759,
+        -0.503798,
+        -0.531229,
+        0.57142
+      ],
+      "scale": [
+        0.729,
+        0.729,
+        0.729
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -35.373,
+        27.071,
+        229.242
+      ],
+      "quaternion": [
+        -0.041355,
+        0.736842,
+        0.674713,
+        -0.01075
+      ],
+      "scale": [
+        0.752,
+        0.752,
+        0.752
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -86.422,
+        7.098,
+        149.776
+      ],
+      "quaternion": [
+        0.160645,
+        0.645426,
+        0.591706,
+        -0.455524
+      ],
+      "scale": [
+        1.149,
+        1.149,
+        1.149
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -87.517,
+        6.696,
+        148.637
+      ],
+      "quaternion": [
+        0.753658,
+        0.145537,
+        -0.182812,
+        -0.614327
+      ],
+      "scale": [
+        1.167,
+        1.167,
+        1.167
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -93.147,
+        7.165,
+        149.85
+      ],
+      "quaternion": [
+        -0.491099,
+        0.305396,
+        0.473425,
+        0.664398
+      ],
+      "scale": [
+        0.821,
+        0.821,
+        0.821
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -91.682,
+        6.921,
+        149.699
+      ],
+      "quaternion": [
+        0.784617,
+        0.377608,
+        0.059082,
+        -0.488158
+      ],
+      "scale": [
+        0.965,
+        0.965,
+        0.965
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -81.535,
+        7.92,
+        145.089
+      ],
+      "quaternion": [
+        0.406552,
+        0.589668,
+        0.463733,
+        -0.521497
+      ],
+      "scale": [
+        1.08,
+        1.08,
+        1.08
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -81.176,
+        7.968,
+        144.824
+      ],
+      "quaternion": [
+        -0.373058,
+        -0.423012,
+        -0.497517,
+        0.659064
+      ],
+      "scale": [
+        0.856,
+        0.856,
+        0.856
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -101.664,
+        8.713,
+        149.185
+      ],
+      "quaternion": [
+        0.045743,
+        0.64009,
+        0.744118,
+        -0.185687
+      ],
+      "scale": [
+        1.192,
+        1.192,
+        1.192
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -102.743,
+        8.979,
+        148.554
+      ],
+      "quaternion": [
+        -0.232896,
+        0.449632,
+        0.592936,
+        0.626113
+      ],
+      "scale": [
+        0.817,
+        0.817,
+        0.817
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -105.949,
+        10.233,
+        144.663
+      ],
+      "quaternion": [
+        0.245309,
+        0.565073,
+        0.748792,
+        -0.244594
+      ],
+      "scale": [
+        0.775,
+        0.775,
+        0.775
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -105.624,
+        10.284,
+        143.578
+      ],
+      "quaternion": [
+        0.417107,
+        0.487534,
+        0.680014,
+        -0.354843
+      ],
+      "scale": [
+        0.899,
+        0.899,
+        0.899
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -92.661,
+        6.123,
+        140.295
+      ],
+      "quaternion": [
+        -0.582307,
+        0.610915,
+        0.243944,
+        0.477695
+      ],
+      "scale": [
+        1.084,
+        1.084,
+        1.084
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -91.439,
+        5.844,
+        141.578
+      ],
+      "quaternion": [
+        0.251122,
+        0.645065,
+        0.705027,
+        -0.154162
+      ],
+      "scale": [
+        1.068,
+        1.068,
+        1.068
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -97.582,
+        7.487,
+        142.871
+      ],
+      "quaternion": [
+        -0.296232,
+        0.759734,
+        0.535097,
+        0.22073
+      ],
+      "scale": [
+        0.861,
+        0.861,
+        0.861
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -96.468,
+        7.088,
+        141.866
+      ],
+      "quaternion": [
+        0.726291,
+        0.074137,
+        0.12521,
+        -0.671809
+      ],
+      "scale": [
+        0.773,
+        0.773,
+        0.773
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        105.4,
+        4.69,
+        96.409
+      ],
+      "quaternion": [
+        -0.026264,
+        0.671086,
+        0.716949,
+        -0.186919
+      ],
+      "scale": [
+        0.781,
+        0.781,
+        0.781
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        105.146,
+        4.742,
+        94.512
+      ],
+      "quaternion": [
+        -0.706025,
+        -0.008082,
+        -0.007591,
+        0.708101
+      ],
+      "scale": [
+        0.792,
+        0.792,
+        0.792
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        121.458,
+        5.64,
+        102.347
+      ],
+      "quaternion": [
+        0.084943,
+        0.739998,
+        0.624532,
+        0.234834
+      ],
+      "scale": [
+        1.076,
+        1.076,
+        1.076
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        120.49,
+        5.205,
+        101.715
+      ],
+      "quaternion": [
+        -0.590565,
+        0.612639,
+        0.470828,
+        0.232866
+      ],
+      "scale": [
+        0.979,
+        0.979,
+        0.979
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        128.027,
+        8.383,
+        110.84
+      ],
+      "quaternion": [
+        -0.309987,
+        0.686503,
+        0.635907,
+        0.16806
+      ],
+      "scale": [
+        1.092,
+        1.092,
+        1.092
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        129.661,
+        8.423,
+        109.323
+      ],
+      "quaternion": [
+        0.741092,
+        0.048288,
+        0.078188,
+        -0.665085
+      ],
+      "scale": [
+        1.07,
+        1.07,
+        1.07
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        109.461,
+        6.06,
+        106.703
+      ],
+      "quaternion": [
+        0.435566,
+        0.60631,
+        0.547122,
+        -0.378586
+      ],
+      "scale": [
+        0.792,
+        0.792,
+        0.792
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        107.936,
+        6.301,
+        106.795
+      ],
+      "quaternion": [
+        -0.258577,
+        0.682072,
+        0.532278,
+        0.429646
+      ],
+      "scale": [
+        0.988,
+        0.988,
+        0.988
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        118.122,
+        5.723,
+        105.178
+      ],
+      "quaternion": [
+        -0.578407,
+        0.604923,
+        0.464798,
+        0.288924
+      ],
+      "scale": [
+        0.707,
+        0.707,
+        0.707
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        118.507,
+        5.917,
+        105.497
+      ],
+      "quaternion": [
+        -0.455052,
+        0.419007,
+        0.612772,
+        0.491804
+      ],
+      "scale": [
+        0.795,
+        0.795,
+        0.795
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -137.588,
+        0.288,
+        -57.99
+      ],
+      "quaternion": [
+        0.624644,
+        0.340253,
+        0.331711,
+        -0.61969
+      ],
+      "scale": [
+        0.958,
+        0.958,
+        0.958
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -137.926,
+        0.288,
+        -56.133
+      ],
+      "quaternion": [
+        0.246768,
+        0.696484,
+        0.662129,
+        0.124902
+      ],
+      "scale": [
+        0.805,
+        0.805,
+        0.805
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -148.166,
+        1.302,
+        -63.079
+      ],
+      "quaternion": [
+        -0.582026,
+        0.431792,
+        0.147132,
+        0.673167
+      ],
+      "scale": [
+        0.923,
+        0.923,
+        0.923
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -147.227,
+        0.972,
+        -61.832
+      ],
+      "quaternion": [
+        0.127193,
+        0.68963,
+        0.704502,
+        0.109133
+      ],
+      "scale": [
+        0.967,
+        0.967,
+        0.967
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -143.623,
+        0.694,
+        -51.77
+      ],
+      "quaternion": [
+        0.296499,
+        0.592197,
+        0.675818,
+        -0.323513
+      ],
+      "scale": [
+        0.765,
+        0.765,
+        0.765
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -144.726,
+        0.801,
+        -53.129
+      ],
+      "quaternion": [
+        0.720843,
+        0.043158,
+        -0.062395,
+        -0.688934
+      ],
+      "scale": [
+        0.814,
+        0.814,
+        0.814
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -141.177,
+        0.199,
+        -61.088
+      ],
+      "quaternion": [
+        -0.400608,
+        0.617829,
+        0.579647,
+        0.349012
+      ],
+      "scale": [
+        1.011,
+        1.011,
+        1.011
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -140.607,
+        0.183,
+        -62.019
+      ],
+      "quaternion": [
+        0.684222,
+        -0.183901,
+        -0.210472,
+        -0.673589
+      ],
+      "scale": [
+        0.707,
+        0.707,
+        0.707
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -144.648,
+        0.602,
+        -66.15
+      ],
+      "quaternion": [
+        -0.311703,
+        0.478873,
+        0.552739,
+        0.606631
+      ],
+      "scale": [
+        0.944,
+        0.944,
+        0.944
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -144.658,
+        0.578,
+        -65.595
+      ],
+      "quaternion": [
+        -0.389678,
+        0.719839,
+        0.527737,
+        0.226885
+      ],
+      "scale": [
+        1.005,
+        1.005,
+        1.005
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -151.704,
+        2.88,
+        -68.164
+      ],
+      "quaternion": [
+        -0.603278,
+        -0.005263,
+        0.250247,
+        0.757234
+      ],
+      "scale": [
+        0.855,
+        0.855,
+        0.855
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -150.65,
+        2.473,
+        -67.963
+      ],
+      "quaternion": [
+        0.631717,
+        0.424294,
+        0.526961,
+        -0.378444
+      ],
+      "scale": [
+        0.842,
+        0.842,
+        0.842
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        154.356,
+        8.076,
+        -100.245
+      ],
+      "quaternion": [
+        0.490633,
+        0.556073,
+        0.434758,
+        -0.510928
+      ],
+      "scale": [
+        0.947,
+        0.947,
+        0.947
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        153.381,
+        7.812,
+        -101.132
+      ],
+      "quaternion": [
+        0.700712,
+        0.346138,
+        0.075806,
+        -0.619229
+      ],
+      "scale": [
+        1.054,
+        1.054,
+        1.054
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        133.431,
+        5.203,
+        -86.349
+      ],
+      "quaternion": [
+        0.482193,
+        0.752489,
+        0.304458,
+        -0.329478
+      ],
+      "scale": [
+        1.069,
+        1.069,
+        1.069
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        132.049,
+        4.582,
+        -86.709
+      ],
+      "quaternion": [
+        0.752397,
+        -0.164905,
+        -0.252844,
+        -0.585469
+      ],
+      "scale": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        145.681,
+        6.712,
+        -97.945
+      ],
+      "quaternion": [
+        0.576478,
+        -0.367816,
+        -0.523801,
+        -0.507954
+      ],
+      "scale": [
+        0.764,
+        0.764,
+        0.764
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        146.622,
+        7.026,
+        -96.207
+      ],
+      "quaternion": [
+        0.018123,
+        0.737969,
+        0.652231,
+        -0.172244
+      ],
+      "scale": [
+        1.186,
+        1.186,
+        1.186
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        155.15,
+        8.389,
+        -92.374
+      ],
+      "quaternion": [
+        0.648306,
+        0.449807,
+        0.240414,
+        -0.565309
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        154.882,
+        8.379,
+        -92.155
+      ],
+      "quaternion": [
+        0.136078,
+        0.551191,
+        0.720099,
+        -0.39891
+      ],
+      "scale": [
+        0.752,
+        0.752,
+        0.752
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        145.155,
+        6.595,
+        -82.97
+      ],
+      "quaternion": [
+        -0.563631,
+        0.657429,
+        0.451243,
+        0.215609
+      ],
+      "scale": [
+        1.116,
+        1.116,
+        1.116
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        146.493,
+        6.666,
+        -83.442
+      ],
+      "quaternion": [
+        0.611831,
+        0.539199,
+        0.302769,
+        -0.493213
+      ],
+      "scale": [
+        0.909,
+        0.909,
+        0.909
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        166.641,
+        8.815,
+        -91.035
+      ],
+      "quaternion": [
+        -0.642779,
+        -0.116382,
+        -0.210092,
+        0.727428
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        165.229,
+        8.598,
+        -89.775
+      ],
+      "quaternion": [
+        -0.264987,
+        0.552129,
+        0.693358,
+        0.379723
+      ],
+      "scale": [
+        0.836,
+        0.836,
+        0.836
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        141.551,
+        6.122,
+        -92.538
+      ],
+      "quaternion": [
+        -0.031794,
+        0.710813,
+        0.702258,
+        0.023854
+      ],
+      "scale": [
+        0.815,
+        0.815,
+        0.815
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        142.064,
+        6.166,
+        -92.808
+      ],
+      "quaternion": [
+        0.018096,
+        0.715917,
+        0.697797,
+        -0.014626
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        80.387,
+        9.918,
+        -165.32
+      ],
+      "quaternion": [
+        -0.094515,
+        0.518651,
+        0.724242,
+        0.444456
+      ],
+      "scale": [
+        1.112,
+        1.112,
+        1.112
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        80.996,
+        9.899,
+        -164.805
+      ],
+      "quaternion": [
+        0.010582,
+        0.601054,
+        0.737121,
+        0.308667
+      ],
+      "scale": [
+        0.794,
+        0.794,
+        0.794
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        78.276,
+        9.323,
+        -160.278
+      ],
+      "quaternion": [
+        0.693303,
+        -0.386005,
+        -0.099774,
+        -0.600313
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        79.039,
+        9.26,
+        -159.026
+      ],
+      "quaternion": [
+        -0.201128,
+        0.656012,
+        0.727435,
+        -0.005839
+      ],
+      "scale": [
+        0.773,
+        0.773,
+        0.773
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        103.279,
+        11.805,
+        -164.416
+      ],
+      "quaternion": [
+        0.38203,
+        0.413021,
+        0.635169,
+        -0.529176
+      ],
+      "scale": [
+        0.807,
+        0.807,
+        0.807
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        101.536,
+        11.843,
+        -164.079
+      ],
+      "quaternion": [
+        -0.226734,
+        0.629944,
+        0.685138,
+        0.286964
+      ],
+      "scale": [
+        1.014,
+        1.014,
+        1.014
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        94.56,
+        11.256,
+        -175.537
+      ],
+      "quaternion": [
+        -0.633658,
+        0.325087,
+        0.244074,
+        0.658197
+      ],
+      "scale": [
+        0.96,
+        0.96,
+        0.96
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        96.149,
+        11.183,
+        -174.61
+      ],
+      "quaternion": [
+        0.3997,
+        0.631752,
+        0.580089,
+        -0.323459
+      ],
+      "scale": [
+        1.036,
+        1.036,
+        1.036
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        96.817,
+        10.558,
+        -154.308
+      ],
+      "quaternion": [
+        -0.354167,
+        -0.352986,
+        -0.605349,
+        0.619289
+      ],
+      "scale": [
+        1.138,
+        1.138,
+        1.138
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        96.328,
+        10.393,
+        -153.371
+      ],
+      "quaternion": [
+        0.259088,
+        0.463014,
+        0.657873,
+        -0.534504
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        86.274,
+        10.272,
+        -165.649
+      ],
+      "quaternion": [
+        -0.68449,
+        -0.235026,
+        -0.031584,
+        0.689375
+      ],
+      "scale": [
+        1.048,
+        1.048,
+        1.048
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        86.707,
+        10.311,
+        -165.533
+      ],
+      "quaternion": [
+        -0.658564,
+        0.050193,
+        -0.194125,
+        0.725321
+      ],
+      "scale": [
+        0.917,
+        0.917,
+        0.917
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -50.893,
+        11.862,
+        -176.233
+      ],
+      "quaternion": [
+        0.081944,
+        0.532616,
+        0.794845,
+        -0.278975
+      ],
+      "scale": [
+        0.713,
+        0.713,
+        0.713
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -52.238,
+        12.491,
+        -177.711
+      ],
+      "quaternion": [
+        -0.582196,
+        0.122417,
+        0.096644,
+        0.797948
+      ],
+      "scale": [
+        1.002,
+        1.002,
+        1.002
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -62.994,
+        13.493,
+        -179.004
+      ],
+      "quaternion": [
+        -0.095837,
+        0.531933,
+        0.827915,
+        -0.149731
+      ],
+      "scale": [
+        0.736,
+        0.736,
+        0.736
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -63.018,
+        14.392,
+        -180.958
+      ],
+      "quaternion": [
+        -0.520739,
+        0.286067,
+        0.304359,
+        0.744555
+      ],
+      "scale": [
+        0.74,
+        0.74,
+        0.74
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -61.918,
+        18.657,
+        -188.376
+      ],
+      "quaternion": [
+        0.311343,
+        0.466688,
+        0.825088,
+        0.06706
+      ],
+      "scale": [
+        1.146,
+        1.146,
+        1.146
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -62.365,
+        18.72,
+        -188.385
+      ],
+      "quaternion": [
+        -0.255181,
+        0.498953,
+        0.827503,
+        0.034168
+      ],
+      "scale": [
+        0.794,
+        0.794,
+        0.794
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -56.591,
+        14.82,
+        -182.42
+      ],
+      "quaternion": [
+        -0.252168,
+        0.545009,
+        0.792478,
+        -0.106557
+      ],
+      "scale": [
+        0.815,
+        0.815,
+        0.815
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -56.114,
+        15.699,
+        -184.462
+      ],
+      "quaternion": [
+        -0.523637,
+        -0.011166,
+        -0.240399,
+        0.817244
+      ],
+      "scale": [
+        0.732,
+        0.732,
+        0.732
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        55.602,
+        2.678,
+        70.481
+      ],
+      "quaternion": [
+        0.21396,
+        0.629639,
+        0.599838,
+        -0.444938
+      ],
+      "scale": [
+        0.911,
+        0.911,
+        0.911
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        54.179,
+        2.332,
+        69.357
+      ],
+      "quaternion": [
+        0.656314,
+        -0.226137,
+        -0.397229,
+        -0.600269
+      ],
+      "scale": [
+        1.171,
+        1.171,
+        1.171
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -85.142,
+        5.639,
+        83.976
+      ],
+      "quaternion": [
+        0.700824,
+        -0.066818,
+        -0.119251,
+        -0.700115
+      ],
+      "scale": [
+        0.848,
+        0.848,
+        0.848
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -83.977,
+        5.53,
+        85.508
+      ],
+      "quaternion": [
+        0.387945,
+        0.627305,
+        0.632267,
+        -0.237118
+      ],
+      "scale": [
+        0.711,
+        0.711,
+        0.711
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -127.252,
+        -0.037,
+        -55.843
+      ],
+      "quaternion": [
+        0.583408,
+        0.614529,
+        0.418161,
+        -0.327309
+      ],
+      "scale": [
+        0.909,
+        0.909,
+        0.909
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        -127.352,
+        -0.071,
+        -55.316
+      ],
+      "quaternion": [
+        0.488814,
+        0.580665,
+        0.527573,
+        -0.381516
+      ],
+      "scale": [
+        1.086,
+        1.086,
+        1.086
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        79.679,
+        1.202,
+        -68.378
+      ],
+      "quaternion": [
+        0.117322,
+        0.632487,
+        0.715094,
+        -0.273561
+      ],
+      "scale": [
+        1.11,
+        1.11,
+        1.11
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/driftwood.tmsh.gz",
+      "part": "root_a",
+      "position": [
+        78.288,
+        1.189,
+        -68.318
+      ],
+      "quaternion": [
+        -0.398429,
+        0.514943,
+        0.593677,
+        0.472902
+      ],
+      "scale": [
+        1.131,
+        1.131,
+        1.131
+      ],
+      "collide": false
     }
   ],
   "circuit": [
