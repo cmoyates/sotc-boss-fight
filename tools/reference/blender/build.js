@@ -13,7 +13,7 @@ import { buildMoon } from './moon.js';
 
 const D = bpy.data;
 /** Dust and blue air as shares of the game's densities, and the height in metres over which the blue air thins. */
-const HAZE = { dust: 0.5, blue: 1.6, height: 700 };
+const HAZE = { dust: 0.6, blue: 1.6, height: 700 };
 
 /**
  * The game's sky as it must be behind the haze box to look the same through it: the dome has the whole atmosphere painted in already,
@@ -22,10 +22,11 @@ const HAZE = { dust: 0.5, blue: 1.6, height: 700 };
 export function skyBehindHaze(g, { absolute, data, scene }, direction) {
   const load = (name) => D.images.load(`${absolute}/${data}/${name}`, { check_existing: true }), sample = (name) => g.node('ShaderNodeTexEnvironment', { image: load(name), interpolation: 'Cubic' }, { 0: direction }).outputs[0], [rayleigh, mie, falloff] = scene.fog;
   const path = g.math('DIVIDE', -1, g.max(g.split(direction)[2], 0.05)), left = g.combine(...[0.55, 1, 1.75].map((tint) => g.math('EXPONENT', g.mul(path, (mie * HAZE.dust) / falloff + rayleigh * HAZE.blue * HAZE.height * tint)))), added = g.vec('MULTIPLY', sample('haze.hdr'), g.vec('SUBTRACT', [1, 1, 1], left));
-  return g.vec('MAXIMUM', g.vec('DIVIDE', g.vec('SUBTRACT', sample('sky.hdr'), g.scale(added, 0.85)), left), g.scale(sample('sky.hdr'), 0.35));
+  return g.vec('MAXIMUM', g.vec('DIVIDE', g.vec('SUBTRACT', sample('sky.hdr'), g.scale(added, 0.7)), left), g.scale(sample('sky.hdr'), 0.35));
 }
 
 export async function buildView({ fs, bulk, params }) {
+  HAZE.dust = params.dust ?? 0.6;
   const { view, sources, only } = params, data = `${view}/build`, scene = JSON.parse(fs.read(`${view}/scene.json`)), manifest = JSON.parse(fs.read(`${data}/manifest.json`)), C = bpy.context, report = {};
   const wanted = (name) => !only || only.split(',').includes(name), raw = (name) => { const b = fs.read_bytes(`${data}/${name}`); return b.byteOffset % 4 ? b.slice() : b; };
   const floats = (name) => { const b = raw(name); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); }, ints = (name) => { const b = raw(name); return new Int32Array(b.buffer, b.byteOffset, b.byteLength / 4); };
@@ -109,7 +110,7 @@ export async function buildView({ fs, bulk, params }) {
   if (wanted('shapes')) {
     const home = collection('shapes'), use = { ribbon: 'ribbon', rope: 'rope', birds: 'bird', hares: 'hare', leaves: 'leaf', moss: 'beard', fish: 'fish' };
     for (const { name, kind } of manifest.shapes ?? []) {
-      const index = ints(`shape-${name}.index.i32`); await mesh(name, home, { positions: floats(`shape-${name}.position.f32`), index, uvs: floats(`shape-${name}.uv.f32`), materials: [material(use[kind] ?? 'root')], attributes: { surface: floats(`shape-${name}.surface.f32`) } });
+      const index = ints(`shape-${name}.index.i32`); await mesh(name, home, { positions: floats(`shape-${name}.position.f32`), index, uvs: floats(`shape-${name}.uv.f32`), materials: [material(use[kind] ?? (kind.includes('leaves') ? 'leaf' : 'root'))], attributes: { surface: floats(`shape-${name}.surface.f32`) } });
       if (!use[kind]) (report.unknown ??= []).push(name);
     }
   }
@@ -138,7 +139,9 @@ export async function buildView({ fs, bulk, params }) {
     // Light scatters more than once here and never does in the game, so the same veil needs less dust.
     const { dust: thin, blue, height } = HAZE;
     const dust = g.mul(mie * thin, g.math('EXPONENT', g.mul(g.max(z, -2), -falloff))), clear = g.mul(rayleigh * 1.75 * blue, g.math('EXPONENT', g.mul(g.max(z, 0), -1 / height)));
-    const both = g.node('ShaderNodeAddShader', {}, { 0: g.node('ShaderNodeVolumeScatter', {}, { Color: [1, 1, 1], Density: dust, Anisotropy: 0.74 }).outputs[0], 1: g.node('ShaderNodeVolumeScatter', {}, { Color: [0.55 / 1.75, 1 / 1.75, 1], Density: clear, Anisotropy: 0 }).outputs[0] }).outputs[0];
+    // Mist on the lake: six metres deep, in slow banks.
+    const place = g.geometry('Position'), banks = g.smooth(0.42, 0.66, g.noise(place, 0.02, { detail: 3 })), shore = g.smooth(150, 60, g.vec('LENGTH', g.vec('MULTIPLY', g.vec('SUBTRACT', place, [-25, 15, 0]), [0.8, 1, 0]))), mist = g.mul(g.mul(0.0032 * scene.fog[3] * thin, g.math('EXPONENT', g.mul(g.max(z, 0), -0.16))), g.mul(shore, banks));
+    const both = g.node('ShaderNodeAddShader', {}, { 0: g.node('ShaderNodeVolumeScatter', {}, { Color: [1, 1, 1], Density: g.add(dust, mist), Anisotropy: 0.7 }).outputs[0], 1: g.node('ShaderNodeVolumeScatter', {}, { Color: [0.55 / 1.75, 1 / 1.75, 1], Density: clear, Anisotropy: 0 }).outputs[0] }).outputs[0];
     g.node('ShaderNodeOutputMaterial', {}, { Volume: both }); box.data.materials.append(haze); box.visible_shadow = true;
   }
   if (wanted('moon')) await buildMoon({ behind: skyBehindHaze, scene, mesh, home: C.scene.collection, absolute: params.absolute, data, eye });

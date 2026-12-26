@@ -130,7 +130,7 @@ const collect = async ({ address }: { address: string }) => {
   const list = (value: any) => value.toArray();
   return {
     camera: { matrix: [...camera.matrixWorld.elements], fov: camera.fov, aspect: camera.aspect },
-    exposure, exposureStops: Math.log2(exposure), logAverage: average,
+    exposure, exposureStops: Math.log2(exposure), grade: list(pipeline.grade), logAverage: average,
     sun: { direction: list(globals.uSunDirection.value), color: list(globals.uSunColor.value) },
     fog: list(globals.uFog.value), groundBounce: list(globals.uGroundBounce.value),
     moon: { direction: list(globals.uMoonDirection.value), radiusDegrees: 6.5, open: globals.uMoonOpen.value, stir: globals.uMoonStir.value, gaze: list(globals.uMoonGaze.value), dread: globals.uDread.value },
