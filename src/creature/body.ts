@@ -13,9 +13,21 @@ const shock = (age: number, delay: number, duration: number) => {
 };
 
 class Flinch extends Spring {
-  target = 0;
+  private target = 0;
+  private lastPull = -Infinity;
+  private pulse = 0;
+
+  // The encounter calls pullStay every tick while the spike gives, then pauses
+  // between heaves. Trigger one impulse per stroke, including the first small one.
+  pull(progress: number, time: number) {
+    if (progress > 0 && time - this.lastPull > 0.18) this.pulse = 0.25 + 0.75 * progress;
+    this.target = progress;
+    this.lastPull = time;
+  }
+
   react(dt: number) {
-    this.update(this.target, dt, 6, 0.8, 9);
+    this.update(this.target + this.pulse, dt, 7.5, 0.8, 23);
+    this.pulse *= Math.exp(-dt * 6);
     this.target *= Math.exp(-dt * 3);
   }
 }
@@ -71,17 +83,19 @@ export class Body {
       brain.events.emit('creature/collapse', { position: centre.clone() });
     } else if (knee < 0.2) this.collapsed = false;
     const cradle = this.cradle.update(final ? smooth((knee - 0.32) / 0.65) : mood === 'shelter' ? action * 0.74 : 0, dt, 2.9);
-    this.breathAge += dt * (1 - death) / (8.8 - view.distress * 3.2);
-    view.breath = (1 - death) * smooth(1 - Math.abs((this.breathAge % 1) * 2 - 1));
-    const breath = view.breath - 0.5;
-    const impulse = mood === 'shake' ? shock(elapsed, brain.anticipation, 0.73) -
-      shock(elapsed, brain.anticipation + 0.73, 0.73) : 0;
-    const strain = this.strain.update(brain.pull, dt, 6);
     const flinches = this.flinches;
     flinches.knee.react(dt);
     flinches.shoulder.react(dt);
     flinches.crown.react(dt);
     flinches.tongue.react(dt);
+    const recoil = Math.max(flinches.knee.value, flinches.shoulder.value, flinches.crown.value, flinches.tongue.value);
+    this.breathAge += dt * (1 - death) / (8.8 - view.distress * 3.2);
+    const breathing = smooth(1 - Math.abs((this.breathAge % 1) * 2 - 1));
+    view.breath = (1 - death) * clamp(breathing + (0.7 - breathing) * recoil * 0.42);
+    const breath = view.breath - 0.5;
+    const impulse = mood === 'shake' ? shock(elapsed, brain.anticipation, 0.73) -
+      shock(elapsed, brain.anticipation + 0.73, 0.73) : 0;
+    const strain = this.strain.update(brain.pull, dt, 6);
     const pain = flinches.shoulder.value + flinches.crown.value * 0.6;
     const shake = this.twist.update(impulse * (0.52 + view.distress * 0.48), dt, 7, 0.7, 16);
     const toll = mood === 'toll' ? -0.14 * shock(elapsed, 0, 2.65) + 0.27 * shock(elapsed, 2, 3.65) : 0;
@@ -129,7 +143,7 @@ export class Body {
     }
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
-      pole.copy(forward).addScaledVector(lateral, foot.sign * (0.22 + 0.05 * shock(impacts[side], 0.03, 0.55)));
+      pole.copy(forward).addScaledVector(lateral, foot.sign * (0.22 + (side === 'R' ? 0.12 * flinches.knee.value : 0) + 0.05 * shock(impacts[side], 0.03, 0.55)));
       leg.solve(foot.ankle, pole, basis);
       leg.end.rotation.copy(foot.rotation);
       bones['toes' + side].pose(foot.toePitch);
@@ -139,7 +153,7 @@ export class Body {
     bones.spine2.pose(bow * 0.25 + 0.009 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
     bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);
     bones.yoke.pose(0.012 * shock(age, 0.33, 1.01), 0, 0.02 * pain + 0.045 * flinches.crown.value);
-    this.secondary.head(dt, bow, shock(age, 0.38, 0.98));
+    this.secondary.head(dt, bow, shock(age, 0.38, 0.98), recoil);
     this.secondary.swing(dt, basis, cradle, flinches.tongue.value);
     for (const side of sides) this.arms[side].step(dt, basis, shock(age, 0.26, 0.86), knee, cradle, shake, breath);
     view.centreOfMass.copy(pelvis.position).lerp(bones.chest.position, 0.34);
