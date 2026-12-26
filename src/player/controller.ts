@@ -1304,10 +1304,10 @@ export class PlayerController {
       }
       v4.copy(ball);
       if (this.crawl(ball, v4, normal, way, speed * dt)) this.followSurface(dt, ball, nearHit, normal, up);
-      else { this.climbVelocity.multiplyScalar(0.8); if (pushed) this.storeBall(ball); }
+      else { this.climbVelocity.multiplyScalar(0.8); if (pushed && this.shovedOff(dt, ball, normal, up)) return; }
       if (stick > 0.3 && this.handLoose < 0.5 && this.shaken < 0.35 && this.lookForAWay(dt, ball, normal)) return;
     } else {
-      if (pushed) this.storeBall(ball);
+      if (pushed && this.shovedOff(dt, ball, normal, up)) return;
       this.stalled = 0; this.wandered = 0; this.climbMark.set(1e3, 0, 0);
       // At rest nothing is re-queried, so nothing can drift. Only the body's up settles.
       v3.copy(WORLD_UP); flatten(v3, normal);
@@ -1359,6 +1359,14 @@ export class PlayerController {
   }
 
   /** Takes the new place on the surface: hold, smoothed normal, and the body's up. */
+  /** Another limb has pushed the body aside. The hold goes with it: whatever is within reach there, and if there is nothing the climber is knocked off. */
+  private shovedOff(dt: number, centre: Vector3, normal: Vector3, up: Vector3): boolean {
+    this.storeBall(centre);
+    if (centre.distanceTo(this.anchorWorld(v0)) < BALL + 0.3) return false;
+    if (this.crawler.findHold(centre, probeHit)) { copyHit(probeHit, nearHit); this.followSurface(dt, centre, nearHit, normal, up); return false; }
+    this.events.emit('player/gripLost', { position: this.position, cause: 'thrown' });
+    this.release('thrown'); this.regrabDelay = 0.55; return true;
+  }
   private followSurface(dt: number, centre: Vector3, hit: SurfaceHit, normal: Vector3, up: Vector3): void {
     const frame = hit.frame, changed = frame !== this.frame;
     contactPoint.copy(hit.point); this.climbMaterial = hit.material;

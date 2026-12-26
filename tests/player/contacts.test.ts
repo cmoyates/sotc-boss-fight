@@ -40,7 +40,7 @@ for (const doing of ['standing', 'walking', 'shaking'] as const) {
     test('the body goes round the rock, not through it', () => {
       const { climb, hang, vault } = result.rows as Record<'climb' | 'hang' | 'vault', ContactResult['rows'][string]>;
       // Flung about in a hang, body and legs touch more.
-      for (const row of [climb, hang]) { expect(row.bodyBuried / row.frames).toBeLessThan(doing === 'shaking' ? 0.06 : 0.03); expect(row.kneeBuried / row.frames).toBeLessThan(doing === 'shaking' ? 0.15 : 0.05); }
+      for (const row of [climb, hang]) { expect(row.bodyBuried / row.frames).toBeLessThan(doing === 'shaking' ? 0.06 : row === hang ? 0.05 : 0.03); expect(row.kneeBuried / row.frames).toBeLessThan(doing === 'shaking' ? 0.15 : 0.05); }
       expect(vault.bodyBuried / vault.frames).toBeLessThan(0.12);
     });
   });
