@@ -37,6 +37,16 @@ export class Brain {
   private sinceKneel = 0;
   private recovery = 0;
   private quiet = 0;
+  private drawing = 0;
+
+  resistDraw(name: 'knee' | 'shoulder' | 'crown', before: number, amount: number) {
+    this.drawing = 1.35;
+    if (before < 0.33 && amount >= 0.33 || before < 0.66 && amount >= 0.66) {
+      this.resistance.spasm.begin(name);
+      this.events.emit('creature/voice', { kind: 'pain', position: this.view.headPosition.clone() });
+      this.recovery = 12;
+    }
+  }
 
   thrown() {
     this.quiet = 10;
@@ -230,9 +240,12 @@ export class Brain {
     this.sinceToll += dt;
     this.sinceKneel += dt;
     this.quiet -= dt;
+    this.drawing -= dt;
     this.recovery -= dt;
     this.pull *= Math.exp(-dt * 3);
     const drawn = view.drawn;
+    const drawing = this.drawing > 0 || this.resistance.spasm.active ||
+      (player.mode === 'draw' && player.position.distanceToSquared(view.centreOfMass) < 55 ** 2);
     view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (this.quiet > 0 ? -0.065 : senses.touch ? 0.009 : -0.024)),
       (drawn.knee ? 0.22 : 0) + (drawn.shoulder ? 0.37 : 0), 1);
     if (drawn.tongue || this.forced === 'dying') {
@@ -248,7 +261,9 @@ export class Brain {
       this.drive.walk = undefined;
       this.dying = 0;
       if (!this.forced && (view.mood === 'surrender' || view.mood === 'dead' || view.mood === 'dying')) this.enter('patrol');
-      if (!this.forced) this.decide();
+      if (!this.forced && drawing) {
+        if (view.mood !== 'patrol') this.enter('patrol');
+      } else if (!this.forced) this.decide();
     }
     const mood = view.mood;
     this.palm.step(dt, this, player);
@@ -266,7 +281,9 @@ export class Brain {
     drive.kick = false;
     const origin = gait.centre;
     if (this.elapsed <= dt) this.target.copy(this.forced ? player.position : senses.memory);
-    if (drive.walk) {
+    if (!drawn.crown && drawing) {
+      drive.lock = true;
+    } else if (drive.walk) {
       drive.lock = drive.walk.arrived || mood !== 'shelter';
       drive.heading = gait.heading.value;
     } else if (this.approach) this.steer(this.destination.x, this.destination.z, 6);

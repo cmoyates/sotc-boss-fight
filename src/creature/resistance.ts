@@ -1,4 +1,4 @@
-import { Spring, clamp } from './ik';
+import { Spring, clamp, smooth } from './ik';
 import type { Brain } from './brain';
 
 export type Zone = 'leg' | 'hips' | 'arm' | 'back' | 'crown';
@@ -24,7 +24,44 @@ class Stroke extends Spring {
   }
 }
 
+type Stay = 'knee' | 'shoulder' | 'crown';
+
+// The socket pulls against a yielding stay. Reverse the force at each
+// centre crossing, so the strain lasts long enough to brace against.
+export class Spasm {
+  private time = Infinity;
+  private torn = false;
+  private readonly displacement = new Spring();
+  site: Stay = 'knee';
+  get active() { return this.time < (this.torn ? 1.5 : 2.7); }
+  get warning() { return this.torn ? 0 : smooth(this.time / 0.65) * (1 - smooth((this.time - 0.8) / 0.55)); }
+  get value() { return this.displacement.value; }
+
+  begin(site: Stay, torn = false) {
+    this.site = site;
+    this.time = 0;
+    this.torn = torn;
+  }
+
+  step(dt: number) {
+    this.time += dt;
+    const age = this.time - (this.torn ? 0 : 0.8);
+    const spring = this.displacement;
+    if (!this.active || age <= 0) {
+      spring.update(0, dt, 6, 1, 18);
+      return;
+    }
+    // A short first thrust seeds the swing. Brake against the pin and
+    // drive back the other way at its neutral position.
+    const force = this.torn ? 27 : 21;
+    const direction = age < 0.17 ? 1 : -Math.sign(spring.value);
+    spring.velocity += dt * (force * direction - spring.velocity * 0.41);
+    spring.value += spring.velocity * dt;
+  }
+}
+
 export class Resistance {
+  readonly spasm = new Spasm();
   readonly hips = new Stroke();
   readonly roll = new Stroke();
   readonly bow = new Stroke();
@@ -34,8 +71,9 @@ export class Resistance {
 
   step(dt: number, brain: Brain) {
     const { view, elapsed, anticipation, location } = brain;
+    this.spasm.step(dt);
     const time = elapsed - anticipation;
-    this.active = brain.defending && time > 0 && time < 3.3;
+    this.active = brain.defending && !this.spasm.active && time > 0 && time < 3.3;
     const part = this.active ? zone(location) : null;
     const force = 16 + 6 * clamp(view.distress);
     this.hips.step(dt, part === 'hips' ? force : 0);
