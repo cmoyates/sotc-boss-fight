@@ -1,5 +1,5 @@
 """Blocking conventions: Y up, local +Z faces the viewer, spans along X."""
-from math import atan2, cos, sin, pi
+from math import atan2, cos, sin, pi, hypot
 from random import Random
 
 from scipy.spatial.transform import Rotation
@@ -84,7 +84,8 @@ def compose(core, far, circuit, road_x):
     add('pillars','lintel_broken',113,1,.32)
     add('pillars','pillar_fallen',135,-19,.67)
     # Tilt the fallen shaft onto the south lintel, with its foot at the origin.
-    add('pillars','pillar_fallen',122,83,pi/2,roll=.88,scale=[1.29,1,1])
+    rise = ground(122,60)+28-ground(122,83)
+    add("pillars","pillar_fallen",122,83,pi/2,roll=atan2(rise,23),scale=[hypot(rise,23)/28,1,1])
     for part in ['tower_base','tower_mid','tower_top']:
         add('campanile',part,-125,-98,radius=11 if part=='tower_base' else 0,
             perch=52 if part=='tower_top' else 0)
@@ -104,7 +105,7 @@ def compose(core, far, circuit, road_x):
         a = (i-1.5)*.7
         add('wall','amphitheatre_terrace',-142-24*cos(a),-28+24*sin(a),pi/2+a)
 
-    for x,z,count in [(35,214,6),(-44,222,5),(-98,145,7),(115,104,5),
+    for x,z,count in [(51,214,6),(-44,222,5),(-98,145,7),(115,104,5),
                       (-148,-64,6),(147,-89,7),(87,-165,6),(-59,-183,4),
                       (55,70,1),(-85,85,1),(-128,-56,1),(79,-69,1)]:
         group = []

@@ -92,3 +92,55 @@ test('continuous gradients at grid lines and fast scalar samples', () => {
   expect(Number.isFinite(sum)).toBeTrue();
   expect(performance.now()-start).toBeLessThan(500);
 });
+
+test('runner lines, gully and lake sightline', () => {
+  expect(height(70,190)).toBeCloseTo(18,1);
+  expect(height(-40,70)).toBeCloseTo(1,1);
+  for (const route of Object.values(meta.flowLines)) {
+    expect(height(...route[0])).toBeGreaterThan(24);
+    expect(water(...route[route.length-1])).toBe(0);
+  }
+  for (let i=1;i<=1000;i++) {
+    const t=i/1000;
+    expect(height(18-18*t,232-299*t)).toBeLessThan(27.7*(1-t));
+  }
+  for (const [x,,z] of layout.trees) {
+    expect(water(x,z)).toBe(-Infinity);
+    // Keep the arrival vista free of trunks and low branches.
+    if (z<232 && z>195) expect(Math.abs(x-18)).toBeGreaterThan(12);
+  }
+});
+
+test('ruin anchors and dominant mineral surfaces exclude grass', () => {
+  for (let k=0;k<coreSplat.length;k+=4) {
+    if (coreSplat[k] && Math.max(coreSplat[k+1],coreSplat[k+2],coreSplat[k+3])>100)
+      throw new Error('Grass on mineral surface at pixel '+k/4);
+  }
+  for (const {asset,position:[x,,z]} of layout.props) {
+    if (asset.includes('/ruins/') && Math.max(Math.abs(x),Math.abs(z))<384)
+      expect(coreSplat[4*(Math.round(z*2+768)*1537+Math.round(x*2+768))]).toBe(0);
+  }
+});
+
+test('far terrain rises above all playable eyes before falling away at the mesh edge', () => {
+  // Every ray from the core to the mesh boundary crosses the 5.25 km circle.
+  // Edges below this rim cannot be visible from terrain, tower or creature.
+  for (let i=0;i<36000;i++) {
+    const angle=i*Math.PI/18000;
+    expect(height(5250*Math.cos(angle),5250*Math.sin(angle))).toBeGreaterThan(200);
+  }
+  for (let p=-6144;p<=6144;p+=12) for (const side of [-6144,6144]) {
+    expect(height(side,p)).toBeLessThan(20);
+    expect(height(p,side)).toBeLessThan(20);
+  }
+});
+
+test('colonnade seats and fallen shaft meet the lintel level', () => {
+  for (let z=-75;z<=60;z+=15)
+    expect(Math.abs(height(92,z)-height(122,z))).toBeLessThan(.25);
+  const ramp=layout.props.find(p=>p.part==='pillar_fallen' && p.position[2]===83)!;
+  const [x,y,z,w]=ramp.quaternion;
+  const length=28*ramp.scale[0];
+  expect(ramp.position[1]+2*(x*y+z*w)*length).toBeCloseTo(height(122,60)+28,2);
+  expect(ramp.position[2]+2*(x*z-y*w)*length).toBeCloseTo(60,2);
+});
