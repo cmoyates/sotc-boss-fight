@@ -150,6 +150,9 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     s.albedo = stone; s.roughness = 0.90 - 0.10 * edge + 0.16 * (rough.roughness + worn.roughness - 1.0); s.normal = normalize(mix(n3, n, 0.7 * uScanAmount[SCAN_MARBLE_CLIFF_05]) + tilt);
     if (id == 11) { // stone that has not seen the light until now
       s.albedo = mix(vec3(0.62, 0.43, 0.25), vec3(0.76, 0.60, 0.40), fine.x) * (0.62 + 0.38 * ao) * mix(vec3(1.0), tint, 0.7); s.albedo = mix(s.albedo, vec3(0.30, 0.19, 0.105), crevice * 0.6); s.roughness = 0.94;
+    } else if (id == 12) { // blocks fallen from the cliffs keep the cliffs' beds and colours (rock in terrain.ts)
+      Scan beds = scanAround(SCAN_MARBLE_CLIFF_03, 1.0, p + 5.0, px, py, w, 11.0); float bed = texture(uDetail, vec2(p.y * 0.083, 0.27)).a; vec3 bedTint = beds.tint * mix(vec3(1.0), tint, 0.7); bedTint = max(mix(vec3(luminance(bedTint)), bedTint, 0.5), 0.22);
+      s.albedo = mix(vec3(0.275, 0.262, 0.240), vec3(0.420, 0.368, 0.290), smoothstep(0.25, 0.72, bed * 0.55 + broad.a * 0.45)) * (0.72 + 0.56 * beds.height) * bedTint * (1.0 - 0.35 * streak) * mix(1.0, 0.45, crevice) * (1.0 + 0.30 * edge); s.normal = normalize(s.normal + beds.tilt * 0.8); open *= beds.open; s.roughness = 0.93;
     } else if (id == 3) s.albedo = mix(vec3(0.21, 0.205, 0.195) * tint, stone * 0.72, 0.42);
   }
   // Moss creeps in from its painted mask through the height detail, so its border is never a smooth gradient.

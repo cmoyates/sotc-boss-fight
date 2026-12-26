@@ -87,6 +87,9 @@ test('ground anchors and elevated lintels', () => {
   expect(layout.props.length).toBeGreaterThan(350);
   for (const {position:[x,y,z],quaternion,part} of layout.props) {
     expect(Math.hypot(...quaternion)).toBeCloseTo(1,5);
+    if (/^(block|chunk)_/.test(part)) { // fallen from the cliffs, partly sunk into the ground
+      expect(height(x,z)-y).toBeGreaterThan(0); expect(height(x,z)-y).toBeLessThan(2); continue;
+    }
     const offset = /^lintel_[ab]$/.test(part) ? 28 : part==='giant_step' ? -.8 : 0;
     expect(Math.abs(y-height(x,z)-offset)).toBeLessThan(part==='dead_kneeling'?2:.3);
   }
