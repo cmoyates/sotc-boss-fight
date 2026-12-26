@@ -44,6 +44,8 @@ const KNEE_ROOM = 0.085;
 const SHOULDER_GIVE = 0.06;
 /** Where a limb begins to hold the body back, and where it does so completely. */
 const ARM_SOFT = ARM * 0.92, ARM_LIMIT = ARM * 0.985 + SHOULDER_GIVE, LEG_SOFT = LEG * 0.93, LEG_LIMIT = LEG * 0.985;
+/** How far a hip opens: 0 forward, 1 straight out to the side, a little past it at most. */
+const KNEE_STEP = 0.5, KNEE_WAYS = [0, 0.5, 1, 1.5];
 /** Closer than this a knee or an elbow cannot fold. */
 const ARM_FOLDED = 0.17, LEG_FOLDED = 0.31;
 /** From the wrist to the middle of the palm's skin, along the fingers and out of the palm; from the toe joint to its sole. */
@@ -87,6 +89,8 @@ export class HeldLimb {
   readonly worldPosition = new Vector3(); readonly worldRotation = new Quaternion(); readonly worldNormal = new Vector3(0, 1, 0);
   /** 0 = follows the pose, 1 = follows the hold. */
   weight = 0; heel = 0.5; retargets = 0;
+  /** Seconds for which no way of turning the knee has kept it out of the rock. */
+  buried = 0;
   /** 0 = the knee points forward and out, 1 = straight out to the side, because the rock is in the way. */
   aside = 0;
 }
@@ -237,6 +241,7 @@ export class HoldPlanner {
         if (this.overreach(i, limb) > 0.006 || this.gone(limb, dt)) { // cannot be held any longer: never drag it
           this.letGo(limb); if (other.state !== Hold.Moving && wish.seek) { most = 100; chosen = i; } continue;
         }
+        if (!hands && limb.buried > 0.12 && limb.held > 0.12) { limb.buried = 0; this.letGo(limb); limb.wait = 0.3; continue; } // a foothold that takes the knee through the rock is none
         if (!wish.seek) continue;
         v1.copy(wish.home).sub(limb.worldPosition); v1.addScaledVector(wish.normal, -v1.dot(wish.normal));
         const away = v1.length(), behind = speed > 0.06 ? v1.dot(this.velocity) / speed : 0;
@@ -477,16 +482,19 @@ export class HoldPlanner {
   private aimKnee(limb: HeldLimb, hip: Vector3, ankle: Vector3, sign: number, pole: Vector3): void {
     const pelvis = this.rig.rotation[B.hips]!, leg = v1.copy(ankle).sub(hip), length = Math.min(leg.length(), LEG * 0.99); leg.normalize();
     const along = (THIGH * THIGH - SHIN * SHIN + length * length) / (2 * length), out = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
-    let ahead = 0, beside = 0;
-    for (const side of [0, 1]) {
-      this.kneePole(pelvis, sign, side, pole); v2.copy(pole).addScaledVector(leg, -pole.dot(leg)).normalize().multiplyScalar(out).addScaledVector(leg, along).add(hip).applyMatrix4(toSimulation);
-      const room = this.world.closestSurface(v2, 0.3, probe) ? probe.distance : 0.3; if (side) beside = room; else ahead = room;
+    let wanted = 0, most = -1, before = 0;
+    for (const side of KNEE_WAYS) {
+      this.kneePole(pelvis, sign, side, pole); v2.copy(pole).addScaledVector(leg, -pole.dot(leg)).normalize().multiplyScalar(out).addScaledVector(leg, along).add(hip);
+      v3.copy(v2).lerp(ankle, 0.4).applyMatrix4(toSimulation); v2.applyMatrix4(toSimulation);
+      let room = this.world.closestSurface(v2, 0.3, probe) ? probe.distance : 0.3;
+      if (room > 0 && this.world.closestSurface(v3, 0.05, probe)) room = Math.min(room, probe.distance + KNEE_ROOM * 0.5); // the shin is thinner, but not nothing
+      if (room >= KNEE_ROOM) { wanted = side === 0 ? 0 : lerp(side - KNEE_STEP, side, saturate((KNEE_ROOM - before) / (room - before))); most = Math.max(most, room); break; }
+      if (room > most) { most = room; wanted = side; } before = room;
     }
-    const wanted = ahead >= KNEE_ROOM ? 0 : beside <= ahead ? 0 : saturate((KNEE_ROOM - ahead) / (beside - ahead));
-    this.crowding = Math.max(this.crowding, KNEE_ROOM - Math.max(ahead, beside));
+    this.crowding = Math.max(this.crowding, KNEE_ROOM - most); limb.buried = most < -KNEE_ROOM * 0.4 ? limb.buried + this.elapsed : 0;
     limb.aside = lerp(limb.aside, wanted, approach(14, this.elapsed)); this.kneePole(pelvis, sign, limb.aside, pole);
   }
-  private kneePole(pelvis: Quaternion, sign: number, aside: number, pole: Vector3): void { pole.set(sign * lerp(0.5, 1, aside), lerp(0.3, 0.45, aside), lerp(0.85, 0.06, aside)).applyQuaternion(pelvis); }
+  private kneePole(pelvis: Quaternion, sign: number, aside: number, pole: Vector3): void { pole.set(sign * lerp(0.5, 1, Math.min(aside, 1)), lerp(0.3, 0.45, aside), lerp(0.85, 0.06, aside)).applyQuaternion(pelvis); }
 
   /** A limb that goes back into the pose takes the pose's elbow or knee with it, and none of them flips over. */
   private bendTowards(i: LimbIndex, limb: HeldLimb, target: Vector3, pole: Vector3): void {
