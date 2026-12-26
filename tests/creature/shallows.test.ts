@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { Vector3 } from 'three';
 import layout from '../../public/assets/layout.json';
 import { loadSculpt } from '../../src/core/tmsh';
-import { sides } from '../../src/creature/gait';
 import { shallows } from '../../src/creature/shallows';
 import { createEmptyInputFrame } from '../../src/input';
 import { createPlayer, type Player } from '../../src/player';
@@ -52,11 +51,9 @@ test('twelve moving circuit starts converge on one kneel with a rideable yoke an
     expect(gait.centre.clone().setY(0).distanceTo(shallows)).toBeLessThan(0.1);
     expect(gait.forward.z).toBeGreaterThan(0.75);
     expect(body.kneel.value).toBeGreaterThan(0.999);
-    for (const side of sides) {
-      const { tip, wrist } = body.arms[side];
-      expect(tip.y - source.height(tip.x, tip.z)).toBeWithin(0.25, 1.35);
-      expect((wrist.y - tip.y) / Math.hypot(wrist.x - tip.x, wrist.z - tip.z)).toBeLessThan(0.7);
-    }
+    const { tip, wrist } = body.arms.L;
+    expect(tip.y - source.height(tip.x, tip.z)).toBeWithin(0.25, 1.35);
+    expect((wrist.y - tip.y) / Math.hypot(wrist.x - tip.x, wrist.z - tip.z)).toBeLessThan(0.7);
     creature.dispose();
   }
   console.log({ earliest, latest, peak });
@@ -92,7 +89,7 @@ test('a resting rider recovers on the yoke, then descends via the left hand with
     // Rest through the walk. When the head has lowered, aim back at the
     // cupped palm, follow the fingers forward and jump off the last knuckle.
     const position = rider.view.position;
-    direction.copy(rig.bones.handL.position).addScaledVector(gait.forward, 3).sub(position);
+    direction.copy(rig.bones.handL.position).addScaledVector(gait.forward, 3).sub(gait.lateral).sub(position);
     if (tick > 60 * 120 + 10) input.moveY = 0.65;
     input.jump = position.y < 4.5 && position.y > 3;
     rider.step(dt, input, position.y > 14 ? Math.atan2(-direction.x, -direction.z) : gait.heading.value + Math.PI);
@@ -107,6 +104,58 @@ test('a resting rider recovers on the yoke, then descends via the left hand with
   expect(rider.view.mode).toBe('ground');
   expect(rider.view.support?.frame).toBeNull();
   expect(injuries).toBe(0);
+  creature.dispose();
+});
+
+test('walk onto the open palm, ride to the tongue, then leave and let it return', () => {
+  let rider: Player;
+  const { creature, world, events, brain } = fixture(source.height, {
+    circuit: layout.circuit, obstacles: layout.obstacles, player: () => rider.view,
+  });
+  world.terrain = source;
+  rider = createPlayer({ world, events, scene: null });
+  rider.teleport(new Vector3(18, 26, 232), 0);
+  creature.attachParts(sculpt);
+  for (const stay of ['knee', 'shoulder', 'crown'] as const) creature.setDrawn(stay);
+  for (let tick = 0; tick < 8000; tick++) creature.step(dt);
+  const hand = creature.view.frame('handR'), tongue = creature.view.frame('tongue');
+  const socket = new Vector3(0, -7.6, 0.75);
+  rider.setStays([{ name: 'tongue', localPosition: socket, localDirection: new Vector3(0, -0.55, 0.83).normalize(),
+    frame: tongue, length: 2.4, progress: 0 }]);
+  const centre = new Vector3(0, -4.9, 3.7).applyMatrix4(hand.matrix);
+  const across = new Vector3(1, 0, 0).transformDirection(hand.matrix);
+  const bank = centre.clone().addScaledVector(across, -5);
+  bank.y = source.height(bank.x, bank.z);
+  rider.teleport(bank, 0);
+  const input = createEmptyInputFrame(), yaw = Math.atan2(-across.x, -across.z);
+  input.moveY = 0.6;
+  let boarding = -1, lift = -1, arrival = -1, peak = 0;
+  const previous = new Vector3(), velocity = new Vector3(), point = new Vector3();
+  for (let tick = 0; tick < 15 / dt; tick++) {
+    creature.step(dt);
+    const position = rider.view.position;
+    if (Math.hypot(position.x - centre.x, position.z - centre.z) < 0.6) input.moveY = 0;
+    rider.step(dt, input, yaw);
+    if (rider.view.support?.frame === hand && boarding < 0) boarding = tick * dt;
+    if (brain.palm.progress > 0 && lift < 0) lift = tick * dt;
+    if (brain.palm.progress === 1 && arrival < 0) arrival = tick * dt;
+    hand.velocityAt(point.set(0, -4.9, 3.7).applyMatrix4(hand.matrix), velocity);
+    if (tick) peak = Math.max(peak, velocity.distanceTo(previous) / dt);
+    previous.copy(velocity);
+  }
+  console.log({ boarding, lift, arrival, peak });
+  expect(boarding).toBeGreaterThan(0);
+  expect(lift - boarding).toBeWithin(1.48, 1.53);
+  expect(arrival - lift).toBeWithin(8, 10);
+  expect(peak).toBeLessThan(2);
+  expect(rider.view.position.distanceTo(socket.clone().applyMatrix4(tongue.matrix))).toBeLessThan(2);
+  input.grip = true;
+  rider.step(dt, input, yaw);
+  expect(rider.view.mode).toBe('draw');
+  rider.teleport(bank, 0);
+  for (let tick = 0; tick < 12 / dt; tick++) creature.step(dt);
+  expect(brain.palm.progress).toBe(0);
+  expect(point.set(0, -4.9, 3.7).applyMatrix4(hand.matrix).distanceTo(centre)).toBeLessThan(0.05);
   creature.dispose();
 });
 

@@ -68,6 +68,7 @@ export class Body {
     const { gait, view, elapsed, time, action, death } = brain;
     const { bones, world } = rig;
     const { mood, drawn } = view;
+    const { hips, bow: recoilBow, roll: shoulderRoll, knee: kneeShake } = brain.resistance;
     const { forward, lateral, feet, impacts } = gait;
     // Rise over both pads before making a new plant.
     if (this.kneel.value > 0.045) brain.drive.lock = true;
@@ -99,7 +100,7 @@ export class Body {
       shock(elapsed, brain.anticipation + 0.73, 0.73) : 0;
     const strain = this.strain.update(brain.pull, dt, 6);
     const pain = flinches.shoulder.value + flinches.crown.value * 0.6;
-    const shake = this.twist.update(impulse * (0.52 + view.distress * 0.48), dt, 7, 0.7, 16);
+    const shake = this.twist.update(impulse * (0.22 + view.distress * 0.13), dt, 7, 0.7, 16);
     const toll = mood === 'toll' ? -0.14 * shock(elapsed, 0, 2.65) + 0.27 * shock(elapsed, 2, 3.65) : 0;
     const drink = mood === 'drink' ? action * (1 - 0.76 * shock(elapsed, 5.5, 13)) : 0;
     const scrape = mood === 'scrape' ? action * (0.6 + 0.4 * shock(elapsed, 7, 5)) : 0;
@@ -122,7 +123,7 @@ export class Body {
     const bow = this.bow.update(incline, dt, 2.9, 1, 0.75);
     // Rotate the masonry against the horizon for riders high on the back.
     const shoulderLift = mood === 'reach' ? 0.14 : mood === 'brush' ? -0.12 : mood === 'stomp' ? -0.1 : 0;
-    const lean = this.tilt.update(away * shoulderLift * anticipation + transfer * 0.033 + gait.lean.dot(lateral) * (0.04 + stagger * 0.18) - strain * 0.036 +
+    const lean = 0.069 * shoulderRoll.value + this.tilt.update(away * shoulderLift * anticipation + transfer * 0.033 + gait.lean.dot(lateral) * (0.04 + stagger * 0.18) - strain * 0.036 +
       (drawn.shoulder ? 0.24 : drawn.knee ? 0.18 : 0) * (1 - knee), dt, 3.7);
     const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);
     const coil = mood === 'reach' ? -0.16 : mood === 'brush' ? 0.1 : 0;
@@ -136,7 +137,7 @@ export class Body {
     root.rotation.copy(basis);
     const pelvis = bones.pelvis;
     pelvis.pose(-0.006 * compression, torsoYaw, hipRoll);
-    pelvis.position.addScaledVector(lateral, sway + shift).addScaledVector(forward, 11.6 * knee);
+    pelvis.position.addScaledVector(lateral, sway + shift + hips.value).addScaledVector(forward, 11.6 * knee);
     if (knee > 0.001) {
       let pad = 0;
       for (const side of sides) {
@@ -146,7 +147,7 @@ export class Body {
       }
       this.kneeHeight = pad + 16.12;
     } else this.kneeHeight = centre.y + 16.12;
-    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression - preload * 1.15) * (1 - knee) + this.kneeHeight * knee;
+    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression - preload * 1.15 - (mood === 'brush' ? 1.5 * action : 0)) * (1 - knee) + this.kneeHeight * knee;
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
       const hip = leg.upper.pose().position;
@@ -159,11 +160,12 @@ export class Body {
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
       pole.copy(forward).addScaledVector(lateral, foot.sign * (0.22 + (side === 'R' ? 0.12 * flinches.knee.value : 0) + 0.05 * shock(impacts[side], 0.03, 0.55)));
+      if (side === brain.side) pole.addScaledVector(lateral, kneeShake.value * 0.17);
       leg.solve(foot.ankle, pole, basis);
       leg.end.rotation.copy(foot.rotation);
       bones['toes' + side].pose(foot.toePitch);
     }
-    const buck = shake * 0.076;
+    const buck = shake * 0.076 + recoilBow.value * 0.043;
     bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);
     bones.spine2.pose(bow * 0.25 + 0.009 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
     bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);
