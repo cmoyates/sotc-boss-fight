@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { Vector3 } from 'three';
+import { BoxGeometry, Matrix4, Vector3 } from 'three';
+import { Collider, Frame } from '../../src/physics/world';
 import { ASLEEP, AWAKE, DebrisBodies, FREE } from '../../src/world/destruction/bodies';
 import { Random } from '../../src/world/destruction/random';
 import { BLOCK, CHUNK, DRUM, SLAB } from '../../src/world/destruction/shapes';
@@ -132,6 +133,18 @@ describe('robustness', () => {
     console.log(`5 min: deepest centre ${(deepest * 1000).toFixed(1)} mm, lost ${bodies.stats.lost}`);
     expect(bodies.stats.lost).toBe(0); expect(deepest).toBeGreaterThan(-0.1);
   }, 60000);
+});
+
+test('pieces ride a moving frame, wake with it, and big ones do not hit their own collider', () => {
+  const world = worldOf(() => -50), frame = new Frame('raft'), at = new Matrix4().makeTranslation(0, 0, 0); frame.reset(at);
+  world.add(new Collider(new BoxGeometry(12, 1, 12), { frame }));
+  const bodies = new DebrisBodies(world), small = bodies.spawn(BLOCK, v(1, 0.8, 0), upright, 0.4, 0.3, 0.3), big = bodies.spawn(BLOCK, v(-2, 1.6, 0), upright, 2, 1.6, 1.4);
+  const go = (seconds: number, speed: () => number) => { let x = frame.matrix.elements[12]!; run(bodies, 0); for (let k = 0; k < seconds * 120; k++) { x += speed() * STEP; frame.advance(at.makeTranslation(x, 0, 0), STEP); world.refreshMovers(); bodies.step(STEP); } };
+  go(3, () => 0); expect(bodies.isAsleep(small) && bodies.isAsleep(big)).toBe(true);
+  let speed = 0; go(3, () => (speed = Math.min(3, speed + 2 * STEP)));
+  const x = frame.matrix.elements[12]!;
+  expect(bodies.getPosition(small, v()).x - x).toBeCloseTo(1, 0); expect(bodies.getPosition(big, v()).x - x).toBeCloseTo(-2, 0);
+  expect(bodies.getVelocity(small, v()).x).toBeCloseTo(3, 1); expect(bodies.getPosition(big, v()).y).toBeCloseTo(1.3, 1);
 });
 
 test('render matrices interpolate and carry the previous frame', () => {

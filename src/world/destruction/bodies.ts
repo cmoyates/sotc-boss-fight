@@ -4,6 +4,10 @@
  *
  * Small pieces are advanced at 1/60 s, half of them on each 1/120 s step, and only collide with the world. Pieces with a
  * bounding radius over PAIR_RADIUS run at 1/120 s and also collide with each other.
+ *
+ * Hot functions take and return integers only. V8 boxes every float that crosses a call it does not inline, which would be
+ * hundreds of kilobytes of garbage per step, so floats travel through the typed arrays (`scratch` for loose values).
+ * Math.hypot also allocates there and is slow, so the step uses Math.sqrt.
  */
 import type { Quaternion, Vector3 } from 'three';
 import { Matrix4, Vector3 as Vec3 } from 'three';
@@ -48,11 +52,14 @@ export interface Danger { position: Vector3; velocity: Vector3; speed: number; m
 const X = 0, Q = 3, V = 7, W = 10, X0 = 13, Q0 = 16, INV_M = 20, INV_I = 21, SCALE = 24, RADIUS = 27, FRICTION = 28,
   RESTITUTION = 29, MASS = 30, QUIET = 31, CONTACT_TIME = 32, AGE = 33, BREAK_SPEED = 34, LIFE = 35, FADE = 36, R = 37, WI = 46,
   PV = 52, PW = 55, COOLDOWN = 58, WET = 59, GHOST = 60, ROLLING = 61, THIN = 62, CLEAR = 63, STEP = 64, PHASE = 65,
-  DENSITY = 66, HALF = 67, LOAD = 70, IMPACT = 71, FULL_RATE = 72, EXPENDABLE = 73, PLANE_AGE = 74, ENERGY = 75, STRIDE = 76;
+  DENSITY = 66, HALF = 67, LOAD = 70, IMPACT = 71, FULL_RATE = 72, EXPENDABLE = 73, PLANE_AGE = 74, ENERGY = 75, KINETIC = 76, STRIDE = 77;
 
 // Offsets into a contact record.
 const RA = 0, RB = 3, N = 6, T1 = 9, T2 = 12, MN = 15, M1 = 16, M2 = 17, LN = 18, L1 = 19, L2 = 20, LP = 21, SN = 22, S1 = 23,
   S2 = 24, GAP = 25, PUSH = 26, VN0 = 27, MU = 28, REST = 29, CA = 30, IA = 39, CB = 48, IB = 57, CONTACT_STRIDE = 66;
+
+// Offsets into `scratch`.
+const GN = 0, GROUND = 3, GAP_A = 4, GAP_B = 5, AXIS = 6, BEST = 9, PAIR_N = 10, CLOSING = 13, POINT = 14, PAIR_GAP = 17, MID = 18;
 
 const PLANES_PER_BODY = 4; // three from sphereContacts, one from the sweep
 const PLANE = 8; // n, d, surface velocity, moving flag
@@ -90,6 +97,7 @@ export class DebrisBodies {
   private readonly contactA = new Int32Array(MAX_CONTACTS);
   private readonly contactB = new Int32Array(MAX_CONTACTS);
   private readonly contactKey = new Int32Array(MAX_CONTACTS);
+  private readonly scratch = new Float64Array(24);
   private contactCount = 0;
   private readonly large: Int32Array;
   private largeCount = 0;
@@ -114,6 +122,7 @@ export class DebrisBodies {
   private readonly danger: Danger = { position: new Vec3(), velocity: new Vec3(), speed: 0, mass: 0, radius: 0 };
   private readonly rayHit: SurfaceHit = makeHit();
   private tick = 0;
+  private dt = 1 / 120;
 
   constructor(readonly world: PhysicsWorld, capacity = 600) {
     if (capacity > 1000) throw new Error('pair keys allow at most 1000 bodies');
@@ -268,7 +277,7 @@ export class DebrisBodies {
     return low;
   }
   /** Kinetic plus potential energy (y = 0) in joules. */
-  energy(id: number): number { const o = id * STRIDE; return this.kinetic(o) + this.b[o + MASS]! * GRAVITY * this.b[o + 1]!; }
+  energy(id: number): number { const o = id * STRIDE; this.kinetic(o); return this.b[o + KINETIC]! + this.b[o + MASS]! * GRAVITY * this.b[o + 1]!; }
 
   /** Fastest awake body heavier than minimumMass whose bounding sphere comes within `radius`. The result is reused. */
   dangerous(position: Vector3, radius: number, minimumMass = 30, minimumSpeed = 2.5): Danger | null {
@@ -346,7 +355,7 @@ export class DebrisBodies {
   /** Advance one fixed step (1/120 s). */
   step(dt: number): void {
     const b = this.b, state = this.state, stats = this.stats;
-    this.tick++; this.largeCount = 0; this.breakingCount = 0;
+    this.tick++; this.dt = dt; this.largeCount = 0; this.breakingCount = 0;
     stats.awake = 0; stats.asleep = 0; stats.contacts = 0; stats.pairs = 0;
     let awakeLarge = 0;
     for (let i = 0; i < this.capacity; i++) {
@@ -356,7 +365,7 @@ export class DebrisBodies {
       if (s === KINEMATIC) { this.savePrevious(o); b[o + PHASE] = 2; continue; }
       const isLarge = b[o + RADIUS]! >= PAIR_RADIUS;
       if (s === ASLEEP) {
-        this.rest(i, o, dt);
+        this.rest(i, o);
         if (state[i] === FREE) continue;
         if (state[i] === ASLEEP) { stats.asleep++; if (isLarge) this.large[this.largeCount++] = i; continue; }
       }
@@ -405,8 +414,8 @@ export class DebrisBodies {
 
   private savePrevious(o: number): void { const b = this.b; for (let k = 0; k < 7; k++) b[o + X0 + k] = b[o + k]!; }
 
-  private rest(i: number, o: number, dt: number): void {
-    const b = this.b, support = this.supports[i];
+  private rest(i: number, o: number): void {
+    const b = this.b, dt = this.dt, support = this.supports[i];
     if (support) {
       support.velocityAt(this.getPosition(i, probe), velocityOut);
       if (velocityOut.lengthSq() > 0.0025) { this.wake(i); return; }
@@ -443,10 +452,10 @@ export class DebrisBodies {
     }
   }
 
-  private kinetic(o: number): number {
+  private kinetic(o: number): void {
     const b = this.b, r = o + R, wx = b[o + W]!, wy = b[o + W + 1]!, wz = b[o + W + 2]!;
     const lx = b[r]! * wx + b[r + 3]! * wy + b[r + 6]! * wz, ly = b[r + 1]! * wx + b[r + 4]! * wy + b[r + 7]! * wz, lz = b[r + 2]! * wx + b[r + 5]! * wy + b[r + 8]! * wz;
-    return 0.5 * b[o + MASS]! * (b[o + V]! ** 2 + b[o + V + 1]! ** 2 + b[o + V + 2]! ** 2)
+    b[o + KINETIC] = 0.5 * b[o + MASS]! * (b[o + V]! ** 2 + b[o + V + 1]! ** 2 + b[o + V + 2]! ** 2)
       + 0.5 * (lx * lx / b[o + INV_I]! + ly * ly / b[o + INV_I + 1]! + lz * lz / b[o + INV_I + 2]!);
   }
 
@@ -461,7 +470,7 @@ export class DebrisBodies {
     const water = this.world.waterHeight(b[o]!, b[o + 2]!), depth = water - (b[o + 1]! - radius);
     if (depth > 0) {
       const under = Math.min(1, depth / (2 * radius));
-      const speed = Math.hypot(b[o + V]!, b[o + V + 1]!, b[o + V + 2]!);
+      const speed = Math.sqrt(b[o + V]! * b[o + V]! + b[o + V + 1]! * b[o + V + 1]! + b[o + V + 2]! * b[o + V + 2]!);
       if (b[o + WET] === 0) {
         b[o + WET] = 1;
         if (b[o + V + 1]! < -1.2) this.emit('splash', b[o]!, water, b[o + 2]!, speed, b[o + MASS]!, radius);
@@ -471,7 +480,7 @@ export class DebrisBodies {
       const k = (1000 * 1.0 * Math.PI * radius * radius * 0.5 * under) / b[o + MASS]!;
       const slow = 1 / (1 + (k * speed + 0.6 * under) * h);
       b[o + V]! *= slow; b[o + V + 1]! *= slow; b[o + V + 2]! *= slow;
-      const spin = 1 / (1 + (k * radius * Math.hypot(b[o + W]!, b[o + W + 1]!, b[o + W + 2]!) + 1.5 * under) * h);
+      const spin = 1 / (1 + (k * radius * Math.sqrt(b[o + W]! * b[o + W]! + b[o + W + 1]! * b[o + W + 1]! + b[o + W + 2]! * b[o + W + 2]!) + 1.5 * under) * h);
       b[o + W]! *= spin; b[o + W + 1]! *= spin; b[o + W + 2]! *= spin;
     } else b[o + WET] = 0;
     b[o + V + 1]! -= gravity * h;
@@ -489,15 +498,15 @@ export class DebrisBodies {
       b[o + W] = wx; b[o + W + 1] = wy; b[o + W + 2] = wz;
     }
     this.updatePoints(i);
-    b[o + ENERGY] = this.kinetic(o);
+    this.kinetic(o); b[o + ENERGY] = b[o + KINETIC]!;
   }
 
   // ---------------------------------------------------------------- world contacts
 
   /** Refresh the few nearby surface planes. They stay valid for several steps because pieces are small. */
-  private findPlanes(i: number, o: number, speed: number): void {
-    const b = this.b, h = b[o + STEP]!, radius = b[o + RADIUS]!, planes = this.planes, counts = this.planeCount;
-    const base = i * PLANES_PER_BODY * PLANE, travel = speed * h;
+  private findPlanes(i: number, o: number): void {
+    const b = this.b, h = b[o + STEP]!, speed = Math.sqrt(b[o + V]! * b[o + V]! + b[o + V + 1]! * b[o + V + 1]! + b[o + V + 2]! * b[o + V + 2]!), radius = b[o + RADIUS]!, planes = this.planes, counts = this.planeCount;
+    const base = i * PLANES_PER_BODY * PLANE, travel = speed * h, isLarge = radius >= PAIR_RADIUS;
     probe.set(b[o]!, b[o + 1]!, b[o + 2]!);
 
     // Sweep: a ray that finds nothing over four steps of travel stays clear for four steps.
@@ -506,7 +515,7 @@ export class DebrisBodies {
     else if (travel > b[o + THIN]! * 0.5 && counts[i * 2 + 1] === 0) {
       direction.set(b[o + V]! / speed, b[o + V + 1]! / speed, b[o + V + 2]! / speed);
       const length = travel * 4.3 + radius;
-      if (this.world.raycast(probe, direction, length, this.rayHit) && !this.isOwn(this.rayHit.frame, radius) && !this.isGround(this.rayHit)) {
+      if (this.world.raycast(probe, direction, length, this.rayHit) && !(isLarge && isOwn(this.rayHit.frame)) && !this.isGround(this.rayHit)) {
         this.storePlane(base + SWEEP_SLOT * PLANE, this.rayHit); counts[i * 2 + 1] = 6;
       } else b[o + CLEAR] = 3; // skips three steps, then casts again
     }
@@ -519,7 +528,7 @@ export class DebrisBodies {
     this.supports[i] = null;
     for (let k = 0; k < contacts.count && count < SWEEP_SLOT; k++) {
       const hit = contacts.hits[k]!;
-      if (this.isOwn(hit.frame, radius) || (hit.frame === null && Math.abs(hit.distance - ground) < 1e-6)) continue;
+      if ((isLarge && isOwn(hit.frame)) || (hit.frame === null && Math.abs(hit.distance - ground) < 1e-6)) continue;
       if (hit.frame) { this.supports[i] = hit.frame; moving = true; }
       this.storePlane(base + count * PLANE, hit); count++;
     }
@@ -529,9 +538,6 @@ export class DebrisBodies {
   }
   private isGround(hit: SurfaceHit): boolean {
     return hit.frame === null && Math.abs(hit.point.y - this.world.terrainHeight(hit.point.x, hit.point.z)) < 0.02;
-  }
-  private isOwn(frame: MovingFrame | null, radius: number): boolean {
-    return radius >= PAIR_RADIUS && frame instanceof DebrisFrame && frame.bodyId >= 0;
   }
   private storePlane(at: number, hit: SurfaceHit): void {
     const p = this.planes, n = hit.normal, q = hit.point;
@@ -543,10 +549,10 @@ export class DebrisBodies {
   private worldContacts(i: number, o: number): void {
     const b = this.b, h = b[o + STEP]!, radius = b[o + RADIUS]!, world = this.world, start = this.contactCount;
     const vx = b[o + V]!, vy = b[o + V + 1]!, vz = b[o + V + 2]!, wx = b[o + W]!, wy = b[o + W + 1]!, wz = b[o + W + 2]!;
-    const speed = Math.hypot(vx, vy, vz), pointCount = this.shapes[this.shapeOf[i]!]!.points.length / 3;
+    const speed = Math.sqrt(vx * vx + vy * vy + vz * vz), pointCount = this.shapes[this.shapeOf[i]!]!.points.length / 3;
     let planeCount = 0, sweep = 0;
     if (b[o + GHOST]! <= 0) {
-      this.findPlanes(i, o, speed);
+      this.findPlanes(i, o);
       planeCount = this.planeCount[i * 2]!; sweep = this.planeCount[i * 2 + 1]!;
     }
     let ground = world.terrainHeight(b[o]!, b[o + 2]!);
@@ -562,7 +568,8 @@ export class DebrisBodies {
         this.updatePoints(i); ground = world.terrainHeight(b[o]!, b[o + 2]!);
       }
     } else if (planeCount === 0 && sweep === 0) return;
-    const nx = normalOut.x, ny = normalOut.y, nz = normalOut.z, px = b[o]!, pz = b[o + 2]!, coarse = radius < SMALL_RADIUS;
+    const scratch = this.scratch, nx = normalOut.x, ny = normalOut.y, nz = normalOut.z, px = b[o]!, pz = b[o + 2]!, coarse = radius < SMALL_RADIUS;
+    scratch[GN] = nx; scratch[GN + 1] = ny; scratch[GN + 2] = nz;
     const planes = this.planes, base = i * PLANES_PER_BODY * PLANE, points = this.worldPoints;
     for (let p = 0, w = i * MAX_POINTS * 3; p < pointCount; p++, w += 3) {
       const x = points[w]!, y = points[w + 1]!, z = points[w + 2]!, rx = x - px, ry = y - b[o + 1]!, rz = z - pz;
@@ -583,12 +590,13 @@ export class DebrisBodies {
         else if (next < secondNext) { second = k; secondGap = gap; secondNext = next; }
       }
       if (best < 0) continue;
-      this.addWorldContact(i, o, p, 0, best, bestGap, rx, ry, rz, h, nx, ny, nz);
+      scratch[GAP_A] = bestGap; scratch[GAP_B] = secondGap;
+      this.addWorldContact(i, p, 0, best);
       if (second >= 0) {
         const c = this.c, last = (this.contactCount - 1) * CONTACT_STRIDE + N;
         const q = base + second * PLANE, ground2 = second === PLANES_PER_BODY;
         const facing = c[last]! * (ground2 ? nx : planes[q]!) + c[last + 1]! * (ground2 ? ny : planes[q + 1]!) + c[last + 2]! * (ground2 ? nz : planes[q + 2]!);
-        if (facing < 0.9) this.addWorldContact(i, o, p, 1, second, secondGap, rx, ry, rz, h, nx, ny, nz);
+        if (facing < 0.9) this.addWorldContact(i, p, 1, second);
       }
     }
     // Warm starts for points that lost contact must not come back later.
@@ -596,29 +604,31 @@ export class DebrisBodies {
     if (this.contactCount === start) this.b[o + CONTACT_TIME] = Math.max(0, this.b[o + CONTACT_TIME]! - h * 0.5);
   }
 
-  private addWorldContact(i: number, o: number, point: number, slot: number, plane: number, gap: number, rx: number, ry: number, rz: number, h: number, gx: number, gy: number, gz: number): void {
-    const key = i * SLOTS + point * 2 + slot, b = this.b;
-    if (plane === PLANES_PER_BODY) this.addContact(i, -1, key, rx, ry, rz, 0, 0, 0, gx, gy, gz, gap, h, 0, 0, 0, b[o + FRICTION]!, b[o + RESTITUTION]!, this.warm, key * 3);
-    else {
-      const p = this.planes, q = (i * PLANES_PER_BODY + plane) * PLANE;
-      this.addContact(i, -1, key, rx, ry, rz, 0, 0, 0, p[q]!, p[q + 1]!, p[q + 2]!, gap, h, p[q + 4]!, p[q + 5]!, p[q + 6]!, b[o + FRICTION]!, b[o + RESTITUTION]!, this.warm, key * 3);
-    }
+  /** The gap is in scratch[GAP_A + slot]. */
+  private addWorldContact(i: number, point: number, slot: number, plane: number): void {
+    if (this.contactCount >= MAX_CONTACTS) return;
+    const key = i * SLOTS + point * 2 + slot, b = this.b, c = this.c, o = i * STRIDE, k = this.contactCount * CONTACT_STRIDE, w = (i * MAX_POINTS + point) * 3;
+    const points = this.worldPoints, warm = this.warm, scratch = this.scratch;
+    for (let a = 0; a < 3; a++) { c[k + RA + a] = points[w + a]! - b[o + a]!; c[k + RB + a] = 0; c[k + LN + a] = warm[key * 3 + a]!; }
+    if (plane === PLANES_PER_BODY) for (let a = 0; a < 3; a++) { c[k + N + a] = scratch[GN + a]!; c[k + SN + a] = 0; }
+    else { const p = this.planes, q = (i * PLANES_PER_BODY + plane) * PLANE; for (let a = 0; a < 3; a++) { c[k + N + a] = p[q + a]!; c[k + SN + a] = p[q + 4 + a]!; } }
+    c[k + GAP] = scratch[GAP_A + slot]!; c[k + MU] = b[o + FRICTION]!; c[k + REST] = b[o + RESTITUTION]!;
+    this.addContact(i, -1, key);
   }
 
-  private addContact(
-    a: number, partner: number, key: number, rax: number, ray: number, raz: number, rbx: number, rby: number, rbz: number,
-    nx: number, ny: number, nz: number, gap: number, h: number, sx: number, sy: number, sz: number,
-    friction: number, restitution: number, warm: Float32Array, warmAt: number,
-  ): void {
-    if (this.contactCount >= MAX_CONTACTS) return;
-    const index = this.contactCount++, c = this.c, k = index * CONTACT_STRIDE, b = this.b, o = a * STRIDE;
+  /**
+   * Finishes the record at the end of the list. The caller has filled in RA, RB, N, the surface velocity (in SN..S2), the
+   * gap in metres, friction, restitution and the warm-start impulses.
+   */
+  private addContact(a: number, partner: number, key: number): void {
+    const index = this.contactCount++, c = this.c, k = index * CONTACT_STRIDE, b = this.b, o = a * STRIDE, h = b[o + STEP]!;
     this.contactA[index] = a; this.contactB[index] = partner; this.contactKey[index] = key;
-    c[k + RA] = rax; c[k + RA + 1] = ray; c[k + RA + 2] = raz; c[k + RB] = rbx; c[k + RB + 1] = rby; c[k + RB + 2] = rbz;
-    c[k + N] = nx; c[k + N + 1] = ny; c[k + N + 2] = nz;
+    const nx = c[k + N]!, ny = c[k + N + 1]!, nz = c[k + N + 2]!, rax = c[k + RA]!, ray = c[k + RA + 1]!, raz = c[k + RA + 2]!, rbx = c[k + RB]!, rby = c[k + RB + 1]!, rbz = c[k + RB + 2]!;
+    const sx = c[k + SN]!, sy = c[k + SN + 1]!, sz = c[k + SN + 2]!, gap = c[k + GAP]!;
     // The basis depends only on the normal, so friction impulses can be warm-started.
     let tx: number, ty: number, tz: number;
-    if (Math.abs(nx) > 0.7) { const l = 1 / Math.hypot(nx, nz); tx = nz * l; ty = 0; tz = -nx * l; }
-    else { const l = 1 / Math.hypot(ny, nz); tx = 0; ty = nz * l; tz = -ny * l; }
+    if (Math.abs(nx) > 0.7) { const l = 1 / Math.sqrt(nx * nx + nz * nz); tx = nz * l; ty = 0; tz = -nx * l; }
+    else { const l = 1 / Math.sqrt(ny * ny + nz * nz); tx = 0; ty = nz * l; tz = -ny * l; }
     c[k + T1] = tx; c[k + T1 + 1] = ty; c[k + T1 + 2] = tz;
     c[k + T2] = ny * tz - nz * ty; c[k + T2 + 1] = nz * tx - nx * tz; c[k + T2 + 2] = nx * ty - ny * tx;
     const other = partner >= 0 && this.state[partner] === AWAKE ? partner * STRIDE : -1;
@@ -628,81 +638,101 @@ export class DebrisBodies {
       let cx = ray * dz - raz * dy, cy = raz * dx - rax * dz, cz = rax * dy - ray * dx, w = o + WI;
       let ix = b[w]! * cx + b[w + 1]! * cy + b[w + 2]! * cz, iy = b[w + 1]! * cx + b[w + 3]! * cy + b[w + 4]! * cz, iz = b[w + 2]! * cx + b[w + 4]! * cy + b[w + 5]! * cz;
       inverse += cx * ix + cy * iy + cz * iz;
+      const surface = dx * sx + dy * sy + dz * sz;
+      let speed = dx * b[o + V]! + dy * b[o + V + 1]! + dz * b[o + V + 2]! + cx * b[o + W]! + cy * b[o + W + 1]! + cz * b[o + W + 2]! - surface;
       let e = k + CA + row * 3; c[e] = cx; c[e + 1] = cy; c[e + 2] = cz;
       e = k + IA + row * 3; c[e] = ix; c[e + 1] = iy; c[e + 2] = iz;
       if (partner >= 0) {
         cx = rby * dz - rbz * dy; cy = rbz * dx - rbx * dz; cz = rbx * dy - rby * dx;
         e = k + CB + row * 3; c[e] = cx; c[e + 1] = cy; c[e + 2] = cz;
+        ix = 0; iy = 0; iz = 0;
         if (other >= 0) {
           w = other + WI;
           ix = b[w]! * cx + b[w + 1]! * cy + b[w + 2]! * cz; iy = b[w + 1]! * cx + b[w + 3]! * cy + b[w + 4]! * cz; iz = b[w + 2]! * cx + b[w + 4]! * cy + b[w + 5]! * cz;
           inverse += b[other + INV_M]! + cx * ix + cy * iy + cz * iz;
-        } else { ix = 0; iy = 0; iz = 0; }
+          speed -= dx * b[other + V]! + dy * b[other + V + 1]! + dz * b[other + V + 2]! + cx * b[other + W]! + cy * b[other + W + 1]! + cz * b[other + W + 2]!;
+        }
         e = k + IB + row * 3; c[e] = ix; c[e + 1] = iy; c[e + 2] = iz;
       }
       c[k + MN + row] = 1 / inverse;
-      c[k + SN + row] = dx * sx + dy * sy + dz * sz;
+      c[k + SN + row] = surface;
+      if (row === 0) c[k + VN0] = speed;
     }
-    c[k + LN] = warm[warmAt]!; c[k + L1] = warm[warmAt + 1]!; c[k + L2] = warm[warmAt + 2]!; c[k + LP] = 0;
+    c[k + LP] = 0;
     c[k + GAP] = gap > 0 ? gap / h : 0;
     c[k + PUSH] = gap < -SLOP ? Math.min(MAX_PUSH_SPEED, (0.2 * (-gap - SLOP)) / h) : 0;
-    c[k + MU] = friction; c[k + REST] = restitution;
-    c[k + VN0] = this.relativeSpeed(k, o, partner >= 0 ? partner * STRIDE : -1, 0);
   }
 
-  /** Speed of A against B along row 0 (normal), 1 or 2 (tangents). */
-  private relativeSpeed(k: number, o: number, p: number, row: number): number {
-    const b = this.b, c = this.c, d = k + N + row * 3, e = k + CA + row * 3;
-    let speed = c[d]! * b[o + V]! + c[d + 1]! * b[o + V + 1]! + c[d + 2]! * b[o + V + 2]! + c[e]! * b[o + W]! + c[e + 1]! * b[o + W + 1]! + c[e + 2]! * b[o + W + 2]! - c[k + SN + row]!;
-    if (p >= 0) {
-      const f = k + CB + row * 3;
-      speed -= c[d]! * b[p + V]! + c[d + 1]! * b[p + V + 1]! + c[d + 2]! * b[p + V + 2]! + c[f]! * b[p + W]! + c[f + 1]! * b[p + W + 1]! + c[f + 2]! * b[p + W + 2]!;
-    }
-    return speed;
-  }
-  private push(k: number, o: number, p: number, row: number, impulse: number): void {
-    const b = this.b, c = this.c, d = k + N + row * 3, e = k + IA + row * 3, m = impulse * b[o + INV_M]!;
-    b[o + V]! += c[d]! * m; b[o + V + 1]! += c[d + 1]! * m; b[o + V + 2]! += c[d + 2]! * m;
-    b[o + W]! += c[e]! * impulse; b[o + W + 1]! += c[e + 1]! * impulse; b[o + W + 2]! += c[e + 2]! * impulse;
-    if (p >= 0) {
+  /** Applies the stored impulses of all three rows. */
+  private warmStart(k: number, o: number, p: number): void {
+    const b = this.b, c = this.c;
+    for (let row = 0; row < 3; row++) {
+      const impulse = c[k + LN + row]!;
+      if (impulse === 0) continue;
+      const d = k + N + row * 3, e = k + IA + row * 3, m = impulse * b[o + INV_M]!;
+      for (let a = 0; a < 3; a++) { b[o + V + a]! += c[d + a]! * m; b[o + W + a]! += c[e + a]! * impulse; }
+      if (p < 0) continue;
       const f = k + IB + row * 3, n = impulse * b[p + INV_M]!;
-      b[p + V]! -= c[d]! * n; b[p + V + 1]! -= c[d + 1]! * n; b[p + V + 2]! -= c[d + 2]! * n;
-      b[p + W]! -= c[f]! * impulse; b[p + W + 1]! -= c[f + 1]! * impulse; b[p + W + 2]! -= c[f + 2]! * impulse;
+      for (let a = 0; a < 3; a++) { b[p + V + a]! -= c[d + a]! * n; b[p + W + a]! -= c[f + a]! * impulse; }
     }
+  }
+
+  /** One Gauss-Seidel visit: normal, then both friction rows with a round cone. `rebound` runs the restitution pass. */
+  private relax(k: number, o: number, p: number, rebound: boolean): void {
+    const b = this.b, c = this.c, m = b[o + INV_M]!;
+    let vx = b[o + V]!, vy = b[o + V + 1]!, vz = b[o + V + 2]!, wx = b[o + W]!, wy = b[o + W + 1]!, wz = b[o + W + 2]!;
+    let ux = 0, uy = 0, uz = 0, qx = 0, qy = 0, qz = 0, n = 0;
+    if (p >= 0) { ux = b[p + V]!; uy = b[p + V + 1]!; uz = b[p + V + 2]!; qx = b[p + W]!; qy = b[p + W + 1]!; qz = b[p + W + 2]!; n = b[p + INV_M]!; }
+    let limit = 0, one = 0, two = 0;
+    // Normal first: friction then sees this iteration's load.
+    for (let row = 0; row < 3; row++) {
+      const at = row * 3, dx = c[k + N + at]!, dy = c[k + N + at + 1]!, dz = c[k + N + at + 2]!;
+      let speed = dx * (vx - ux) + dy * (vy - uy) + dz * (vz - uz) + c[k + CA + at]! * wx + c[k + CA + at + 1]! * wy + c[k + CA + at + 2]! * wz - c[k + SN + row]!;
+      if (p >= 0) speed -= c[k + CB + at]! * qx + c[k + CB + at + 1]! * qy + c[k + CB + at + 2]! * qz;
+      const old = c[k + LN + row]!;
+      let next = 0;
+      if (row === 0) {
+        next = Math.max(0, old - c[k + MN]! * (speed + (rebound ? c[k + REST]! * c[k + VN0]! : c[k + GAP]!)));
+        limit = c[k + MU]! * next;
+      } else if (row === 1) { one = next = Math.max(-limit, Math.min(limit, old - c[k + M1]! * speed)); }
+      else {
+        two = Math.sqrt(Math.max(0, limit * limit - one * one));
+        next = Math.max(-two, Math.min(two, old - c[k + M2]! * speed));
+      }
+      const impulse = next - old;
+      if (impulse !== 0) {
+        c[k + LN + row] = next;
+        const im = impulse * m, jm = impulse * n;
+        vx += dx * im; vy += dy * im; vz += dz * im;
+        wx += c[k + IA + at]! * impulse; wy += c[k + IA + at + 1]! * impulse; wz += c[k + IA + at + 2]! * impulse;
+        if (p >= 0) {
+          ux -= dx * jm; uy -= dy * jm; uz -= dz * jm;
+          qx -= c[k + IB + at]! * impulse; qy -= c[k + IB + at + 1]! * impulse; qz -= c[k + IB + at + 2]! * impulse;
+        }
+      }
+      if (rebound) break;
+    }
+    b[o + V] = vx; b[o + V + 1] = vy; b[o + V + 2] = vz; b[o + W] = wx; b[o + W + 1] = wy; b[o + W + 2] = wz;
+    if (p >= 0) { b[p + V] = ux; b[p + V + 1] = uy; b[p + V + 2] = uz; b[p + W] = qx; b[p + W + 1] = qy; b[p + W + 2] = qz; }
   }
 
   private solve(start: number, end: number, iterations: number): void {
     const c = this.c, b = this.b;
     let overlapping = false;
     for (let index = start; index < end; index++) {
-      const k = index * CONTACT_STRIDE, o = this.contactA[index]! * STRIDE, p = this.movable(index);
+      const k = index * CONTACT_STRIDE;
       if (c[k + PUSH]! > 0) overlapping = true;
-      if (c[k + LN] !== 0) this.push(k, o, p, 0, c[k + LN]!);
-      if (c[k + L1] !== 0) this.push(k, o, p, 1, c[k + L1]!);
-      if (c[k + L2] !== 0) this.push(k, o, p, 2, c[k + L2]!);
+      this.warmStart(k, this.contactA[index]! * STRIDE, this.movable(index));
     }
-    for (let iteration = 0; iteration < iterations; iteration++) for (let index = start; index < end; index++) {
-      const k = index * CONTACT_STRIDE, o = this.contactA[index]! * STRIDE, p = this.movable(index);
-      // Normal first: friction then sees this iteration's load.
-      const load = Math.max(0, c[k + LN]! - c[k + MN]! * (this.relativeSpeed(k, o, p, 0) + c[k + GAP]!));
-      this.push(k, o, p, 0, load - c[k + LN]!); c[k + LN] = load;
-      const limit = c[k + MU]! * load, old1 = c[k + L1]!, old2 = c[k + L2]!;
-      if (limit === 0 && old1 === 0 && old2 === 0) continue;
-      let one = old1 - c[k + M1]! * this.relativeSpeed(k, o, p, 1), two = old2 - c[k + M2]! * this.relativeSpeed(k, o, p, 2);
-      const size = Math.hypot(one, two);
-      if (size > limit) { const s = limit / size; one *= s; two *= s; }
-      this.push(k, o, p, 1, one - old1); this.push(k, o, p, 2, two - old2);
-      c[k + L1] = one; c[k + L2] = two;
-    }
+    for (let iteration = 0; iteration < iterations; iteration++) for (let index = start; index < end; index++)
+      this.relax(index * CONTACT_STRIDE, this.contactA[index]! * STRIDE, this.movable(index), false);
     // Restitution. A few passes, because the corners of one piece share the rebound.
     let bounces = 0;
     for (let index = start; index < end; index++) if (c[index * CONTACT_STRIDE + VN0]! < -RESTITUTION_SPEED && c[index * CONTACT_STRIDE + LN]! > 0) bounces++;
     for (let pass = bounces > 1 ? 4 : bounces; pass > 0; pass--) for (let index = start; index < end; index++) {
       const k = index * CONTACT_STRIDE;
       if (c[k + VN0]! > -RESTITUTION_SPEED || c[k + LN] === 0) continue;
-      const o = this.contactA[index]! * STRIDE, p = this.movable(index);
-      const load = Math.max(0, c[k + LN]! - c[k + MN]! * (this.relativeSpeed(k, o, p, 0) + c[k + REST]! * c[k + VN0]!));
-      this.push(k, o, p, 0, load - c[k + LN]!); c[k + LN] = load;
+      this.relax(k, this.contactA[index]! * STRIDE, this.movable(index), true);
     }
     if (!overlapping) return;
     // Split impulse: overlap is removed through a pseudo velocity that moves the pose and is then forgotten.
@@ -757,13 +787,13 @@ export class DebrisBodies {
       // Rolling friction as a bounded loss of angular momentum. It grows slowly, so nothing creeps forever.
       const weary = 1 + b[o + CONTACT_TIME]! * 0.6, wx = b[o + W]!, wy = b[o + W + 1]!, wz = b[o + W + 2]!, r = o + R;
       const lx = (b[r]! * wx + b[r + 3]! * wy + b[r + 6]! * wz) / b[o + INV_I]!, ly = (b[r + 1]! * wx + b[r + 4]! * wy + b[r + 7]! * wz) / b[o + INV_I + 1]!, lz = (b[r + 2]! * wx + b[r + 5]! * wy + b[r + 8]! * wz) / b[o + INV_I + 2]!;
-      const momentum = Math.hypot(lx, ly, lz);
+      const momentum = Math.sqrt(lx * lx + ly * ly + lz * lz);
       if (momentum > 0) { const keep = Math.max(0, 1 - (b[o + ROLLING]! * weary * radius * load) / momentum); b[o + W] = wx * keep; b[o + W + 1] = wy * keep; b[o + W + 2] = wz * keep; }
       const tired = b[o + CONTACT_TIME]! - 4;
       if (tired > 0) { const slow = 1 / (1 + tired * 1.2 * h); for (let k = 0; k < 6; k++) b[o + V + k]! *= slow; }
       // Resting on still ground cannot add energy; this removes the last solver error.
       if (radius < PAIR_RADIUS && this.supports[i] === null && this.planeCount[i * 2 + 1] === 0) {
-        const now = this.kinetic(o), before = b[o + ENERGY]!;
+        this.kinetic(o); const now = b[o + KINETIC]!, before = b[o + ENERGY]!;
         if (now > before && now > 0) { const s = Math.sqrt(before / now); for (let k = 0; k < 6; k++) b[o + V + k]! *= s; }
       }
       const impact = b[o + IMPACT]!;
@@ -782,7 +812,7 @@ export class DebrisBodies {
     b[o]! += (vx + b[o + PV]!) * h; b[o + 2]! += (vz + b[o + PV + 2]!) * h;
     // Free flight follows the exact parabola.
     b[o + 1]! += (vy + b[o + PV + 1]!) * h + (load === 0 && b[o + WET] === 0 ? 0.5 * GRAVITY * h * h : 0);
-    this.turn(o, wx + b[o + PW]!, wy + b[o + PW + 1]!, wz + b[o + PW + 2]!, h);
+    this.turn(o);
     for (let k = 0; k < 6; k++) b[o + PV + k] = 0;
     if (b[o + 1]! < LOWEST) { this.lose(i, o); return; }
     this.updateRotation(o); // collider frames and rendering read the pose after the step
@@ -798,10 +828,11 @@ export class DebrisBodies {
     this.dirty[this.shapeOf[i]!] = 1;
   }
 
-  private turn(o: number, wx: number, wy: number, wz: number, h: number): void {
-    const speed = Math.hypot(wx, wy, wz);
+  private turn(o: number): void {
+    const b = this.b, h = b[o + STEP]!, wx = b[o + W]! + b[o + PW]!, wy = b[o + W + 1]! + b[o + PW + 1]!, wz = b[o + W + 2]! + b[o + PW + 2]!;
+    const speed = Math.sqrt(wx * wx + wy * wy + wz * wz);
     if (speed < 1e-9) return;
-    const b = this.b, half = speed * h * 0.5, s = Math.sin(half) / speed, c = Math.cos(half), dx = wx * s, dy = wy * s, dz = wz * s;
+    const half = speed * h * 0.5, s = Math.sin(half) / speed, c = Math.cos(half), dx = wx * s, dy = wy * s, dz = wz * s;
     const x = b[o + Q]!, y = b[o + Q + 1]!, z = b[o + Q + 2]!, w = b[o + Q + 3]!;
     const nx = c * x + dx * w + dy * z - dz * y, ny = c * y - dx * z + dy * w + dz * x, nz = c * z + dx * y - dy * x + dz * w, nw = c * w - dx * x - dy * y - dz * z;
     const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz + nw * nw);
@@ -836,11 +867,9 @@ export class DebrisBodies {
     }
   }
 
-  // Result of the face search: the separating direction from B to A.
-  private axisX = 0; private axisY = 0; private axisZ = 0;
-  /** Largest separation of `other`'s points over `owner`'s faces. */
-  private searchFaces(owner: number, other: number): number {
-    const b = this.b, o = owner * STRIDE, r = o + R, faces = this.facePlanes, points = this.worldPoints;
+  /** Largest separation of `other`'s points over `owner`'s faces, into scratch[BEST]; that face's normal into scratch[AXIS]. */
+  private searchFaces(owner: number, other: number): void {
+    const b = this.b, scratch = this.scratch, o = owner * STRIDE, r = o + R, faces = this.facePlanes, points = this.worldPoints;
     const faceCount = this.shapes[this.shapeOf[owner]!]!.planes.length / 4, pointCount = this.shapes[this.shapeOf[other]!]!.points.length / 3, base = other * MAX_POINTS * 3;
     let best = -Infinity;
     for (let f = 0, q = owner * MAX_PLANES * 4; f < faceCount; f++, q += 4) {
@@ -849,56 +878,60 @@ export class DebrisBodies {
       const d = faces[q + 3]! + nx * b[o]! + ny * b[o + 1]! + nz * b[o + 2]!;
       let low = Infinity;
       for (let p = 0, w = base; p < pointCount; p++, w += 3) { const s = nx * points[w]! + ny * points[w + 1]! + nz * points[w + 2]! - d; if (s < low) low = s; }
-      if (low > best) { best = low; this.axisX = nx; this.axisY = ny; this.axisZ = nz; }
+      if (low > best) { best = low; scratch[AXIS] = nx; scratch[AXIS + 1] = ny; scratch[AXIS + 2] = nz; }
     }
-    return best;
+    scratch[BEST] = best;
   }
 
   private collide(a: number, j: number): void {
     const b = this.b, o = a * STRIDE, p = j * STRIDE;
     const dx = b[o]! - b[p]!, dy = b[o + 1]! - b[p + 1]!, dz = b[o + 2]! - b[p + 2]!, reach = b[o + RADIUS]! + b[p + RADIUS]!;
-    const h = Math.max(b[o + STEP]!, b[p + STEP]!);
-    const closing = Math.hypot(b[o + V]! - b[p + V]!, b[o + V + 1]! - b[p + V + 1]!, b[o + V + 2]! - b[p + V + 2]!) * h + 0.02;
+    const scratch = this.scratch, h = Math.max(b[o + STEP]!, b[p + STEP]!);
+    const closing = Math.sqrt((b[o + V]! - b[p + V]!) * (b[o + V]! - b[p + V]!) + (b[o + V + 1]! - b[p + V + 1]!) * (b[o + V + 1]! - b[p + V + 1]!) + (b[o + V + 2]! - b[p + V + 2]!) * (b[o + V + 2]! - b[p + V + 2]!)) * h + 0.02;
     if (dx * dx + dy * dy + dz * dz > (reach + closing) ** 2) return;
-    const overB = this.searchFaces(j, a);
+    this.searchFaces(j, a);
+    const overB = scratch[BEST]!;
     if (overB > closing) return;
-    let nx = this.axisX, ny = this.axisY, nz = this.axisZ;
-    const overA = this.searchFaces(a, j);
+    let nx = scratch[AXIS]!, ny = scratch[AXIS + 1]!, nz = scratch[AXIS + 2]!;
+    this.searchFaces(a, j);
+    const overA = scratch[BEST]!;
     if (overA > closing) return;
     let separation = overB;
-    if (overA > overB + 0.002) { nx = -this.axisX; ny = -this.axisY; nz = -this.axisZ; separation = overA; }
+    if (overA > overB + 0.002) { nx = -scratch[AXIS]!; ny = -scratch[AXIS + 1]!; nz = -scratch[AXIS + 2]!; separation = overA; }
     // Anything still moving wakes what it touches.
-    const speedA = this.motion(o), speedB = this.motion(p);
-    if (this.state[a] === ASLEEP) { if (speedB > WAKE_SPEED) this.wake(a); }
-    else if (this.state[j] === ASLEEP && speedA > WAKE_SPEED) this.wake(j);
+    if (this.state[a] === ASLEEP) { if (this.isMoving(p)) this.wake(a); }
+    else if (this.state[j] === ASLEEP && this.isMoving(o)) this.wake(j);
     this.stats.pairs++;
     const before = this.contactCount;
-    this.collectPoints(a, j, nx, ny, nz, false, closing, h);
-    this.collectPoints(j, a, -nx, -ny, -nz, true, closing, h);
+    scratch[PAIR_N] = nx; scratch[PAIR_N + 1] = ny; scratch[PAIR_N + 2] = nz; scratch[CLOSING] = closing;
+    this.collectPoints(a, j, 1);
+    this.collectPoints(j, a, -1);
     if (this.contactCount > before) return;
     // Crossed beams: no corner lies inside the other face, so use the middle of the two facing sides.
-    this.farSide(a, -nx, -ny, -nz);
-    const ax = this.midX, ay = this.midY, az = this.midZ;
-    this.farSide(j, nx, ny, nz);
-    this.pairContact(a, j, 28, (ax + this.midX) / 2, (ay + this.midY) / 2, (az + this.midZ) / 2, nx, ny, nz, separation, h);
+    this.farSide(a, -1);
+    const ax = scratch[MID]!, ay = scratch[MID + 1]!, az = scratch[MID + 2]!;
+    this.farSide(j, 1);
+    scratch[POINT] = (ax + scratch[MID]!) / 2; scratch[POINT + 1] = (ay + scratch[MID + 1]!) / 2; scratch[POINT + 2] = (az + scratch[MID + 2]!) / 2; scratch[PAIR_GAP] = separation;
+    this.pairContact(a, j, 28);
   }
-  private motion(o: number): number {
+  private isMoving(o: number): boolean {
     const b = this.b;
-    return Math.hypot(b[o + V]!, b[o + V + 1]!, b[o + V + 2]!) + Math.hypot(b[o + W]!, b[o + W + 1]!, b[o + W + 2]!) * b[o + RADIUS]!;
+    return Math.sqrt(b[o + V]! * b[o + V]! + b[o + V + 1]! * b[o + V + 1]! + b[o + V + 2]! * b[o + V + 2]!) + Math.sqrt(b[o + W]! * b[o + W]! + b[o + W + 1]! * b[o + W + 1]! + b[o + W + 2]! * b[o + W + 2]!) * b[o + RADIUS]! > WAKE_SPEED;
   }
 
-  private midX = 0; private midY = 0; private midZ = 0;
-  /** Mean of the points that lie furthest along a direction. */
-  private farSide(i: number, nx: number, ny: number, nz: number): void {
+  /** Mean of the points that lie furthest along sign * PAIR_N, into scratch[MID]. */
+  private farSide(i: number, sign: number): void {
+    const scratch = this.scratch, nx = scratch[PAIR_N]! * sign, ny = scratch[PAIR_N + 1]! * sign, nz = scratch[PAIR_N + 2]! * sign;
     const points = this.worldPoints, base = i * MAX_POINTS * 3, count = this.shapes[this.shapeOf[i]!]!.points.length;
     let high = -Infinity, x = 0, y = 0, z = 0, n = 0;
     for (let w = base; w < base + count; w += 3) high = Math.max(high, nx * points[w]! + ny * points[w + 1]! + nz * points[w + 2]!);
     for (let w = base; w < base + count; w += 3) if (nx * points[w]! + ny * points[w + 1]! + nz * points[w + 2]! > high - 0.06) { x += points[w]!; y += points[w + 1]!; z += points[w + 2]!; n++; }
-    this.midX = x / n; this.midY = y / n; this.midZ = z / n;
+    scratch[MID] = x / n; scratch[MID + 1] = y / n; scratch[MID + 2] = z / n;
   }
 
-  /** Corners of `from` that touch the side of `onto` facing (nx, ny, nz). */
-  private collectPoints(from: number, onto: number, nx: number, ny: number, nz: number, flipped: boolean, margin: number, h: number): void {
+  /** Corners of `from` that touch the side of `onto` facing sign * PAIR_N. */
+  private collectPoints(from: number, onto: number, sign: number): void {
+    const scratch = this.scratch, nx = scratch[PAIR_N]! * sign, ny = scratch[PAIR_N + 1]! * sign, nz = scratch[PAIR_N + 2]! * sign, margin = scratch[CLOSING]!;
     const b = this.b, o = onto * STRIDE, r = o + R, faces = this.facePlanes, points = this.worldPoints;
     const faceCount = this.shapes[this.shapeOf[onto]!]!.planes.length / 4, pointCount = this.shapes[this.shapeOf[from]!]!.points.length / 3;
     // Direction in the owner's space once, instead of every face in world space for every point.
@@ -912,19 +945,27 @@ export class DebrisBodies {
         if (faces[q]! * lnx + faces[q + 1]! * lny + faces[q + 2]! * lnz > 0.7) { if (s > gap) gap = s; } else if (s > 0.03) { inside = false; break; }
       }
       if (!inside || gap > margin || gap === -Infinity || gap < -1.5) continue;
-      if (flipped) this.pairContact(onto, from, k + MAX_POINTS, points[w]!, points[w + 1]!, points[w + 2]!, -nx, -ny, -nz, gap, h);
-      else this.pairContact(from, onto, k, points[w]!, points[w + 1]!, points[w + 2]!, nx, ny, nz, gap, h);
+      scratch[POINT] = points[w]!; scratch[POINT + 1] = points[w + 1]!; scratch[POINT + 2] = points[w + 2]!; scratch[PAIR_GAP] = gap;
+      if (sign < 0) this.pairContact(onto, from, k + MAX_POINTS); else this.pairContact(from, onto, k);
     }
   }
 
-  private pairContact(a: number, j: number, feature: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, gap: number, h: number): void {
+  /** Contact at scratch[POINT] with normal PAIR_N (from j to a) and gap PAIR_GAP. */
+  private pairContact(a: number, j: number, feature: number): void {
+    if (this.contactCount >= MAX_CONTACTS) return;
+    const key = ((Math.min(a, j) * 1024 + Math.max(a, j)) * 32 + feature) + 1, scratch = this.scratch, b = this.b, c = this.c, k = this.contactCount * CONTACT_STRIDE;
+    let sign = 1;
     // The solver treats a non-awake partner as immovable, so an awake body must come first.
-    if (this.state[a] !== AWAKE || this.b[a * STRIDE + STEP] === 0) { const t = a; a = j; j = t; nx = -nx; ny = -ny; nz = -nz; }
-    const b = this.b, o = a * STRIDE, p = j * STRIDE, key = ((Math.min(a, j) * 1024 + Math.max(a, j)) * 32 + feature) + 1;
+    if (this.state[a] !== AWAKE || b[a * STRIDE + STEP] === 0) { const t = a; a = j; j = t; sign = -1; }
+    const o = a * STRIDE, p = j * STRIDE;
     let slot = hash(key) & (PAIR_TABLE - 1), at = -1;
-    while (this.oldPairKeys[slot] !== 0) { if (this.oldPairKeys[slot] === key) { at = slot; break; } slot = (slot + 1) & (PAIR_TABLE - 1); }
-    this.addContact(a, j, key, x - b[o]!, y - b[o + 1]!, z - b[o + 2]!, x - b[p]!, y - b[p + 1]!, z - b[p + 2]!, nx, ny, nz, gap, h, 0, 0, 0,
-      Math.sqrt(b[o + FRICTION]! * b[p + FRICTION]!), Math.min(b[o + RESTITUTION]!, b[p + RESTITUTION]!), at < 0 ? NO_WARMTH : this.oldPairValues, at < 0 ? 0 : at * 3);
+    while (this.oldPairKeys[slot] !== 0) { if (this.oldPairKeys[slot] === key) { at = slot * 3; break; } slot = (slot + 1) & (PAIR_TABLE - 1); }
+    for (let e = 0; e < 3; e++) {
+      c[k + RA + e] = scratch[POINT + e]! - b[o + e]!; c[k + RB + e] = scratch[POINT + e]! - b[p + e]!; c[k + N + e] = scratch[PAIR_N + e]! * sign;
+      c[k + SN + e] = 0; c[k + LN + e] = at < 0 ? 0 : this.oldPairValues[at + e]!;
+    }
+    c[k + GAP] = scratch[PAIR_GAP]!; c[k + MU] = Math.sqrt(b[o + FRICTION]! * b[p + FRICTION]!); c[k + REST] = Math.min(b[o + RESTITUTION]!, b[p + RESTITUTION]!);
+    this.addContact(a, j, key);
   }
 
   // ---------------------------------------------------------------- events and rendering
@@ -974,6 +1015,8 @@ export class DebrisBodies {
   }
 }
 
-const NO_WARMTH = new Float32Array(3);
-const cellKey = (x: number, y: number, z: number): number => (((x & 1023) << 20) | ((y & 1023) << 10) | (z & 1023)) + 1;
-function hash(key: number): number { let h = Math.imul(key, 0x9e3779b1); h ^= h >>> 15; return (h >>> 0) & 0x7fffffff; }
+/** Large bodies meet each other through pair contacts, so they skip colliders that follow a body. */
+const isOwn = (frame: MovingFrame | null): boolean => frame instanceof DebrisFrame && frame.bodyId >= 0;
+/** 28 bits, so it stays a small integer in V8. */
+const cellKey = (x: number, y: number, z: number): number => ((x & 1023) << 18) | ((y & 255) << 10) | (z & 1023);
+function hash(key: number): number { let h = Math.imul(key, 0x9e3779b1); h ^= h >>> 15; return h & 0x3fffffff; }

@@ -218,7 +218,7 @@ export class CrumbleTower implements Structure {
   private readonly weakSide = new Vector3();
   private readonly courses: number;
   private readonly toughness: number;
-  private time = 0; private looseCount = 0; private topLoose = 0; private topCount = 0; private cascading = false; private hinged = false;
+  private time = 0; private looseCount = 0; private topLoose = 0; private topCount = 0; private cascading = false; private hinged = false; private freeAt = -1;
 
   constructor(readonly id: string, private readonly context: StructureContext, options: CrumbleOptions) {
     const { world, bodies } = context;
@@ -300,8 +300,13 @@ export class CrumbleTower implements Structure {
   private movePlatform(dt: number): void {
     if (this.state === 'broken') { for (const quarter of this.quarters) quarter.sync(dt); return; }
     if (this.platformBody < 0) return;
-    if (this.platform.frame.bodyId >= 0) { this.platform.sync(dt); return; }
     const { bodies } = this.context, hinge = this.hinge;
+    if (this.platform.frame.bodyId >= 0) {
+      this.platform.sync(dt);
+      // Jostling with the blocks still under it must not break it before it has really fallen.
+      if (this.time - this.freeAt > 0.7 && this.freeAt >= 0) { bodies.setBreakSpeed(this.platformBody, 6); this.freeAt = -1; }
+      return;
+    }
     if (!this.hinged && this.topLoose > 0) {
       // The remaining support furthest towards the weak side is the edge it tips over, once that lies behind the centre.
       const side = this.weakSide.lengthSq() > 0.01 ? arm.copy(this.weakSide).normalize() : arm.copy(this.hitDirection).setY(0.001).setY(0).normalize();
@@ -326,7 +331,7 @@ export class CrumbleTower implements Structure {
       this.platform.pose(matrix.compose(pose, turn, one), dt);
       if (hinge.angle > 0.5 || this.topLoose === this.topCount) {
         hinge.velocityAt(pose, velocity);
-        bodies.makeDynamic(this.platformBody, velocity, hinge.spin); bodies.setGhost(this.platformBody, 0.4); bodies.setBreakSpeed(this.platformBody, 6);
+        bodies.makeDynamic(this.platformBody, velocity, hinge.spin); bodies.setGhost(this.platformBody, 0.4); this.freeAt = this.time;
         this.platform.frame.bodyId = this.platformBody;
       }
     } else this.platform.pose(matrix.compose(this.platformRest, this.platformTurn, one), dt);
