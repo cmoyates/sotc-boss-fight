@@ -17,6 +17,20 @@ Read `VISION.md` first. Contracts live in `src/contracts/index.ts` (types), `src
   `velocityAt`.
 - No per-frame allocation in hot paths. Pre-allocate vectors.
 
+## Weather and light
+
+`Encounter.step` advances `Weather` at 120 Hz from the stage, stays, distress and eye. The renderer reads
+`encounter.weather.state`. `Atmosphere` sets the grade, ground bounce, fog and one shadow-casting key.
+`uSkySun` stays in the north-west while `uSunDirection` passes to the eye. Weather never drives gameplay wind.
+
+- `uWeather` carries cloud, rain, wet film and standing water. Materials call `soak` after choosing surface properties and before lighting.
+- `uRainMotion` carries metres fallen and drifted, fall speed and squall strength. Drops, wet streaks, rings,
+  dust and mist stop with the fall. The first bell strike restarts lake waves before the drops descend.
+- The half-resolution occlusion pass stores ambient visibility in red and contact visibility in green.
+  Scene alpha separates indirect from direct light. After fog, composite alpha controls temporal history for rain.
+- For matched views, run `tools/scenarios/weather.ts` through `tools/capture.ts` with `PLACES=spawn` or
+  `PLACES=road,stone,lake`. Use `?stage=struggle&drawn=knee,shoulder` to enter the squall.
+
 ## Coordinates and layout (metres; +X east, -Z north; lake level y = 0)
 
 - Playable area about 560 m square centred on the origin; core terrain covers +-384 m, far terrain +-6 km.
