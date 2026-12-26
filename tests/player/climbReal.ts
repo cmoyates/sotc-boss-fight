@@ -2,7 +2,7 @@
  * How well can the real creature be climbed? Drops a climber on random points of the sculpted collision meshes, holds grip and
  * forward the way a player would, and reports the share that gets somewhere.
  *
- *   bun tests/player/climbReal.ts [--samples 300] [--walk] [--only shin,foot] [--workers 6] [--verbose]
+ *   bun tests/player/climbReal.ts [--samples 300] [--walk] [--only shin,foot] [--workers 6] [--verbose] [--shaken]
  */
 import { Group, Vector3 } from 'three';
 import type { InputFrame, PlayerView } from '../../src/contracts';
@@ -71,6 +71,7 @@ async function work(worker: number, workers: number): Promise<Result[]> {
   const hit = makeHit(), point = new Vector3(), normal = new Vector3(), centre = new Vector3();
   const a = new Vector3(), b = new Vector3(), c = new Vector3();
   const player = new PlayerController(world, events, createParams());
+  if (!flag('shaken')) Object.assign(player.params, { shakeFrom: 1e6, shakeFull: 2e6, handLooseAcceleration: 1e9 }); // geometry only
   const onCreature = () => player.hasSupport && player.frame !== null;
   // Every worker draws the same list and takes its share, so the points do not depend on the number of workers.
   const chosen: { group: string; local: Vector3; normal: Vector3; material: string; collider: Collider }[] = [];
@@ -122,7 +123,7 @@ async function work(worker: number, workers: number): Promise<Result[]> {
     };
     let gained = 0, frozen = 0, still = 0, airborne = 0, outcome = 'slow', seconds = 0, markFrame = '';
     const here = new Vector3(), anchor = new Vector3();
-    for (let i = 0; i < 12 / DT; i++) {
+    for (let i = 0; i < 14 / DT; i++) {
       seconds = i * DT;
       if (walking) creature.step(DT);
       world.refreshMovers();

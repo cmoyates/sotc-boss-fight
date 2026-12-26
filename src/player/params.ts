@@ -16,13 +16,16 @@ export const createParams = () => ({
   // slide
   slideFriction: 0.13, slideDrag: 0.0145, slideSteer: 1.7, slideBoost: 1.6,
   // climbing
-  reach: 0.78, standoff: 0.27, climbUp: 1.95, climbDown: 2.3, climbSide: 1.75, minimumGrip: 0.1,
-  leapUp: 6.4, leapSide: 6.2, leapOut: 4.6,
+  reach: 0.78, standoff: 0.27, climbUp: 1.15, climbDown: 1.55, climbSide: 1.1, minimumGrip: 0.1,
+  leapUp: 6.4, leapSide: 6.2, leapOut: 4.6, leapStamina: 0.13,
   hangEnter: -0.5, hangLeave: -0.32,
-  // stamina: seconds to exhaustion on ordinary holds, and accelerations (m/s2) that defeat a hand and both hands
-  staminaMoss: 70, staminaStone: 24, staminaRecovery: 2.6,
-  handLooseAcceleration: 62, throwAcceleration: 105, throwDelay: 0.5,
+  // stamina: seconds of ordinary climbing on moss and on bare stone, and seconds to recover on a floor
+  staminaMoss: 35, staminaStone: 13, staminaRecovery: 2.6,
+  // shaking, m/s2 at the hands. Measured on the real rig (tests/player/loads.ts): a footfall reaches the trunk as 11-12, a violent
+  // mood as 12-27, a swinging shin as 25-30. From `shakeFrom` climbing fades out; a resting stick braces and holds `braceHold` times more.
+  shakeFrom: 7, shakeFull: 16, handLooseAcceleration: 18, braceHold: 1.9, pushPatience: 0.75, throwDelay: 0.5, throwAfter: 0.75,
+  shakeDrain: 4, shakeDrainBraced: 0.8,
   // drawing a stay
-  drawReach: 2.2, drawPulse: 1.15, drawPulses: 7, drawBreakAcceleration: 38,
+  drawReach: 2.2, drawPulse: 1.15, drawPulses: 12, drawBreakAcceleration: 15, drawBreakAfter: 0.3, drawBraceHold: 2.4, drawDrain: 24,
 });
 export type PlayerParams = ReturnType<typeof createParams>;

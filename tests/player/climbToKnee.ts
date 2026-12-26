@@ -27,7 +27,8 @@ for (const [name, bone, side] of [['behind footR', 'footR', 0], ['beside footR',
     const right = (target.x * Math.cos(yaw) - target.z * Math.sin(yaw)); // of the stay, on screen
     const climbing = player.mode === 'climb' || player.mode === 'hang';
     const moveX = climbing ? Math.max(-0.8, Math.min(0.8, right * 0.5)) : 0, moveY = climbing ? Math.max(-0.7, Math.min(1, target.y * 0.8)) : 1;
-    player.step(DT, { moveX, moveY, lookX: 0, lookY: 0, jump: false, grip: player.stamina > 0.08, slide: false, sprint: !climbing && flat > 6, focus: false, interact: false }, yaw);
+    const wait = climbing && player.shaken > 0.25 ? 0 : 1; // flat against it until the worst is over
+    player.step(DT, { moveX: moveX * wait, moveY: moveY * wait, lookX: 0, lookY: 0, jump: false, grip: player.stamina > 0.08, slide: false, sprint: !climbing && flat > 6, focus: false, interact: false }, yaw);
     if (player.mode !== before) {
       if (player.mode === 'air' && climbing) falls++;
       before = player.mode; log.push(`${time.toFixed(1)} ${player.mode} y ${player.position.y.toFixed(1)}`);

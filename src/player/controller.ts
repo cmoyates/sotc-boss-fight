@@ -117,6 +117,13 @@ export class PlayerController {
   stamina = 1; strain = 0;
   /** 0 = both hands hold, 1 = one hand is swinging free. */
   handLoose = 0;
+  /** 0..1: how violently the hold moves. Climbing fades out with it. */
+  shaken = 0;
+  /** 0..1: pressed flat and holding on, because the stick is left alone. Holds far more than a climber who keeps reaching. */
+  braced = 0;
+  /** Seconds of reaching for the next hold while being shaken; too many and a hand slips. */
+  private overreaching = 0;
+  private airStill = 0; private wedges = 0; private lastWedge = -99;
   looseHand: 'L' | 'R' = 'R';
   private loadFiltered = 0; private overloadTime = 0; private regrabDelay = 0; private slippedAt = -1;
 
@@ -216,6 +223,7 @@ export class PlayerController {
     }
     this.previousMode = this.mode; this.mode = mode; this.modeTime = 0;
     if (mode !== 'ground') this.skid = 0;
+    this.airStill = 0; if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw') { this.shaken = 0; this.braced = 0; }
     if (mode === 'air' || mode === 'tumble') { this.airTime = 0; this.hasSupport = false; this.frame = null; this.climbVelocity.set(0, 0, 0); }
     if (mode === 'ground' || mode === 'slide' || mode === 'roll') { this.scrambles = 0; this.handLoose = 0; }
   }
@@ -249,7 +257,7 @@ export class PlayerController {
     if (strength > 7.5) { this.enterTumble(); return; }
     if (this.mode === 'climb' || this.mode === 'hang') {
       this.chestVelocity.add(impulse); this.legsVelocity.add(impulse);
-      this.loadFiltered += strength * 9;
+      this.loadFiltered += strength * 3.5;
     } else if ((this.mode === 'ground' || this.mode === 'slide') && impulse.y > 2) this.leaveGround();
   }
 
@@ -654,6 +662,36 @@ export class PlayerController {
     }
     if (this.wish.lengthSq() > 0.25 && flatBefore > 3 && Math.hypot(this.velocity.x, this.velocity.z) < flatBefore * 0.55 && this.tryScramble(flatBefore)) return;
     this.tryLand(dt);
+    if (this.mode === 'air') this.escapeWedge(dt);
+  }
+
+  /** In the air but going nowhere: caught between two surfaces too steep to stand on. Wriggle out to the nearest free place. */
+  private escapeWedge(dt: number): void {
+    if (this.modeTime < 0.25) { this.airStill = 0; return; }
+    v1.copy(this.position).sub(this.previousPosition).divideScalar(dt);
+    if (v1.length() < 12) {
+      this.centreOf(v2); if (this.world.closestSurface(v2, 0.8, probeHit)) v1.sub(PlayerController.hitVelocity(probeHit, frameVelocity));
+    }
+    this.airStill = v1.length() < 0.5 ? this.airStill + dt : 0;
+    if (this.airStill < 0.3) return;
+    const frame = probeHit.frame;
+    this.wedges = this.time - this.lastWedge < 5 ? this.wedges + 1 : 0; this.lastWedge = this.time;
+    let best = Infinity; exit.set(0, 0, 0);
+    for (let ring = 1 + Math.min(this.wedges, 4); ring <= 9; ring++) for (let i = 0; i < 12; i++) for (let level = -1; level <= 3; level++) {
+      const angle = (i / 12) * Math.PI * 2, out = ring * 0.35, cost = out + Math.abs(level) * 0.35;
+      if (cost - 0.9 > best) continue;
+      v2.copy(this.position); v2.x += Math.sin(angle) * out; v2.z += Math.cos(angle) * out; v2.y += level * 0.5;
+      let free = true;
+      for (let k = 0; k < 3 && free; k++) free = this.world.sphereContacts(v3.copy(v2).addScaledVector(WORLD_UP, 0.34 + k * 0.52), 0.32, 0).count === 0;
+      if (!free) continue;
+      const floor = this.world.raycast(v3.copy(v2).addScaledVector(WORLD_UP, 0.4), DOWN, 1, rayHit) && rayHit.normal.y > 0.7;
+      const total = cost - (floor ? 0.9 : 0) - 0.3 * (this.wish.x * Math.sin(angle) + this.wish.z * Math.cos(angle));
+      if (total < best) { best = total; beyond.copy(v2); if (floor) beyond.y = rayHit.point.y; exit.set(Math.sin(angle), 0, Math.cos(angle)); }
+    }
+    if (best === Infinity) return;
+    this.centreOf(v0).addScaledVector(exit, 0.3); lip.copy(v0); v1.copy(beyond); rayHit.material = probeHit.material;
+    this.facing.copy(exit); this.vaultExitVelocity.copy(exit).multiplyScalar(1.8);
+    this.startVault('mantle', frame, lip, v1, 0.45 + 0.12 * v1.distanceTo(this.position), v1.y - this.position.y);
   }
 
   /** With grip held, an arc that would just miss a hold bends a little towards it, never against the stick. */
@@ -1089,7 +1127,7 @@ export class PlayerController {
     this.standoffNow = clamp(BALL + v0.copy(centreScratch).sub(ball).dot(contactNormal), 0.1, 0.9);
     this.grabs++; this.lastGrabOneHanded = oneHanded;
     this.handLoose = oneHanded ? 1 : 0; this.slippedAt = this.time; this.looseHand = this.catchSide; this.catchSide = this.catchSide === 'L' ? 'R' : 'L';
-    this.crouch = 0; this.overloadTime = 0; this.loadFiltered = 0;
+    this.crouch = 0; this.overloadTime = 0; this.loadFiltered = 0; this.overreaching = 0; this.shaken = 0; this.braced = 0;
     this.trackFrame(1 / 120, contactPoint);
     this.placeOnSurface(1 / 120, centreScratch);
     this.events.emit('player/grab', { position: contactPoint, material: this.climbMaterial, oneHanded });
@@ -1148,14 +1186,15 @@ export class PlayerController {
     // --- velocity: each reach is a pull, so speed swells and fades with the wheel
     v4.set(0, 0, 0).addScaledVector(forwardScratch, this.input.moveY * (this.input.moveY > 0 ? p.climbUp : p.climbDown))
       .addScaledVector(sideScratch, this.input.moveX * p.climbSide);
-    const pull = 0.62 + 0.72 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
+    const pull = 0.4 + 1.2 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
     v4.multiplyScalar((0.55 + 0.45 * this.climbGrip) * (0.55 + 0.45 * smoothstep(0, 0.35, this.stamina)) * pull
-      * (this.input.sprint ? 1.35 : 1) * (1 - 0.8 * this.handLoose));
+      * (this.input.sprint ? 1.35 : 1) * (1 - 0.8 * this.handLoose) * (1 - 0.94 * this.shaken));
+    const commanded = v4.length() / pull;
     this.climbVelocity.lerp(v4, approach(12, dt));
     if (stick < 0.05 && this.climbVelocity.lengthSq() < 0.0009) this.climbVelocity.set(0, 0, 0);
     flatten(this.climbVelocity, normal);
     const speed = this.climbVelocity.length();
-    this.climbPhase += (speed * dt) / 0.46;
+    this.climbPhase += (Math.min(commanded, speed * 2.5) * dt) / 0.46; // even beat, uneven pace
 
     this.ballWorld(ball);
     const pushed = this.giveWay(ball, dt);
@@ -1171,7 +1210,7 @@ export class PlayerController {
       v4.copy(ball);
       if (this.crawl(ball, v4, normal, way, speed * dt)) this.followSurface(dt, ball, nearHit, normal, up);
       else { this.climbVelocity.multiplyScalar(0.8); if (pushed) this.storeBall(ball); }
-      if (stick > 0.3 && this.handLoose < 0.5 && this.lookForAWay(dt, ball, normal)) return;
+      if (stick > 0.3 && this.handLoose < 0.5 && this.shaken < 0.35 && this.lookForAWay(dt, ball, normal)) return;
     } else {
       if (pushed) this.storeBall(ball);
       this.stalled = 0; this.wandered = 0; this.climbMark.set(1e3, 0, 0);
@@ -1277,12 +1316,12 @@ export class PlayerController {
     this.stalled += dt; this.wandered += dt;
     let lost = false, far = 2.6;
     if (this.stalled > STALL_PATIENCE) {
-      lost = this.climbMark.distanceTo(this.ballLocal) < 0.1 * STALL_PATIENCE / 0.35;
+      lost = this.climbMark.distanceTo(this.ballLocal) < 0.05;
       this.climbMark.copy(this.ballLocal); this.stalled = 0;
     }
     if (this.wandered > DETOUR_PATIENCE) {
       v3.copy(this.ballLocal).sub(this.wanderMark); if (this.frame) v3.applyQuaternion(turn.setFromRotationMatrix(this.frame.matrix));
-      if (v3.dot(goal) < 0.35) { lost = true; far = 5; } this.wanderMark.copy(this.ballLocal); this.wandered = 0;
+      if (v3.dot(goal) < 0.22) { lost = true; far = 5; } this.wanderMark.copy(this.ballLocal); this.wandered = 0;
     }
     if (!lost) return false;
     this.wandered = 0; this.wanderMark.copy(this.ballLocal);
@@ -1393,31 +1432,46 @@ export class PlayerController {
       // Along the surface: mostly up, or sideways with a hop. Peels off slightly so the next grab is a real catch.
       this.velocity.addScaledVector(u, Math.max(0, y) * p.leapUp + Math.abs(x) * 3.2)
         .addScaledVector(s, x * p.leapSide).addScaledVector(n, 0.9 + Math.abs(x) * 0.5);
-      this.regrabDelay = 0.26; this.stamina = Math.max(0, this.stamina - 0.05 * (1.4 - this.climbGrip));
+      this.regrabDelay = 0.26; this.stamina = Math.max(0, this.stamina - p.leapStamina * (1.4 - 0.4 * this.climbGrip));
     }
     this.jumps++; this.ledgeCooldown = 0.25;
     this.events.emit('player/jump', { position: this.position, power: 0.75 });
   }
 
-  /** Load on the hands. Returns true when the player has been thrown. */
+  /** What the hands feel, how much of it reaches the body, and whether the climber is sitting it out. */
+  private feelShake(dt: number, load: number): void {
+    const p = this.params, stick = Math.min(1, Math.hypot(this.input.moveX, this.input.moveY));
+    this.loadFiltered = lerp(this.loadFiltered, load, approach(12, dt));
+    // Tense at once, relaxed slowly: between two jolts nobody lets go of their fear.
+    const now = smoothstep(p.shakeFrom, p.shakeFull, this.loadFiltered); this.shaken = Math.max(now, lerp(this.shaken, now, approach(3.2, dt)));
+    this.braced = stick < 0.15 ? lerp(this.braced, 1, approach(8, dt)) : lerp(this.braced, 0, approach(16, dt));
+    this.unsteady = lerp(this.unsteady, saturate(this.loadFiltered / 20) * (1 - 0.5 * this.braced), approach(8, dt));
+  }
+
+  /**
+   * Load on the hands. Returns true when the player has been thrown. Reaching for the next hold while being shaken costs a hand,
+   * holding still costs little; a strong shake takes a hand anyway, and if it goes on, the other one too.
+   */
   private updateHold(dt: number, normal: Vector3): boolean {
     const p = this.params;
-    // What the hands feel: acceleration of the hold, less when it presses us into the surface.
-    const pressing = Math.max(0, this.frameAcceleration.dot(normal));
-    const load = Math.max(0, this.frameAcceleration.length() - pressing * 0.55);
-    this.loadFiltered = lerp(this.loadFiltered, load, approach(12, dt));
-    const hold = (0.55 + 0.45 * this.climbGrip) * (0.5 + 0.5 * smoothstep(0, 0.4, this.stamina)) * (this.climbVelocity.lengthSq() > 0.2 ? 0.8 : 1);
-    if (this.loadFiltered > p.handLooseAcceleration * hold && this.handLoose < 0.1) {
-      this.handLoose = 1; this.slippedAt = this.time; this.looseHand = Math.floor(this.climbPhase) % 2 ? 'R' : 'L';
+    const pressing = Math.max(0, this.frameAcceleration.dot(normal)); // a surface that comes at us carries us
+    this.feelShake(dt, Math.max(0, this.frameAcceleration.length() - pressing * 0.55));
+    const pushing = Math.min(1, Math.hypot(this.input.moveX, this.input.moveY)) * (1 - this.braced);
+    const limit = p.handLooseAcceleration * (0.75 + 0.25 * this.climbGrip) * (0.6 + 0.4 * smoothstep(0, 0.3, this.stamina)) * lerp(1, p.braceHold, this.braced);
+    // One jolt can be ridden out; a quarter of a second beyond the limit cannot, nor can reaching on through a shake.
+    const risk = Math.max(this.loadFiltered > limit ? 3 : 0, this.shaken * pushing);
+    this.overreaching = Math.max(0, this.overreaching + dt * (risk > 0.08 ? risk : -0.8));
+    if (this.handLoose < 0.1 && this.overreaching > p.pushPatience) {
+      this.handLoose = 1; this.overreaching = 0; this.slippedAt = this.time; this.looseHand = Math.floor(this.climbPhase) % 2 ? 'R' : 'L';
       this.events.emit('player/gripLost', { position: this.position, cause: 'slip' });
     }
-    if (this.loadFiltered < p.handLooseAcceleration * hold * 0.6) this.handLoose = Math.max(0, this.handLoose - dt / 0.42);
-    this.overloadTime = this.loadFiltered > p.throwAcceleration * hold ? this.overloadTime + dt : Math.max(0, this.overloadTime - dt * 2);
-    this.unsteady = lerp(this.unsteady, saturate(this.loadFiltered / 45), approach(8, dt));
+    if (this.loadFiltered < limit * 0.7 && this.shaken * pushing < 0.3) this.handLoose = Math.max(0, this.handLoose - dt / 0.42);
+    const losing = this.handLoose > 0 ? Math.max(this.loadFiltered > limit ? 1 : 0, this.shaken * pushing) : 0;
+    this.overloadTime = losing > 0.15 ? this.overloadTime + dt * losing : Math.max(0, this.overloadTime - dt * 1.5);
     // However hard the shake, there is half a second between the first hand slipping and the second.
     const exhausted = this.stamina <= 0;
-    if (!exhausted && (this.overloadTime < 0.22 || this.handLoose === 0 || this.time - this.slippedAt < p.throwDelay)) return false;
-    this.events.emit('player/gripLost', { position: this.position, cause: exhausted ? 'exhausted' : 'thrown' });
+    if (!exhausted && (this.overloadTime < p.throwAfter || this.time - this.slippedAt < p.throwDelay)) return false;
+    this.events.emit('player/gripLost', { position: this.position, cause: exhausted && this.shaken < 0.3 ? 'exhausted' : 'thrown' });
     this.release('thrown'); this.regrabDelay = 0.55;
     return true;
   }
@@ -1444,7 +1498,7 @@ export class PlayerController {
     this.storeBall(ball);
     this.grabs++; this.lastGrabOneHanded = oneHanded; this.handLoose = oneHanded ? 1 : 0; this.slippedAt = this.time;
     this.looseHand = this.catchSide; this.catchSide = this.catchSide === 'L' ? 'R' : 'L';
-    this.overloadTime = 0; this.loadFiltered = 0; this.climbVelocity.set(0, 0, 0);
+    this.overloadTime = 0; this.loadFiltered = 0; this.overreaching = 0; this.shaken = 0; this.braced = 0; this.climbVelocity.set(0, 0, 0);
     this.trackFrame(1 / 120, contactPoint);
     this.solvePendulum(1 / 120, pendulumHold.copy(contactPoint));
     this.smoothing.add(centreScratch.sub(this.centreOf(v0)));
@@ -1526,7 +1580,7 @@ export class PlayerController {
     if (this.modeTime > 0.22 && (this.jumpBuffered > 0 ? into > -0.3 : into > 0.55) && this.startMantle()) { this.jumpBuffered = 0; return true; }
     if (this.jumpBuffered > 0) { this.leapFromSurface(this.ledgeWall, WORLD_UP, sideScratch, 0); return true; }
     const pull = 0.35 + 1.1 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
-    this.climbVelocity.lerp(v3.copy(sideScratch).multiplyScalar(Math.abs(along) > 0.35 ? along * 1.25 * pull : 0), approach(10, dt));
+    this.climbVelocity.lerp(v3.copy(sideScratch).multiplyScalar(Math.abs(along) > 0.35 ? along * 1.05 * pull * (1 - 0.94 * this.shaken) : 0), approach(10, dt));
     const speed = this.climbVelocity.length();
     if (speed < 0.01) return false;
     this.climbPhase += (speed * dt) / 0.4;
@@ -1554,9 +1608,9 @@ export class PlayerController {
       this.events.emit('player/jump', { position: this.position, power: 0.6 });
       return true;
     }
-    const pull = 0.3 + 1.2 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
+    const pull = 0.4 + 1.2 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
     v3.copy(this.wish); flatten(v3, normal);
-    this.climbVelocity.lerp(v3.multiplyScalar(1.45 * pull * (1 - this.handLoose)), approach(9, dt));
+    this.climbVelocity.lerp(v3.multiplyScalar(0.95 * pull * (1 - this.handLoose) * (1 - 0.94 * this.shaken)), approach(9, dt));
     if (this.wish.lengthSq() > 0.05) this.facing.lerp(v3.copy(this.wish).normalize(), approach(3.5, dt));
     const speed = this.climbVelocity.length();
     if (speed < 0.02 && this.wish.lengthSq() < 0.05) { this.stalled = 0; return false; }
@@ -1577,11 +1631,11 @@ export class PlayerController {
       normal.lerp(v3, approach(9, dt)).normalize();
       this.storeAnchor(hold, normal, flatten(way, normal).normalize()); this.storeBall(ball);
     }
-    if (this.wish.lengthSq() < 0.1 || this.handLoose > 0.5) return false;
+    if (this.wish.lengthSq() < 0.1 || this.handLoose > 0.5 || this.shaken > 0.35) return false;
     // Rolling up over an edge: one swing round it reads better than crawling, and lands on top where someone fits.
     if (usable && this.crawler.heading.y > 0.35 && this.reachRoundLip(hold)) return true;
     wantedWay.copy(this.wish);
-    if (this.stalled + dt > STALL_PATIENCE && this.climbMark.distanceTo(this.ballLocal) < 0.1 && this.reachRoundLip(hold)) return true;
+    if (this.stalled + dt > STALL_PATIENCE && this.climbMark.distanceTo(this.ballLocal) < 0.05 && this.reachRoundLip(hold)) return true;
     return this.lookForAWay(dt, ball, normal);
   }
 
@@ -1718,13 +1772,18 @@ export class PlayerController {
     if (climbing) {
       const base = 1 / lerp(p.staminaStone, p.staminaMoss, smoothstep(0.35, 1, this.climbGrip));
       const overhang = this.mode === 'hang' ? (this.ledge ? 0.8 : 1.7) : 1 + 0.9 * saturate(-this.normalWorld(v0).y * 2);
-      const moving = 1 + 0.45 * saturate(this.climbVelocity.length() / 1.5) * (this.input.sprint ? 2 : 1);
-      this.stamina = Math.max(0, this.stamina - dt * base * overhang * moving * (1 + this.loadFiltered / 38));
-    } else if (this.mode === 'draw') this.stamina = Math.max(0.12, this.stamina - dt / 30);
+      const moving = 0.65 + 0.35 * saturate(this.climbVelocity.length() / 0.9) * (this.input.sprint ? 2.2 : 1);
+      const fight = lerp(p.shakeDrain, p.shakeDrainBraced, this.braced) * this.shaken;
+      this.stamina = Math.max(0, this.stamina - dt * base * overhang * moving * (1 + fight));
+    } else if (this.mode === 'draw') {
+      // Heaving is what tires. Hugging the spike lets the hook carry the weight, so the arms come back a little; more so on a floor.
+      const rest = this.drawStanding ? 1 / 7 : 1 / 11;
+      this.stamina = clamp(this.stamina + dt * (rest * this.braced * (1 - this.shaken) - (1 - this.braced) / p.drawDrain - 0.04 * this.shaken), 0, 1);
+    } else if (this.airStill > 0.3) this.stamina = Math.min(1, this.stamina + dt / p.staminaRecovery);
     else if (this.hasSupport) this.stamina = Math.min(1, this.stamina + dt / p.staminaRecovery);
     // Three clear stages, at a half, a quarter and a tenth. They last until the arms have recovered, also on the ground.
     const tired = 0.3 * smoothstep(0.52, 0.48, this.stamina) + 0.3 * smoothstep(0.27, 0.23, this.stamina) + 0.4 * smoothstep(0.12, 0.08, this.stamina);
-    const goal = saturate(tired + (climbing || this.mode === 'draw' ? this.loadFiltered / 110 : 0));
+    const goal = saturate(tired + (climbing || this.mode === 'draw' ? 0.5 * this.shaken : 0));
     this.strain = lerp(this.strain, goal, approach(5, dt));
   }
 
@@ -1735,7 +1794,7 @@ export class PlayerController {
     if (stay.frame) { position.applyMatrix4(stay.frame.matrix); direction.transformDirection(stay.frame.matrix); }
   }
   private findStay(): Stay | null {
-    if (this.stays.length === 0 || this.regrabDelay > 0) return null;
+    if (this.stays.length === 0 || this.regrabDelay > 0 || this.shaken > 0.4 || this.handLoose > 0.5) return null; // no seating a hook in the middle of a shake
     this.centreOf(v0).addScaledVector(this.up, 0.25);
     let best: Stay | null = null, nearest = this.params.drawReach;
     for (const stay of this.stays) {
@@ -1751,7 +1810,7 @@ export class PlayerController {
     this.centreOf(centreScratch);
     this.setMode('draw'); this.drawing = stay; this.frame = stay.frame; this.hasSupport = false; this.drawPulsePhase = 0; this.drawEffort = 0;
     this.stayWorld(stay, contactPoint, v2); this.trackFrame(1 / 120, contactPoint);
-    this.grabs++; this.lastGrabOneHanded = false; this.handLoose = 0; this.loadFiltered = 0; this.climbVelocity.set(0, 0, 0);
+    this.grabs++; this.lastGrabOneHanded = false; this.handLoose = 0; this.loadFiltered = 0; this.overloadTime = 0; this.climbVelocity.set(0, 0, 0);
     this.poseForDraw(1 / 120, centreScratch);
     this.events.emit('player/grab', { position: contactPoint, material: 'bronze', oneHanded: false });
   }
@@ -1808,27 +1867,47 @@ export class PlayerController {
     const stay = this.drawing, p = this.params;
     if (!stay || !this.input.grip || stay.progress >= 1) { this.leaveDraw(false); return; }
     this.stayWorld(stay, contactPoint, v2); this.trackFrame(dt, contactPoint);
-    this.loadFiltered = lerp(this.loadFiltered, this.frameAcceleration.length(), approach(12, dt));
-    this.unsteady = lerp(this.unsteady, saturate(this.loadFiltered / 45), approach(8, dt));
-    if (this.loadFiltered > p.drawBreakAcceleration) { this.events.emit('player/gripLost', { position: this.position, cause: 'drawBroken' }); this.leaveDraw(false); return; }
-    // Set, heave, breathe. The spike only gives during the heave, a little more each time.
-    if (this.modeTime > 0.45) {
+    this.feelShake(dt, this.frameAcceleration.length());
+    const exhausted = this.stamina <= 0;
+    this.overloadTime = this.loadFiltered > p.drawBreakAcceleration * lerp(1, p.drawBraceHold, this.braced) ? this.overloadTime + dt : Math.max(0, this.overloadTime - dt);
+    if (exhausted || this.overloadTime > p.drawBreakAfter) {
+      this.events.emit('player/gripLost', { position: this.position, cause: exhausted ? 'exhausted' : 'drawBroken' }); this.flungFromDraw(); return;
+    }
+    // Set, heave, breathe, for as long as the stick is pushed. The spike only gives during the heave, a little more each time, and
+    // what it has given it keeps. With the stick at rest the body hugs the shaft and nothing moves.
+    if (this.modeTime > 0.45 && Math.hypot(this.input.moveX, this.input.moveY) > 0.3) {
       const before = this.drawPulsePhase;
       this.drawPulsePhase += dt / p.drawPulse;
       const cycle = this.drawPulsePhase % 1;
-      this.drawEffort = smoothstep(0.08, 0.4, cycle) * (1 - smoothstep(0.66, 0.92, cycle));
-      if (before === 0 || Math.floor(before) !== Math.floor(this.drawPulsePhase)) {
+      this.drawEffort = lerp(this.drawEffort, smoothstep(0.08, 0.4, cycle) * (1 - smoothstep(0.66, 0.92, cycle)), approach(30, dt));
+      if (before % 1 === 0 || Math.floor(before) !== Math.floor(this.drawPulsePhase)) {
         this.heaves++; this.events.emit('player/heave', { position: this.drawGrip, progress: stay.progress });
       }
       const give = smoothstep(0.24, 0.64, cycle) - smoothstep(0.24, 0.64, Math.max(0, cycle - dt / p.drawPulse));
       if (give > 0) {
-        const delta = Math.min((give * (0.74 + 0.55 * stay.progress)) / p.drawPulses, 1 - stay.progress);
-        stay.progress += delta; this.drawTravel += delta * stay.length; this.onDraw(stay.name, delta);
+        const left = 1 - stay.progress; let delta = (give * (0.74 + 0.55 * stay.progress)) / p.drawPulses;
+        if (left - delta < 0.002) delta = left; // the very last bit must be reported too, or nobody learns that the stay is out
+        stay.progress = delta === left ? 1 : stay.progress + delta; this.drawTravel += delta * stay.length; this.onDraw(stay.name, delta);
       } else if (cycle > 0.7) this.drawTravel = lerp(this.drawTravel, 0, approach(9, dt));
+    } else {
+      this.drawPulsePhase = Math.ceil(this.drawPulsePhase);
+      this.drawEffort = lerp(this.drawEffort, 0, approach(14, dt)); this.drawTravel = lerp(this.drawTravel, 0, approach(5, dt));
     }
     this.poseForDraw(dt, null);
     this.velocity.copy(this.frameVelocityNow); this.relativeVelocity.set(0, 0, 0);
-    if (stay.progress >= 0.9995) { stay.progress = 1; this.leaveDraw(true); }
+    if (stay.progress >= 1) this.leaveDraw(true);
+  }
+
+  /** Torn off the spike in mid-heave: left dangling by one hand beside it, or, with spent arms, thrown clear. */
+  private flungFromDraw(): void {
+    this.drawing = null; this.drawEffort = 0; this.stamina = Math.max(0, this.stamina - 0.12);
+    this.centreOf(v1);
+    if (this.stamina > 0.12 && this.world.closestSurface(v1, 1.5, nearHit) && nearHit.grip > this.params.minimumGrip && nearHit.normal.y < 0.68) {
+      PlayerController.hitVelocity(nearHit, this.velocity).addScaledVector(this.drawAxis, 1.5); this.attach(nearHit, true); this.regrabDelay = 0.9; return;
+    }
+    v5.copy(this.drawAxis); v4.copy(this.frameVelocityNow);
+    this.setMode('air'); this.airKind = 'thrown'; this.airTime = 1; this.regrabDelay = 0.4;
+    this.velocity.copy(v4).addScaledVector(v5, 3.2).addScaledVector(WORLD_UP, 2);
   }
 
   private leaveDraw(finished: boolean): void {
