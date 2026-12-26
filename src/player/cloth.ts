@@ -20,6 +20,8 @@ const MANTLE_COUNT = COLUMNS * ROWS, PARTICLES = MANTLE_COUNT + RIBBON_POINTS * 
 export const FINE_COLUMNS = (COLUMNS - 1) * 2 + 1, FINE_ROWS = (ROWS - 1) * 2 + 1;
 
 const scratchA = new Vector3(), scratchB = new Vector3(), scratchC = new Vector3(), scratchQ = new Quaternion();
+/** Deeper than this below a surface and it is not the surface the cloth lies on: it has moved, or the body has. */
+const PLANE_REACH = 0.35;
 const gust = { x: 0, z: 0 };
 
 export interface ClothEnvironment {
@@ -39,6 +41,8 @@ export class PlayerCloth {
   /** Rest position in the space of spine3 (mantle) for pins and shape memory. */
   private readonly rest = new Float32Array(MANTLE_COUNT * 3);
   private readonly memory = new Float32Array(MANTLE_COUNT);
+  /** Rest distance to the neighbour above in the mantle. */
+  private readonly downLength = new Float32Array(MANTLE_COUNT);
   private readonly links: { i: number; j: number; length: number; stiffness: number }[] = [];
   private readonly capsules: Capsule[] = [
     capsule('hips', 'spine2', 0.1, new Vector3(0.045, 0, 0)), capsule('hips', 'spine2', 0.1, new Vector3(-0.045, 0, 0)),
@@ -85,6 +89,7 @@ export class PlayerCloth {
         this.memory[i] = lerp(0.3, 0.035, smoothstep(0, 0.9, v));
       }
     }
+    for (let i = 0; i < MANTLE_COUNT; i++) if (i % ROWS) this.downLength[i] = Math.hypot(...[0, 1, 2].map((axis) => this.rest[i * 3 + axis]! - this.rest[(i - 1) * 3 + axis]!));
     const link = (i: number, j: number, stiffness: number) => {
       const length = Math.hypot(this.rest[i * 3]! - this.rest[j * 3]!, this.rest[i * 3 + 1]! - this.rest[j * 3 + 1]!, this.rest[i * 3 + 2]! - this.rest[j * 3 + 2]!);
       this.links.push({ i, j, length, stiffness });
@@ -183,7 +188,7 @@ export class PlayerCloth {
     const step = 1 / 120;
     this.accumulator = Math.min(this.accumulator + dt, step * 5);
     while (this.accumulator >= step * 0.999) { this.accumulator -= step; this.time += step; this.simulate(step, rig, environment); }
-    this.pin(rig);
+    this.pin(rig); this.limitStretch();
     this.writeMantle(); this.writeRibbons(rig);
   }
 
@@ -233,6 +238,23 @@ export class PlayerCloth {
       }
       if (iteration >= 2) this.collide(environment);
     }
+    this.limitStretch();
+  }
+
+  /**
+   * Cloth does not stretch, however hard it is pulled: from the root outwards, whatever is too far from its neighbour is brought
+   * back. The past moves along, so that being caught up adds no speed.
+   */
+  private limitStretch(): void {
+    const p = this.position, q = this.previous;
+    const follow = (i: number, leader: number, limit: number) => {
+      const a = leader * 3, b = i * 3, dx = p[b]! - p[a]!, dy = p[b + 1]! - p[a + 1]!, dz = p[b + 2]! - p[a + 2]!, distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (distance <= limit) return;
+      const back = limit / distance - 1;
+      p[b]! += dx * back; p[b + 1]! += dy * back; p[b + 2]! += dz * back; q[b]! += dx * back; q[b + 1]! += dy * back; q[b + 2]! += dz * back;
+    };
+    for (let k = 0; k < 2; k++) for (let n = 1; n < RIBBON_POINTS; n++) { const i = MANTLE_COUNT + k * RIBBON_POINTS + n; follow(i, i - 1, (RIBBON_LENGTH / (RIBBON_POINTS - 1)) * 1.06); }
+    for (let c = 0; c < COLUMNS; c++) for (let r = 1; r < ROWS; r++) { const i = c * ROWS + r; follow(i, i - 1, this.downLength[i]! * 1.25); }
   }
 
   private collide(environment: ClothEnvironment): void {
@@ -254,7 +276,7 @@ export class PlayerCloth {
       }
       if (plane) {
         const depth = (x - plane.x) * n.x + (y - plane.y) * n.y + (z - plane.z) * n.z - 0.015;
-        if (depth < 0) { x -= n.x * depth; y -= n.y * depth; z -= n.z * depth; q[k]! += (x - q[k]!) * 0.2; q[k + 2]! += (z - q[k + 2]!) * 0.2; }
+        if (depth < 0 && depth > -PLANE_REACH) { x -= n.x * depth; y -= n.y * depth; z -= n.z * depth; q[k]! += (x - q[k]!) * 0.2; q[k + 2]! += (z - q[k + 2]!) * 0.2; }
       }
       p[k] = x; p[k + 1] = y; p[k + 2] = z;
     }

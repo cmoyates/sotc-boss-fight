@@ -8,8 +8,10 @@ import { Color, DoubleSide, FrontSide, MeshStandardMaterial } from 'three';
 export const PALETTE = {
   wrap: new Color('#a8997f'), wrapGroove: new Color('#4a3d30'),
   tunic: new Color('#8a7a66'), tunicGroove: new Color('#3a3026'),
-  trouser: new Color('#625448'), trouserGroove: new Color('#271f1a'),
-  boot: new Color('#734a2e'), bootGroove: new Color('#2b1b11'), sole: new Color('#2a201a'), soleGroove: new Color('#120d0a'),
+  trouser: new Color('#8a7156'), trouserGroove: new Color('#443526'),
+  boot: new Color('#4d3a2b'), bootGroove: new Color('#1f1712'), sole: new Color('#2a201a'), soleGroove: new Color('#120d0a'),
+  /** Settles on boots and hems. */
+  dust: new Color('#a38d6c'),
   skin: new Color('#a87e64'), skinGroove: new Color('#3f2a21'),
   sash: new Color('#a8301b'), sashGroove: new Color('#4c120c'),
   vermilion: new Color('#dd4426'), vermilionGroove: new Color('#8c2113'), vermilionLining: new Color('#6a1a12'), ribbonTip: new Color('#dc4a2c'),

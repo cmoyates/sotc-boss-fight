@@ -2,11 +2,11 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, SkinnedMesh, Vector3, type Skeleton } from 'three';
 import { loadSculpt } from '../core/tmsh';
 import { PALETTE, type PlayerMaterials } from './materials';
-import { lerp, saturate } from './math';
+import { lerp, saturate, smoothstep } from './math';
 import { BIND_RIG, BONE_COUNT, BONE_INDEX, type BoneName } from './skeleton';
 
 /** Baked apart for a finer grain where it matters; skinned as one mesh. */
-const BODY_PARTS = ['body', 'forearms', 'hands', 'boots', 'head', 'trim'];
+const BODY_PARTS = ['body', 'forearms', 'bandages', 'hands', 'boots', 'head', 'trim'];
 export const RINGER_URL = 'assets/player/ringer.tmsh.gz';
 
 /** Bone segments in the bind pose. `soft` is how gradually the bone hands over to its neighbours, metres. */
@@ -55,12 +55,19 @@ function segmentDistance(x: number, y: number, z: number, { a, b }: Segment): nu
   return Math.hypot(x - a.x - dx * t, y - a.y - dy * t, z - a.z - dz * t);
 }
 
-function colourise(surface: ArrayLike<number>, count: number, colours: Float32Array, at: number): void {
+const [TUNIC, BOOT, TROUSER, SOLE] = [2, 7, 9, 11];
+/** How dusty a surface is, from the ground up and along the hem of the tunic. `y` is the height in the bind pose. */
+function dustiness(material: number, y: number): number {
+  if (material === BOOT || material === SOLE) return 0.3 * (1 - smoothstep(0.0, 0.13, y));
+  if (material === TROUSER) return 0.22 * (1 - smoothstep(0.4, 0.62, y));
+  return material === TUNIC ? 0.3 * (1 - smoothstep(0.81, 0.93, y)) : 0;
+}
+function colourise(surface: ArrayLike<number>, count: number, colours: Float32Array, at: number, height?: ArrayLike<number>): void {
   const colour = new Color();
   for (let i = 0; i < count; i++) {
     const occlusion = surface[i * 4]! / 255, packed = surface[i * 4 + 3]!, shade = (packed & 15) / 15;
     const [bright, dark] = MATERIAL_COLOURS[packed >> 4] ?? MATERIAL_COLOURS[0]!;
-    colour.copy(dark).lerp(bright, shade).multiplyScalar(lerp(0.42, 1, occlusion));
+    colour.copy(dark).lerp(bright, shade).lerp(PALETTE.dust, height ? dustiness(packed >> 4, height[i * 3 + 1]!) : 0).multiplyScalar(lerp(0.42, 1, occlusion));
     colours[(at + i) * 3] = colour.r; colours[(at + i) * 3 + 1] = colour.g; colours[(at + i) * 3 + 2] = colour.b;
   }
 }
@@ -80,7 +87,7 @@ export function buildBodyGeometry(parts: BufferGeometry[]): BufferGeometry {
   for (const part of parts) {
     const count = part.attributes.position!.count, surface = part.attributes.surface!.array;
     position.set(part.attributes.position!.array as Float32Array, base * 3);
-    floatNormals(part, normal, base); colourise(surface, count, colour, base);
+    floatNormals(part, normal, base); colourise(surface, count, colour, base, part.attributes.position!.array);
     for (let i = 0; i < count; i++) {
       const segments = regions[Math.round(surface[i * 4 + 2]!)] ?? regions[0]!;
       const x = position[(base + i) * 3]!, y = position[(base + i) * 3 + 1]!, z = position[(base + i) * 3 + 2]!;

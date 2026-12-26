@@ -4,14 +4,16 @@ Sculpts the player ("the Ringer") in the A-pose of src/player/skeleton.ts. Body 
     bun tools/sculpt/player/exportBind.ts && .venv/bin/python tools/sculpt/player/ringer.py
 
 A person in layered clothes: belted tunic with a hem over the hips, trousers gathered below the knee, bandaged shins and forearms,
-boots, bare fingers, a soft hood. The small things (hands, bandages, boots) are baked as their own parts at a finer grain; their open
-ends sit inside a cuff, so no seam shows.
+boots, bare fingers, a soft hood. The small things (hands, boots, face) are baked as their own parts at a finer grain and the bandages are
+wound as real strips (bandage.py); open ends sit inside a cuff, so no seam shows.
 
 Attributes are packed for src/player/model.ts: moss channel = skinning region, material byte = base * 16 + shade (0..15).
 """
 import json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from kit import *
+import kit
+from bandage import Strips, wind
 
 J = {k: np.array(v, F) for k, v in json.load(open(pathlib.Path(__file__).with_name("bind.json"))).items()}
 TORSO, LEG_L, LEG_R, ARM_L, ARM_R, HEAD, COWL = range(7)
@@ -33,18 +35,7 @@ def curve(x, xs, ys):
     xs, ys = np.asarray(xs, F), np.asarray(ys, F); slope = np.gradient(ys, xs); i = np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2)
     h = xs[i + 1] - xs[i]; t = np.clip((x - xs[i]) / h, 0, 1)
     return (2 * t**3 - 3 * t**2 + 1) * ys[i] + (t**3 - 2 * t**2 + t) * h * slope[i] + (-2 * t**3 + 3 * t**2) * ys[i + 1] + (t**3 - t**2) * h * slope[i + 1]
-def crease(x): return (1 - np.abs(np.sin(x))) ** 2  # a sharp ridge between broad hollows, as cloth folds
-
-def bandage(p, a, b, spacing, width, seed):
-    """Flat strips wound at varied angles, each over the last. Returns relief in metres and a shade that differs from strip to strip."""
-    s, r, angle, L = along(p, a, b); rng = np.random.default_rng(seed); relief = np.zeros(len(p), F); shade = np.full(len(p), .25, F); at = -.02
-    while at < L + .02:
-        tilt, phase, thick = rng.normal(0, .42), rng.uniform(0, 6.28), rng.uniform(.0014, .0026); wide = width * rng.uniform(.75, 1.3)
-        off = np.abs(s - at - tilt * r * np.cos(angle - phase)); strip = 1 - smoothstep(wide * .5 - .0035, wide * .5, off)
-        height = thick * strip * (1 + .25 * np.cos(off / wide * 3)); over = height > relief
-        tone = rng.uniform(.62, 1.0) - .7 * smoothstep(wide * .5 - .011, wide * .5, off); shade = np.where(over & (strip > .15), tone, shade); relief = np.maximum(relief, height)
-        at += spacing * rng.uniform(.6, 1.35)
-    return relief, shade
+def crease(x): return 1 - np.sqrt(np.sin(x) ** 2 + .035) / 1.0174  # a rounded ridge between broad hollows, as heavy cloth folds
 
 # ---------------------------------------------------------------- legs
 def leg_joints(side): return J["thigh" + side], J["shin" + side], J["foot" + side], J["toe" + side], 1 if side == "L" else -1
@@ -56,17 +47,16 @@ def trousers(p, side):
     d = smin(d, bulge(p, [knee, between(knee, ankle, .1) - FORWARD * .006, low - FORWARD * .006], [.06, .064, .058]), .03)
     t, _, angle, L = along(p, hip, knee); wander = 1.4 * noise(p, .13, 5 + s)
     # Long folds pull from the crotch and the outer hip towards the knee; short ones stack up behind the knee and above the cuff.
-    long = crease(t * 21 + 1.5 * np.sin(angle - .6 * s) + wander) * smoothstep(.02, .12, t) * smoothstep(.5, .3, t)
-    below = knee[1] - p[:, 1]; stack = crease(below * 78 + .9 * np.sin(angle + s) + 1.6 * wander) * smoothstep(-.1, .0, below) * (.55 + .45 * np.clip(-np.sin(angle), 0, 1) + .3 * smoothstep(.03, .07, below))
-    d = d - .0095 * long - .0085 * stack + .004 * noise(p, .07, 9)
+    long = crease(t * 12 + 1.5 * np.sin(angle - .6 * s) + wander) * smoothstep(.02, .12, t) * smoothstep(.5, .3, t)
+    below = knee[1] - p[:, 1]; stack = crease(below * 40 + .9 * np.sin(angle + s) + 1.6 * wander) * smoothstep(-.1, .0, below) * (.55 + .45 * np.clip(-np.sin(angle), 0, 1) + .3 * smoothstep(.03, .07, below))
+    d = d - .012 * long - .012 * stack + .024 * smoothstep(HEM + .005, HEM + .05, p[:, 1])
     cuff = smoothstep(SHIN_TOP + .012, SHIN_TOP - .004, p[:, 1]); d = d + .016 * cuff  # drawn in where the bandage holds it
     return smax(d, SHIN_TOP - .012 - p[:, 1], .012), np.maximum(long, stack)
 
 def shin(p, side):
     _, knee, ankle, _, s = leg_joints(side); out = np.array([s, 0, 0], F)
-    d = bulge(p, [between(knee, ankle, .1), between(knee, ankle, .3) - FORWARD * .016 + out * .004, between(knee, ankle, .55) - FORWARD * .008, between(knee, ankle, .85)], [.045, .051, .043, .036])
-    relief, shade = bandage(p, between(knee, ankle, .12), ankle, .026, .042, 40 + s)
-    return smax(d, p[:, 1] - SHIN_TOP - .02, .01) - relief, shade
+    d = bulge(p, [between(knee, ankle, .1), between(knee, ankle, .3) - FORWARD * .016 + out * .004, between(knee, ankle, .55) - FORWARD * .008, between(knee, ankle, .85)], [.043, .050, .043, .036])
+    return smax(d, p[:, 1] - SHIN_TOP - .02, .01)
 
 def boot(p, side):
     _, knee, ankle, ball, s = leg_joints(side); c = np.array([ankle[0], 0, 0], F); y = p[:, 1]
@@ -94,16 +84,15 @@ def sleeve(p, side):
     shoulder, elbow, wrist, *_, s = arm_joints(side); axis = (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
     d = bulge(p, [shoulder + [-s * .02, .004, 0], shoulder + axis * .045 + [s * .004, .004, 0], between(shoulder, elbow, .55), between(shoulder, elbow, .97)], [.064, .066, .053, .05], .03)
     t, _, angle, L = along(p, shoulder, elbow); wander = 1.3 * noise(p, .1, 23 + s)
-    folds = crease(t * 34 + 1.3 * np.sin(angle + s) + wander) * smoothstep(.03, .09, t) * (.5 + .5 * smoothstep(.14, .24, t))
-    d = d - .0085 * folds + .003 * noise(p, .06, 27)
+    folds = crease(t * 19 + 1.3 * np.sin(angle + s) + wander) * smoothstep(.03, .09, t) * (.5 + .5 * smoothstep(.14, .24, t))
+    d = d - .011 * folds
     end = (p - elbow) @ axis; d = d - .006 * (1 - smoothstep(.008, .014, np.abs(end + .004)))   # rolled up over the elbow
     return smax(d, end - .012, .008), folds
 
 def forearm(p, side):
     _, elbow, wrist, *_, s = arm_joints(side); axis = (wrist - elbow) / np.linalg.norm(wrist - elbow)
     d = bulge(p, [elbow - axis * .02, between(elbow, wrist, .25), between(elbow, wrist, .7), wrist + axis * .012], [.037, .042, .031, .0265], .02)
-    relief, shade = bandage(p, elbow, wrist + axis * .02, .022, .034, 60 + s)
-    return smax(d, (p - wrist) @ axis - .022, .006) - relief, shade
+    return smax(d, (p - wrist) @ axis - .022, .006)
 
 def hand(p, side):
     _, elbow, wrist, knuckle, tip, thumb, s = arm_joints(side); axis = (wrist - elbow) / np.linalg.norm(wrist - elbow)
@@ -131,24 +120,24 @@ def torso(p):
     round_ = np.hypot(x / wide, (z - centre) / deep); d = (round_ - 1) * np.minimum(wide, deep) * .92
     skirt = smoothstep(WAIST - .02, HEM, y); wander = noise(p, .16, 31)
     # A few large folds fall from the belt and open towards the hem; above it the cloth blouses and pulls from the shoulders.
-    fall = crease(a * 3.5 + .7 * np.sin(a * 2 + 1) + .9 * wander) * smoothstep(WAIST - .015, WAIST - .1, y); d = d - (.006 + .012 * skirt) * fall + .004 * skirt
-    drag = crease((y * 24 - np.abs(x) * 26 * np.sign(z + .001)) + 1.4 * noise(p, .12, 33)) * smoothstep(WAIST + .02, WAIST + .07, y) * smoothstep(1.45, 1.36, y); d = d - .0075 * drag
+    fall = crease(a * 3 + .7 * np.sin(a * 2 + 1) + .7 * wander) * smoothstep(WAIST - .015, WAIST - .1, y); d = d - (.007 + .015 * skirt) * fall + .004 * skirt
+    drag = crease((y * 15 - np.abs(x) * 17 * np.sign(z + .001)) + .8 * noise(p, .2, 33)) * smoothstep(WAIST + .02, WAIST + .07, y) * smoothstep(1.45, 1.36, y); d = d - .011 * drag
     gather = crease(a * 11 + 1.2 * noise(p, .05, 35)) * smoothstep(.075, .03, np.abs(y - WAIST)); d = d - .0035 * gather
     # The left side laps over the right: one long edge from the right collarbone to the left hip.
     lap = x - (-.085 + .16 * smoothstep(1.43, HEM, y)); front = smoothstep(.0, .03, z - centre); edge = smoothstep(-.003, .003, -lap) * front; d = d + .0065 * edge
     trim = (1 - smoothstep(.010, .013, np.abs(lap - .012))) * front; d = d - .002 * trim
     # Shoulders: trapezius down to the deltoid
     d = smin(d, capsule(p, s3 + [.115, .092, -.006], s3 + [-.115, .092, -.006], .052), .05); d = smin(d, bulge(p, [neck + [0, .06, .008], neck + [0, -.02, 0], s3 + [0, .08, 0]], [.05, .058, .08]), .04)
-    slit = np.abs(x) > .1; notch = np.abs(z + .012) - .24 * (HEM + .085 - y); low = HEM + .010 * np.sin(a * 2 + .7) + .012 * smoothstep(.0, -.12, z)
-    d = smax(d, np.where(slit, np.where(y < HEM + .12, -notch, -1), -1), .006); d = smax(d, low - y, .010); d = smax(d, y - 1.50, .02)
-    hollow = (np.hypot(x / (wide - .027), (z - centre) / (deep - .027)) - 1) * np.minimum(wide, deep); d = smax(d, -np.maximum(hollow, y - HEM - .045), .006)  # the hem is a hem, not the end of a block
+    low = HEM + .010 * np.sin(a * 2 + .7) + .012 * smoothstep(.0, -.12, z)
+    d = smax(d, low - y, .010); d = smax(d, y - 1.50, .02)
+    hollow = (np.hypot(x / (wide - .027), (z - centre) / (deep - .027)) - 1) * np.minimum(wide, deep); d = smax(d, -np.maximum(hollow, y - HEM - .034), .012)  # the hem is a hem, not the end of a block
     # Belt: a broad sash wound twice, its ends hanging at the left hip, and the strap that carries the key.
     level = y - WAIST - .012 * x / .13; belt = 1 - smoothstep(.026, .031, np.abs(level)); turn = level + .007 * np.sin(a * 2 + 1); d = d - belt * (.0105 + .0035 * smoothstep(-.002, .002, turn) + .002 * np.sin(level * 420 + 4 * noise(p, .05, 37)))
     knot = smin(ellipsoid(p, [.062, WAIST - .002, .098], [.026, .019, .017]), ellipsoid(p, [.05, WAIST - .012, .104], [.014, .022, .014]), .008)
     tail = lambda cx, lean, half, long: smax(smax(np.abs(x - cx - lean * (WAIST - y)) - half, np.abs(y - WAIST + long * .5) - long * .5, .004), np.maximum(np.abs(d - .004) - .007, -z), .004)
     tails = np.minimum(tail(.05, .10, .017, .165), tail(.078, .22, .015, .125))
     knot = np.minimum(knot, tails); strap = np.abs((p - s2) @ np.array([.72, .69, 0], F)) - .017; strap = np.where((y > WAIST + .02) & (y < 1.46), strap, 1); on = 1 - smoothstep(-.003, .001, strap); d = d - .005 * on
-    shade = .62 + .38 * np.maximum(np.maximum(fall, drag), gather) - .35 * edge * (1 - smoothstep(0, .012, -lap)) + .25 * trim
+    shade = .60 + .30 * np.maximum(np.maximum(fall, drag), gather) - .35 * edge * (1 - smoothstep(0, .012, -lap)) + .25 * trim
     return np.minimum(d, knot), np.maximum(belt, 1 - smoothstep(0, .004, knot)), on, shade
 
 # ---------------------------------------------------------------- head
@@ -190,9 +179,8 @@ def body(p):
     d = torso(p)[0]
     for side, *_ in SIDES: d = smin(np.minimum(d, trousers(p, side)[0]), sleeve(p, side)[0], .022)
     return d
-def forearms(p): return np.minimum(forearm(p, "L")[0], forearm(p, "R")[0])
 def hands(p): return np.minimum(hand(p, "L")[0], hand(p, "R")[0])
-def boots(p): return np.minimum.reduce([f(p, side)[0] for side in "LR" for f in (shin, boot)])
+def boots(p): return np.minimum.reduce([f(p, side)[0] for side in "LR" for f in (lambda q, k: (shin(q, k),), boot)])
 def head(p): return smin(hood(p)[0], cowl(p), .012)
 def trim(p): return np.minimum(face(p)[0], clasp(p))
 
@@ -203,19 +191,19 @@ def handed(p, left, right): return np.where(p[:, 0] > 0, left, right)
 def paint_body(p, n, ao, cavity):
     t, belt, strap, shade = torso(p); fields, folds = [t - .003], [shade]; bases = [TUNIC, TROUSER, TROUSER, TUNIC, TUNIC]
     for f in (trousers, sleeve):
-        for side in "LR": d, fold = f(p, side); fields.append(d); folds.append(.45 + .55 * fold)
+        for side in "LR": d, fold = f(p, side); fields.append(d); folds.append(.55 + .30 * fold + (.25 * np.exp(-((p - J['shin' + side] - [0, -.02, .06]) ** 2).sum(1) / .006) if f is trousers else 0))
     region = np.stack(fields, 1).argmin(1); base = np.choose(region, bases)
     base = np.where((region == 0) & (strap > .5), BOOT, base); base = np.where((region == 0) & (belt > .5), SASH, base)
     return painted(region, base, np.where((region == 0) & ((strap > .5) | (belt > .5)), .8, np.choose(region, folds)), ao)
-def paint_forearms(p, n, ao, cavity): return painted(handed(p, ARM_L, ARM_R), np.full(len(p), WRAP), np.where(p[:, 0] > 0, forearm(p, "L")[1], forearm(p, "R")[1]), ao)
 def paint_hands(p, n, ao, cavity):
     band = np.where(p[:, 0] > 0, hand(p, "L")[1], hand(p, "R")[1]); return painted(handed(p, ARM_L, ARM_R), np.where(band > .5, WRAP, SKIN), .85 + .15 * noise(p, .02, 3), ao)
+def paint_forearms(p, n, ao, cavity): return painted(handed(p, ARM_L, ARM_R), np.full(len(p), WRAP), np.full(len(p), .3), ao)
 def paint_boots(p, n, ao, cavity):
     base, shade = np.full(len(p), WRAP), np.zeros(len(p))
     for side, sign in (("L", 1), ("R", -1)):
-        mine = p[:, 0] * sign > 0; s, tone = shin(p, side); b, sole, buckle, folds, belt = boot(p, side)
+        mine = p[:, 0] * sign > 0; s = shin(p, side); b, sole, buckle, folds, belt = boot(p, side)
         kind = np.where(b < s, np.where(buckle < 0, METAL, np.where(sole < .0005, SOLE_LEATHER, BOOT)), WRAP); base = np.where(mine, kind, base)
-        shade = np.where(mine, np.where(kind == WRAP, tone, .55 + .35 * folds + .2 * belt + .1 * noise(p, .04, 6)), shade)
+        shade = np.where(mine, np.where(kind == WRAP, .3, .55 + .35 * folds + .2 * belt + .1 * noise(p, .04, 6)), shade)
     return painted(handed(p, LEG_L, LEG_R), base, shade, ao)
 def paint_head(p, n, ao, cavity):
     h, folds = hood(p); region = np.where(h < cowl(p), HEAD, COWL); return painted(region, np.full(len(p), HOOD), .5 + .5 * folds, .5 + .5 * ao)
@@ -236,12 +224,29 @@ def paint_key(p, n, ao, cavity):
     wear = np.clip(.5 + .5 * noise(p, .06, 3) + .5 * (1 - ao), 0, 1)
     return dict(moss=np.zeros(len(p)), material=pack(np.full(len(p), METAL), wear))
 
+class Wrapped:
+    """The bandages: not a field but strips, passed through the same writer. The coarse copy is what shadows and collisions would use."""
+    def __init__(self, name, ao_field): self.name, self.ao_field, self.origin, self.voxel, self.collision_voxel = name, ao_field, [0, 0, 0], .01, .05
+    def encode(self, full):
+        vertices, normals, attributes, triangles, first = [], [], [], [], 0
+        for side, leg, arm in SIDES:
+            _, knee, ankle, *_ = leg_joints(side); _, elbow, wrist, *_, s = arm_joints(side)
+            for region, limb, a, b, seed, options in ((leg, shin, between(knee, ankle, .13), between(knee, ankle, .80), 40 + s, dict(tail=.10)), (arm, forearm, between(elbow, wrist, -.02), between(elbow, wrist, 1.02), 60 + s, dict(width=.032, pitch=.021, segments=16, tail=.07 if side == "R" else 0))):
+                strips = Strips(); wind(strips, lambda q: limb(q, side), a, b, FORWARD, seed, **options); v, n, shade, tris = strips.merged()
+                if not full: tris = tris[::9]
+                ao = ambient_occlusion(self.ao_field, v + n * .004, n, .1) if full else np.ones(len(v)); paint = painted(np.full(len(v), region), np.full(len(v), WRAP), shade, .5 + .5 * ao)
+                attributes.append(np.stack([128 + 127 * ao, np.full(len(v), 128), np.clip(paint["moss"], 0, 1) * 255, paint["material"]], 1).astype(np.uint8)); vertices.append(v); normals.append(n); triangles.append(tris + first); first += len(v)
+        return np.concatenate(vertices), np.concatenate(normals), np.concatenate(attributes), np.concatenate(triangles)
+voxel_encode = kit._encode
+kit._encode = lambda part, voxel, full: part.encode(full) if isinstance(part, Wrapped) else voxel_encode(part, voxel, full)
+
 if __name__ == "__main__":
     out = pathlib.Path(__file__).resolve().parents[3] / "public/assets/player/ringer.tmsh.gz"
-    whole = lambda p: np.minimum.reduce([body(p), head(p), trim(p), forearms(p), boots(p)])
+    whole = lambda p: np.minimum.reduce([body(p), head(p), trim(p), forearm(p, 'L'), forearm(p, 'R'), boots(p)])
     bake(out, [
         Part("body", body, [-.46, .36, -.24], [.46, 1.56, .24], voxel=.0156, collision_voxel=.05, ao_radius=.2, paint=paint_body, ao_field=whole),
-        Part("forearms", forearms, [-.62, .92, -.09], [.62, 1.28, .09], voxel=.0106, collision_voxel=.05, ao_radius=.1, paint=paint_forearms, ao_field=whole),
+        Wrapped("bandages", whole),
+        Part("forearms", lambda p: np.minimum(forearm(p, "L"), forearm(p, "R")), [-.62, .92, -.09], [.62, 1.28, .09], voxel=.0140, collision_voxel=.05, ao_radius=.1, paint=paint_forearms),
         Part("hands", hands, [-.72, .8, -.09], [.72, 1.05, .12], voxel=.0070, collision_voxel=.05, ao_radius=.05, paint=paint_hands),
         Part("boots", boots, [-.26, -.02, -.12], [.26, .46, .24], voxel=.0120, collision_voxel=.05, ao_radius=.12, paint=paint_boots, ao_field=whole),
         Part("head", head, [-.2, 1.32, -.28], [.2, 1.88, .2], voxel=.0106, collision_voxel=.05, ao_radius=.16, paint=paint_head, ao_field=whole),
