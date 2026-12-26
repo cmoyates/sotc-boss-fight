@@ -159,12 +159,13 @@ export class MusicPlayer {
     // Long ago is worse than never, except for the pieces that end the game.
     const late = this.context.currentTime - asked;
     if (!buffer || epoch !== this.epoch || (late > 1.5 && !['surrender', 'skyTone', 'remain', 'leave'].includes(id))) return;
-    const { quantise = 'none' } = this.score.stingers.find((stinger) => stinger.id === id) ?? {};
+    const { quantise = 'none', seconds = buffer.duration } = this.score.stingers.find((stinger) => stinger.id === id) ?? {};
     const at = this.transport.quantise(Math.max(asked + delay, this.context.currentTime + 0.02), quantise);
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     source.buffer = buffer;
     source.loop = id === 'skyTone'; // it does not end, it is left
+    source.loopEnd = Math.min(buffer.duration, seconds);
     source.connect(gain).connect(this.output);
     if (source.loop) {
       gain.gain.setValueAtTime(0, at);

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { MusicDirector, type BarPlan, type MusicCommand, type MusicInput } from '../../src/audio/musicDirector';
 import { STEM_IDS } from '../../src/audio/manifest';
 
-const BAR = 180 / 66;
+const BAR = 240 / 66;
 
 function seeded(seed = 11) {
   return () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
@@ -90,7 +90,7 @@ describe('sections', () => {
       longestQuiet = Math.max(longestQuiet, quiet);
       longestMusic = Math.max(longestMusic, music);
     }
-    expect(longestMusic).toBeLessThanOrEqual(85);
+    expect(longestMusic).toBeLessThanOrEqual(65);
     expect(longestQuiet).toBeGreaterThanOrEqual(12);
   });
 });
@@ -148,7 +148,7 @@ describe('the end', () => {
     const session = new Session();
     session.run(12, { onCreature: true, height: 30, creatureDistance: 10, danger: 1, distress: 1 });
     session.commands.length = 0;
-    const plans = session.run(5, { stage: 'silence' }); // 13 s
+    const plans = session.run(5, { stage: 'silence' }); // 18 s
     expect(session.commands).toEqual([{ type: 'cut', fade: 0.9 }]);
     session.director.notify('nearMiss');
     session.director.notify('stayDrawn');

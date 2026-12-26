@@ -53,14 +53,15 @@ export const DEFAULT_REMOVED_BY: Partial<Record<StemId, StayVoice>> = {
 
 const PHRASE_BARS = 8;
 const MIN_DWELL_BARS = 4;
-/** About four minutes of unbroken music is enough for anyone. */
-const LONGEST_STRETCH_BARS = 84;
-const PLANNED_SILENCE_BARS = 14;
+/** Bars are about 3.6 s. Four minutes of unbroken music is enough for anyone. */
+const LONGEST_STRETCH_BARS = 64;
+const PLANNED_SILENCE_BARS = 12;
 const PRESENCE_BARS = 8;
 /** Seconds. The world takes 11 to die away; then there must be nothing at all for a while. */
 const SILENCE_BEFORE_SKY = 24;
 
 const nothing = (): Layers => Object.fromEntries(STEM_IDS.map((id) => [id, 0])) as Layers;
+/** Fader positions: the player squares them, so 0.7 is half as loud. */
 const only = (levels: Partial<Layers>): Layers => ({ ...nothing(), ...levels });
 
 export class MusicDirector {
@@ -79,7 +80,6 @@ export class MusicDirector {
   private fragmentStem: StemId = 'viol';
   private nextFragmentAfter: number;
   private silenceClock = 0;
-  private surrenderClock = 0;
   private peakHeight = 0;
   private nearMissCooldown = 0;
   private readonly heard = new Set<string>();
@@ -104,14 +104,6 @@ export class MusicDirector {
       this.section = 'sky';
       this.play('skyTone');
     }
-    if (this.section === 'surrender') {
-      // The lullaby, alone, and again if the player lingers on the way in.
-      if (this.surrenderClock <= 0) {
-        this.play('surrender');
-        this.surrenderClock = 75;
-      }
-      this.surrenderClock -= input.dt;
-    }
     if (input.onCreature) {
       this.peakHeight = Math.max(this.peakHeight, input.height);
       for (const mark of [30, 52]) {
@@ -130,11 +122,11 @@ export class MusicDirector {
       if (!this.once(`stay${index}`)) return;
       this.commands.push({ type: 'cut', fade: 0.5 });
       this.play(`stayDrawn${index}` as StingerId, 1.4);
-      this.impose('mourning', 8);
+      this.impose('mourning', index === 3 ? 8 : 4);
     } else if (event === 'firstNotice') {
       if (!this.once(event)) return;
       // Subtraction: the moment it sees you, everything else stops.
-      this.commands.push({ type: 'cut', fade: 0.18 });
+      this.commands.push({ type: 'cut', fade: 0.12 });
       this.play('firstNotice');
       this.impose('subtraction', 3);
     } else if (event === 'nearMiss') {
@@ -213,8 +205,8 @@ export class MusicDirector {
     this.stage = stage;
     if (stage === 'surrender') {
       this.section = 'surrender';
-      this.surrenderClock = 0;
       this.commands.push({ type: 'cut', fade: 4 });
+      this.play('surrender', 3); // the lullaby, once, with nothing under it
     } else if (stage === 'silence') {
       this.section = 'silent';
       this.silenceClock = 0;
@@ -261,20 +253,20 @@ export class MusicDirector {
     const phrase = Math.floor(this.bar / PHRASE_BARS) % 4;
     switch (section) {
       case 'rest':
-        return this.fragmentBars > 0 ? only({ [this.fragmentStem]: 0.55 }) : nothing();
+        return this.fragmentBars > 0 ? only({ [this.fragmentStem]: 0.75 }) : nothing();
       case 'presence':
-        return only({ drone: 0.5, bronze: 0.25 });
+        return only({ drone: 0.85, bronze: 0.6 });
       case 'watched':
-        return only({ drone: 0.75, lowStrings: 0.65 * ramp(i, 0.1, 0.28), drums: 0.4 * ramp(i, 0.28, 0.55), bronze: 0.3 });
+        return only({ drone: 0.9, lowStrings: 0.75 * ramp(i, 0.1, 0.28), drums: 0.6 * ramp(i, 0.28, 0.55), bronze: 0.55 });
       case 'ascent':
         return only({
-          drone: 0.6, plucked: phrase === 3 ? 0 : 0.6, viol: phrase % 2 === 0 ? 0.8 : 0,
-          lowStrings: 0.35 + 0.35 * ramp(i, 0.25, 0.55), highStrings: 0.7 * ramp(i, 0.28, 0.55), drums: 0.3 * ramp(i, 0.45, 0.6),
+          drone: 0.9, plucked: phrase === 3 ? 0 : 0.95, viol: phrase % 2 === 0 ? 1 : 0,
+          lowStrings: 0.55 + 0.3 * ramp(i, 0.25, 0.55), highStrings: 0.85 * ramp(i, 0.24, 0.5), drums: 0.5 * ramp(i, 0.42, 0.6),
         });
       case 'summit':
         return only({
-          drone: 0.8, choir: 0.75, highStrings: 0.85, viol: phrase % 2 === 1 ? 0.75 : 0, lowStrings: 0.5,
-          drums: 0.4 * ramp(i, 0.42, 0.6),
+          drone: 0.95, choir: 0.85, highStrings: 0.9, viol: phrase % 2 === 1 ? 1 : 0, lowStrings: 0.7,
+          drums: 0.55 * ramp(i, 0.42, 0.6),
         });
       case 'struggle':
         return only({

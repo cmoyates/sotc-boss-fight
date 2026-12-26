@@ -4,7 +4,7 @@ import { createEventBus } from '../../core/events';
 import { Engine } from '../engine';
 import { SOUNDS, type SoundName } from '../soundMap';
 import { MockGame, type Dials } from './mockGame';
-import { SCENES, renderScene } from './scenes';
+import { SCENES, renderScene, type Solo } from './scenes';
 
 const STAGES: GameStage[] = ['arrival', 'indifference', 'noticed', 'struggle', 'surrender', 'silence', 'choice', 'remain', 'leave'];
 const GROUNDS: SurfaceMaterial[] = ['grass', 'earth', 'sand', 'rock', 'paving', 'water', 'stone', 'moss', 'bronze', 'root', 'wood', 'bone'];
@@ -135,8 +135,8 @@ function frame(dt: number) {
 const scenes = {
   names: Object.keys(SCENES),
   /** Render a scene through the real graph and hand it back as base64 float32 stereo, for tools/audio/renderScenes.ts. */
-  async render(name: string) {
-    const { channels, rate, log } = await renderScene(name);
+  async render(name: string, solo?: Solo) {
+    const { channels, rate, log } = await renderScene(name, solo);
     const interleaved = new Float32Array(channels[0]!.length * 2);
     for (let i = 0; i < channels[0]!.length; i++) {
       interleaved[i * 2] = channels[0]![i]!;

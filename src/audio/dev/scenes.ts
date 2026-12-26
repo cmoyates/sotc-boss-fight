@@ -15,7 +15,9 @@ export const SCENES: Record<string, Scene> = {
   ending: { seconds: 90, cues: [[0, { distance: 45, stage: 'surrender', wind: 0.3, walking: false }], [18, { stage: 'silence', wind: 0 }], [19, 'collapse'], [21, 'voice: lament'], [62, { stage: 'choice', playerSpeed: 2, playerWalking: true }], [72, 'strike the bell'], [73, { stage: 'remain', wind: 0.25 }]] },
 };
 
-export async function renderScene(name: string, rate = 48000): Promise<{ channels: Float32Array[]; rate: number; log: string[] }> {
+export type Solo = 'music' | 'effects' | undefined;
+
+export async function renderScene(name: string, solo?: Solo, rate = 48000): Promise<{ channels: Float32Array[]; rate: number; log: string[] }> {
   const scene = SCENES[name]!;
   const context = new OfflineAudioContext(2, scene.seconds * rate, rate);
   const events = createEventBus();
@@ -24,6 +26,7 @@ export async function renderScene(name: string, rate = 48000): Promise<{ channel
   let seed = 7;
   const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
   const engine = new Engine(events, { context, random });
+  engine.setVolumes({ master: 1, music: solo === 'effects' ? 0 : 1, effects: solo === 'music' ? 0 : 1 });
   await engine.unlock();
 
   const cues = [...scene.cues].sort((a, b) => a[0] - b[0]);
