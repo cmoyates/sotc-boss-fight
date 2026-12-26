@@ -2,7 +2,7 @@
 
 import json
 import numpy as np
-from mesh import OUT
+from mesh import asset
 
 
 def bird():
@@ -76,4 +76,4 @@ def bird():
 
 
 if __name__ == "__main__":
-    (OUT / "birds.json").write_text(json.dumps(bird(), separators=(",", ":")))
+    (asset("birds.json")).write_text(json.dumps(bird(), separators=(",", ":")))

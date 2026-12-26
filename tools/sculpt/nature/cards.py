@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter1d
-from mesh import OUT, unit
+from mesh import asset, unit
 from kit import parallel
 
 
@@ -159,7 +159,7 @@ def ribbon():
         ]
     )
     bleed(Image.fromarray(np.dstack([cloth, alpha * 255]).clip(0, 255).astype("u1"))).save(
-        OUT / "ribbon.png"
+        asset("ribbon.png")
     )
 
 
@@ -169,5 +169,5 @@ if __name__ == "__main__":
         sheet = Image.new("RGBA", (1024, 1024))
         for j in range(4):
             sheet.paste(cards[4 * i + j], (512 * (j % 2), 512 * (j // 2)))
-        sheet.save(OUT / (name + ".png"))
+        sheet.save(asset(name + ".png"))
     ribbon()
