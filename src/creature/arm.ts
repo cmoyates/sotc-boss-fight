@@ -57,10 +57,11 @@ export class Arm {
     goal.y -= slack ? 31.4 : 29.35;
     let pitch = -0.05, curl = 0.23;
     const focus = brain.action;
-    const recovering = clamp(gait.recovery / 1.6);
+    const recovering = clamp(gait.recovery / (mood === 'stagger' ? 0.7 : 1.6));
     if (catching && sign * gait.lean.dot(lateral) <= 0 && !slack) {
-      goal.addScaledVector(lateral, sign * 20 * recovering);
-      goal.y += 22 * recovering;
+      goal.addScaledVector(lateral, sign * 27 * recovering);
+      goal.y += (mood === 'stagger' ? 41 : 22) * recovering;
+      pitch = mood === 'stagger' ? -1.28 * recovering : pitch;
     }
     if (brace || slack) {
       action.copy(shoulder).addScaledVector(lateral, sign * 10).addScaledVector(forward, knee > 0.15 ? 13 : 6);
@@ -79,8 +80,13 @@ export class Arm {
       curl = slack ? 0.09 : 0.51;
     } else this.planted = false;
     // Pull outward and back before the strike. The hand only moves inward on release.
-    goal.addScaledVector(lateral, sign * 3.4 * gather).addScaledVector(forward, -3.5 * gather);
-    goal.y += 3.5 * gather;
+    // Open the palm under an inspection, fan out for a brush and draw
+    // the elbow behind the ribs before reaching over the shoulder.
+    const spread = mood === 'brush' ? 7 : mood === 'inspect' ? 1 : 3.4;
+    const windBack = mood === 'reach' ? 8 : mood === 'inspect' ? -3 : 3.5;
+    goal.addScaledVector(lateral, sign * spread * gather).addScaledVector(forward, -windBack * gather);
+    goal.y += (mood === 'reach' ? 7 : 3.5) * gather;
+    if (mood === 'inspect') curl -= 0.21 * gather;
     if (drawn.knee && !drawn.shoulder && side === 'R' && mood === 'patrol' && !catching) {
       goal.addScaledVector(lateral, -8).addScaledVector(forward, -9);
       goal.y += 9;
@@ -111,8 +117,9 @@ export class Arm {
       goal.addScaledVector(forward, -15 * focus).addScaledVector(lateral, sign * 4 * focus);
       goal.y += 7 * focus;
     } else if (mood === 'stomp' && !affected) {
-      goal.addScaledVector(lateral, sign * 12 * focus);
-      goal.y += 13 * focus;
+      goal.addScaledVector(lateral, sign * 4 * focus).addScaledVector(forward, 12 * focus);
+      goal.y += 10 * focus;
+      pitch = -1.35 * focus;
     } else if (mood === 'scrape' && !slack) {
       goal.addScaledVector(forward, 16 * focus);
       goal.y += (side === 'R' ? 14 : 7) * focus;
@@ -136,7 +143,7 @@ export class Arm {
       action.copy(view.headPosition).addScaledVector(forward, 12 + shake * 2).addScaledVector(lateral, sign * (7 + shake * 3));
       action.y -= 7;
       goal.lerp(action, focus);
-      pitch = -2.03 * focus;
+      pitch = -2.03 * focus - 0.95 * gather;
       curl = 0.06;
     } else if ((mood === 'reach' || mood === 'brush') && (affected || (drawn.shoulder && side === 'R' && !brain.location.endsWith('R')))) {
       action.copy(brain.target).addScaledVector(lateral, sign * (3 + 4 * (1 - smooth((elapsed - 3) / 2))));
