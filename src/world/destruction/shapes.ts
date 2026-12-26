@@ -146,9 +146,9 @@ interface Finish { bevel: number; wear: number; material: number; /** Faces that
 
 /**
  * Chamfers every edge. Vertices keep the normal of their face, so the chamfer shades as a rounded, worn edge; the
- * middle of each edge is bitten back by a random amount, which reads as chips. Also returns rounded corner points.
+ * middle of each edge is bitten back by a random amount, which reads as chips.
  */
-function wornMesh(p: Polyhedron, look: Finish, random: Random): { geometry: BufferGeometry; corners: Vec[] } {
+function wornMesh(p: Polyhedron, look: Finish, random: Random): BufferGeometry {
   const build: MeshBuild = { positions: [], normals: [], surface: [], indices: [] };
   const put = (v: Vec, n: Vec, ao: number, cavity: number, moss: number): number => {
     build.positions.push(...v); build.normals.push(...unit(n));
@@ -157,7 +157,6 @@ function wornMesh(p: Polyhedron, look: Finish, random: Random): { geometry: Buff
   };
   const normals = p.faces.map((loop) => faceNormal(p, loop));
   const cornerId = new Map<string, number>(), middleId = new Map<string, number>(), owner = new Map<string, number>();
-  const cornerAt = new Map<string, Vec>();
   p.faces.forEach((loop, f) => {
     const n = normals[f]!, count = loop.length, at = (i: number) => p.vertices[loop[(i + count) % count]!]!;
     const inward = loop.map((_, i) => cross(n, unit(sub(at(i + 1), at(i)))));
@@ -172,7 +171,7 @@ function wornMesh(p: Polyhedron, look: Finish, random: Random): { geometry: Buff
       const corner = add(at(i), add(before, after), bevel / (1 + dot(before, after)));
       const tilt = add(n, unit(sub(corner, centre)), 0.22);
       const id = put(corner, tilt, 1, 0.78, moss());
-      cornerId.set(`${f}:${loop[i]}`, id); cornerAt.set(`${f}:${loop[i]}`, corner);
+      cornerId.set(`${f}:${loop[i]}`, id);
       ring.push(id);
       const bite = bevel * look.wear * random.next();
       const next = at(i + 1), middle = add(add(at(i), sub(next, at(i)), random.range(0.38, 0.62)), after, bevel + bite);
@@ -196,15 +195,13 @@ function wornMesh(p: Polyhedron, look: Finish, random: Random): { geometry: Buff
     const ga = cornerId.get(`${g}:${a}`)!, gb = cornerId.get(`${g}:${b}`)!, gm = middleId.get(`${b}>${a}`)!;
     build.indices.push(fm, fa, ga, fm, ga, gm, fb, fm, gm, fb, gm, gb);
   }
-  const corners: Vec[] = [];
   for (const [vertex, next] of around) {
     const start = next.keys().next().value!, loop = [start];
     for (let f = next.get(start)!; f !== start; f = next.get(f)!) loop.push(f);
     const ids = loop.map((f) => cornerId.get(`${f}:${vertex}`)!);
     for (let i = 1; i + 1 < ids.length; i++) build.indices.push(ids[0]!, ids[i]!, ids[i + 1]!);
-    corners.push(mean(loop.map((f) => cornerAt.get(`${f}:${vertex}`)!)));
   }
-  return { geometry: finish(build), corners };
+  return finish(build);
 }
 
 /** Farthest-point subset, so few points still span the hull. */
@@ -228,7 +225,7 @@ function makeShape(key: string, source: Polyhedron, look: Finish, random: Random
   const axes: Vec[] = align ? principalAxes(moments.second) : [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const local = (v: Vec): Vec => { const r = sub(v, moments.centre); return [dot(axes[0]!, r), dot(axes[1]!, r), dot(axes[2]!, r)]; };
   const p: Polyhedron = { vertices: source.vertices.map(local), faces: source.faces };
-  const { geometry, corners } = wornMesh(p, look, random);
+  const geometry = wornMesh(p, look, random);
   const second = axes.map((a) => {
     let sum = 0;
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) sum += a[r]! * a[c]! * moments.second[r]![c]!;
@@ -239,7 +236,8 @@ function makeShape(key: string, source: Polyhedron, look: Finish, random: Random
   return {
     key, geometry, volume: moments.volume, moments: second,
     extent: [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z],
-    points: new Float64Array(pickSpread(corners, MAX_POINTS).flat()), planes: new Float64Array(planes),
+    // Sharp corners, not the worn ones: then a piece rests exactly on its visible faces.
+    points: new Float64Array(pickSpread(p.vertices, MAX_POINTS).flat()), planes: new Float64Array(planes),
   };
 }
 
@@ -293,7 +291,7 @@ function drumShape(random: Random): PieceShape {
   const points: number[] = [], planes: number[] = [0, 1, 0, half, 0, -1, 0, half];
   for (let i = 0; i < 7; i++) {
     const angle = (i / 7) * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle);
-    for (const y of [half - 0.015, -half + 0.015]) points.push(c * (radius - 0.008), y, s * (radius - 0.008));
+    for (const y of [half, -half]) points.push(c * radius, y, s * radius);
   }
   for (let i = 0; i < 14; i++) { const angle = (i / 14) * Math.PI * 2; planes.push(Math.cos(angle), 0, Math.sin(angle), radius); }
   return {
