@@ -37,7 +37,7 @@ Catmull–Rom spline with a 7.5 m radius to allow for turning feet.
   and the ramp shaft extending 28 m along local +X from its foot. Validate these
   against final sculpt bounds. The placement tests check anchors and intended
   seats. The two distant kneelers have no collision.
-- The spawn skyline test uses the renderer moon at 4° east and 13° up.
+- The spawn skyline test uses the renderer moon at 4° east and 14.5° up.
   The five specified remains have a kneeler each. A sixth kneeler faces the island bell.
 
 ## Renderer checks

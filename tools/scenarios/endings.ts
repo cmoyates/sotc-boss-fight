@@ -5,7 +5,10 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
   const state = () => page.evaluate(() => { const { game, windState } = (window as any).__toll, e = game.encounter; return `${e.stage} ${e.stageTime.toFixed(1)}s strikes ${e.strikes} since ${e.sinceStrike.toFixed(1)} eye ${e.moon.toFixed(2)} wind ${windState.strength.toFixed(2)} fade ${e.fade.toFixed(2)} fallen ${game.creature.bellFallen}`; });
   const take = async (name: string) => { await shot(`${out}-${name}.png`); console.log(name, await state()); };
   await frames(20);
-  await page.evaluate(() => { const { game } = (window as any).__toll; game.encounter.jump('silence'); (window as any).__strike = false; game.autopilot = (input: any) => { input.interact = (window as any).__strike; }; });
+  await page.evaluate(() => { const { game } = (window as any).__toll; game.encounter.jump('surrender'); (window as any).__strike = false; game.autopilot = (input: any) => { input.interact = (window as any).__strike; }; });
+  // It walks to the water and kneels before the bell can be reached.
+  for (let i = 0; i < 40 && !(await page.evaluate(() => (window as any).__toll.game.encounter.tongueOffered)); i++) await seconds(3);
+  await page.evaluate(() => (window as any).__toll.game.encounter.jump('silence'));
   await seconds(50);
   if (ending === 'remain') {
     await page.evaluate(() => { const { game } = (window as any).__toll, V = game.player.view.position.constructor, b = game.creature.view.boneMatrix('bell').elements, x = b[12] + 5, z = b[14] + 7.5; game.placePlayer(new V(x, game.stage.physics.terrainHeight(x, z), z), 0.12, 0.12); });

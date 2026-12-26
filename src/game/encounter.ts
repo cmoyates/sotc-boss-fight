@@ -15,6 +15,8 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 const LULL = [24, 15, 9];
 /** How long the opening eye waits for the next strike before the bell-ringer has, in effect, walked away. */
 const PATIENCE = 26;
+/** Seconds of stillness that count as having knelt. */
+const SETTLE = 1.2;
 /** Which loose masonry falls when each stay comes out. */
 const PLATES: Record<string, string> = { knee: 'plate_shin', shoulder: 'plate_back' };
 
@@ -31,6 +33,8 @@ export class Encounter {
   private readonly tongue: Stay;
   private readonly bell = new Vector3();
   private readonly scratch = new Vector3();
+  /** Seconds the surrendered creature has knelt without sinking further. The bell's tongue is offered only after it settles. */
+  private kneeling = 0; private pelvisHeight = 0;
   private moon = 0; private stir = 0; private strikes = 0; private sinceStrike = 0; private interactWasDown = false; private afterTolls = 0;
   /** Seconds of black still owed; the game reads `finished` to begin again. */
   fade = 0; finished = false;
@@ -63,8 +67,9 @@ export class Encounter {
   get count(): number { const { drawn } = this.creature.view; return +drawn.knee + +drawn.shoulder + +drawn.crown; }
   private available(): Stay[] {
     const left = this.stays.filter((stay) => stay.progress < 1);
-    return this.stage === 'surrender' && this.tongue.progress < 1 ? [this.tongue] : left;
+    return this.stage === 'surrender' && this.tongueOffered && this.tongue.progress < 1 ? [this.tongue] : left;
   }
+  get tongueOffered(): boolean { return this.kneeling > SETTLE; }
 
   enter(stage: GameStage): void {
     if (stage === this.stage) return;
@@ -84,7 +89,13 @@ export class Encounter {
   step(dt: number, input: InputFrame): void {
     this.stageTime += dt;
     const { view } = this.creature, position = this.player.view.position;
-    if (this.stage === 'surrender' && this.stageTime < 0.1) this.player.setStays(this.available());
+    if (this.stage === 'surrender') {
+      // It walks to the water first. Until it has knelt there, the bell stays out of reach.
+      const height = view.boneMatrix('pelvis').elements[13]!, offered = this.tongueOffered;
+      this.kneeling = view.mood === 'surrender' && Math.abs(height - this.pelvisHeight) < 0.6 * dt ? this.kneeling + dt : offered ? this.kneeling : 0;
+      this.pelvisHeight = height;
+      if (offered !== this.tongueOffered || this.stageTime < 0.1) this.player.setStays(this.available());
+    }
     if (this.stage === 'silence' && this.stageTime > 46) this.enter('choice');
     const pressed = input.interact && !this.interactWasDown; this.interactWasDown = input.interact; this.sinceStrike += dt;
     if (this.stage === 'choice' || this.stage === 'remain') {
