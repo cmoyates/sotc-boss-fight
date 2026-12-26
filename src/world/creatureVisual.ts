@@ -58,6 +58,10 @@ uniform vec3 uGaze; uniform float uAperture; uniform float uLamp;
 void surface(inout Surface s, vec3 world, vec3 view) { vec3 d = normalize(vLocal); float angle = acos(clamp(dot(d, uGaze), -1.0, 1.0)); float size = mix(0.16, 0.46, uAperture); float core = smoothstep(size, size * 0.55, angle), halo = exp(-max(angle - size, 0.0) * 5.5); float flicker = 0.93 + 0.07 * sin(uTime * 7.3 + sin(uTime * 3.1) * 2.0);
   float ring = exp(-pow((angle - size * 1.25) * 24.0, 2.0)); s.albedo = vec3(0.018, 0.015, 0.012); s.roughness = 0.18; s.emission = (vec3(17.0, 8.6, 2.7) * core + vec3(2.1, 0.72, 0.15) * halo + vec3(1.2, 0.5, 0.12) * ring) * uLamp * flicker * (0.7 + 0.8 * (1.0 - uAperture)); }`;
 
+/** Dissolves with a per-frame dither that the temporal filter turns into smooth transparency, so nothing needs sorting. */
+const GHOST_SURFACE = /* glsl */ `uniform float uFade; ${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
+void surface(inout Surface s, vec3 world, vec3 view) { vec2 cell = gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0); if (fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) < uFade) discard; stoneSurface(s, world, view); }`;
+
 /** Everything about the Tenor that is seen but not thought: materials, lamps, lids, stays, moss grass. */
 export class CreatureVisual {
   readonly material: GameMaterial = createSculptMaterial({ name: 'tenor' });
@@ -141,8 +145,32 @@ export class CreatureVisual {
     }
   }
 
+  private readonly fades = new Map<string, { amount: number; ghost: GameMaterial; solid: [Mesh, Mesh['material']][] }>();
+  /** Body parts between the camera and the player dissolve instead of filling the screen. */
+  private updateFades(blocking: ReadonlyArray<string>, dt: number): void {
+    for (const name of blocking) {
+      if (this.fades.has(name) || !this.creature.debug.rig.bones[name]) continue;
+      const uniforms = { uStoneTint: { value: [1, 1, 1] }, uSculptScale: { value: 1 }, uWetLine: { value: 0 }, uFade: { value: 0 } };
+      this.fades.set(name, { amount: 0, ghost: createMaterial({ name: 'tenor-ghost', sculpted: true, surface: GHOST_SURFACE, uniforms }), solid: [] });
+    }
+    for (const [name, fade] of this.fades) {
+      const target = blocking.includes(name) ? 0.86 : 0;
+      if (target === 0 && fade.amount === 0) continue;
+      fade.amount += (target - fade.amount) * (1 - Math.exp(-dt * (target > fade.amount ? 16 : 6)));
+      if (target === 0 && fade.amount < 0.02) {
+        fade.amount = 0; for (const [mesh, material] of fade.solid) mesh.material = material; fade.solid.length = 0; continue;
+      }
+      if (!fade.solid.length) {
+        const joint = this.creature.debug.rig.bones[name]!.mesh;
+        for (const mesh of [joint, ...[...this.plates.values()].filter((plate) => plate.bone === name).map((plate) => plate.mesh)]) { fade.solid.push([mesh, mesh.material]); mesh.material = fade.ghost.color; }
+      }
+      fade.ghost.color.uniforms.uFade!.value = fade.amount;
+    }
+  }
+
   private readonly sphere = new Sphere();
-  update(eye: Vector3): void {
+  update(eye: Vector3, blocking: ReadonlyArray<string>, dt: number): void {
+    this.updateFades(blocking, dt);
     const { eyes, view } = this.creature;
     this.eyes.forEach((parts, i) => {
       (parts.uniforms.uGaze!.value as Vector3).copy(eyes.targets[i]!); parts.uniforms.uAperture!.value = eyes.aperture; parts.uniforms.uLamp!.value = this.lamp * (0.12 + 0.88 * Math.min(1, eyes.openness * 1.6));
@@ -158,7 +186,8 @@ export class CreatureVisual {
     }
     for (const { mesh, owner } of this.tufts) {
       this.sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(owner.matrixWorld);
-      mesh.visible = this.sphere.center.distanceTo(eye) - this.sphere.radius < 72;
+      const ghostly = [...this.fades.values()].some((fade) => fade.amount > 0.25 && fade.solid.some(([solid]) => solid === owner));
+      mesh.visible = !ghostly && this.sphere.center.distanceTo(eye) - this.sphere.radius < 72;
     }
   }
   /** World pose of a stay socket, for the player's draw mode. */

@@ -35,9 +35,10 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 n = terrainNormalLod(xz, clamp(log2(distanceToEye / 140.0), 0.0, 5.0)); vec4 splat = terrainSplat(xz); float slope = 1.0 - n.y;
   vec3 w = triplanarWeights(n); vec2 a, b; float near = saturate(1.0 - distanceToEye / 45.0), mid = saturate(1.0 - distanceToEye / 420.0);
   vec4 broad = texture(uDetail, xz * 0.0061), medium = texture(uDetail, xz * 0.043), fine = texture(uDetail, xz * 0.37);
-  // Rock with tilted strata.
-  vec3 rp = world + vec3(0.0, dot(world.xz, vec2(0.10, -0.06)), 0.0); vec3 rn = triplanarNormal(rp * vec3(0.05, 0.13, 0.05), n, w, 1.05, a); rn = triplanarNormal(rp * vec3(0.31, 0.62, 0.31), rn, w, 0.8 * max(mid, 0.25), b);
-  float strata = texture(uDetail, vec2(rp.y * 0.031, 0.27 + 0.002 * rp.x)).a; vec3 rock = mix(vec3(0.235, 0.222, 0.205), vec3(0.405, 0.352, 0.275), smoothstep(0.32, 0.68, strata)); rock *= 0.62 + 0.75 * b.x; rock = mix(rock, vec3(0.33, 0.335, 0.27), smoothstep(0.6, 0.75, b.y + 0.2 * n.y) * 0.45);
+  // Rock with tilted strata. Seen from kilometres away the beds are folded and thicker, so no pattern repeats up a mountain.
+  float remote = smoothstep(260.0, 1500.0, distanceToEye); vec4 folded = texture(uDetail, xz * 0.00071 + 0.37);
+  vec3 rp = world + vec3(0.0, dot(world.xz, vec2(0.10, -0.06)), 0.0); rp.y += remote * ((folded.a - 0.5) * 210.0 + (broad.a - 0.5) * 46.0); vec3 rn = triplanarNormal(rp * vec3(0.05, 0.13, 0.05), n, w, 1.05 * (1.0 - 0.75 * remote), a); rn = triplanarNormal(rp * vec3(0.31, 0.62, 0.31), rn, w, 0.8 * max(mid, 0.25), b);
+  float strata = texture(uDetail, vec2(rp.y * 0.031, 0.27 + 0.002 * rp.x)).a; vec3 rock = mix(vec3(0.235, 0.222, 0.205), vec3(0.405, 0.352, 0.275), mix(smoothstep(0.32, 0.68, strata), 0.25 + 0.5 * smoothstep(0.3, 0.7, texture(uDetail, vec2(rp.y * 0.0047, 0.61 + 0.0003 * rp.x)).a), remote)); rock *= 0.62 + 0.75 * b.x; rock = mix(rock, vec3(0.33, 0.335, 0.27), smoothstep(0.6, 0.75, b.y + 0.2 * n.y) * 0.45);
   float rockAmount = core ? splat.g : smoothstep(0.24, 0.40, slope + (broad.a - 0.5) * 0.22 + (medium.b - 0.5) * 0.10); rockAmount = smoothstep(0.30, 0.62, rockAmount + (a.x - 0.5) * 0.45);
   // Ground under grass: what the meadow looks like when single blades are too small to see.
   float cover = core ? splat.r : 0.55 * (1.0 - smoothstep(500.0, 900.0, world.y)); vec3 meadow = meadowColor(xz, cover); vec3 soil = mix(vec3(0.105, 0.078, 0.050), vec3(0.205, 0.160, 0.100), medium.a) * (0.65 + 0.7 * fine.b);

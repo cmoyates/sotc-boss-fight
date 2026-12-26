@@ -197,7 +197,8 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   unsubs.push(events.on('creature/toll', (e) => shake.addImpulse(e.position, e.strength * 0.32, camera.position)));
   unsubs.push(
     events.on('player/land', (e) => {
-      const s = e.rolled ? e.impact * 0.14 : e.impact * 0.28;
+      // Impact is in m/s. An ordinary landing must stay well below one of the creature's footsteps.
+      const s = clamp((e.impact - 3) / 18, 0, 1) * (e.rolled ? 0.3 : 0.6);
       if (s > 0.08) shake.addImpulse(e.position, s, camera.position);
     }),
   );

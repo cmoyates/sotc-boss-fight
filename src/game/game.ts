@@ -129,7 +129,7 @@ export class Game {
     this.effects.update(dt, this.player.view.velocity);
     const camera = this.camera; camera.updateMatrixWorld();
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
-    this.creatureVisual.update(camera.position);
+    this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);

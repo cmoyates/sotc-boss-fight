@@ -197,7 +197,7 @@ export function createHaptics(options: HapticsOptions): HapticsSystem {
   unsubs.push(
     events.on('player/land', (e) => {
       const rollFactor = e.rolled ? 0.52 : 1.0;
-      const amp = clamp01(e.impact * 0.75 * rollFactor);
+      const amp = clamp01((e.impact - 3) / 18) * rollFactor; // impact is in m/s
       if (amp < 0.03) return;
       trigger({
         strong: amp * 0.72,
