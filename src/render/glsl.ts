@@ -72,9 +72,9 @@ float sunShadow(vec3 world, vec3 normal, float dither) {
 export const LIGHTING = /* glsl */ `
 uniform vec3 uGroundBounce; uniform float uAmbientScale;
 struct Surface {
-  vec3 albedo; vec3 normal; float roughness; float metallic; float ao; float translucency; vec3 transmission; float sheen; vec3 emission; float wrap;
+  vec3 albedo; vec3 normal; float roughness; float metallic; float ao; float translucency; vec3 transmission; float sheen; vec3 emission; float wrap; float matte; // matte 1 = loose fibres, which never turn into a mirror at grazing angles
 };
-Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; return s; }
+Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; return s; }
 vec3 ambientLight(vec3 n) {
   vec3 sky = sampleSky(normalize(vec3(n.x, max(n.y, 0.0) * 0.8 + 0.35, n.z)), 6.5).rgb;
   float up = n.y * 0.5 + 0.5;
@@ -88,7 +88,7 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   float nlRaw = dot(n, l), nl = saturate((nlRaw + s.wrap) / (1.0 + s.wrap)), nv = abs(dot(n, view)) + 1e-4, nh = saturate(dot(n, h)), vh = saturate(dot(view, h));
   float a = max(s.roughness * s.roughness, 0.03);
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic);
-  vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+  vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * (1.0 - s.matte);
   vec3 sun = uSunColor * shadow;
   float microShadow = saturate(nlRaw * 4.0 + s.ao * 2.0 - 0.6);
   vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw));
@@ -100,7 +100,7 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 bounced = max(vec3(0.0), vec3(1.0) - 0.85 * (1.0 - s.ao)) ; // cheap multi-bounce lift
   vec3 ambient = ambientLight(n) * s.ao * bounced * (diffuseColor + s.translucency * 0.25 * s.transmission);
   vec3 r = reflect(-view, n);
-  vec3 environmentFresnel = f0 + (max(vec3(1.0 - s.roughness), f0) - f0) * pow(1.0 - nv, 5.0);
+  vec3 environmentFresnel = f0 + (max(vec3(1.0 - s.roughness), f0) - f0) * pow(1.0 - nv, 5.0) * (1.0 - s.matte);
   ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, s.metallic) * saturate(1.0 + r.y);
   vec3 total = direct + ambient + s.emission;
   ambientRatio = saturate(luminance(ambient) / max(luminance(total), 1e-4));

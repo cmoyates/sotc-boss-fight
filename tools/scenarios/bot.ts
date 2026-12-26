@@ -16,7 +16,7 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
   game.events.on('player/gripLost', (e: any) => { bot.thrown++; say(`grip lost: ${e.cause} on ${view.support?.frame?.id} during ${creature.view.mood}, stamina ${view.stamina.toFixed(2)} acceleration ${player.controller.frameAcceleration.length().toFixed(0)} braced ${player.controller.braced.toFixed(1)} grip ${player.controller.climbGrip.toFixed(2)}`); });
   game.events.on('creature/stayDrawn', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s drew ${e.name}`));
   game.events.on('game/stage', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s stage ${e.stage}`));
-  if (from) { const names = order.slice(0, order.indexOf(from)); encounter.practice.stay.progress = 1; for (const name of names) { encounter.stays.find((s: any) => s.name === name).progress = 1; creature.setDrawn(name); } }
+  if (from === 'tongue') { encounter.practice.stay.progress = 1; encounter.jump('surrender'); } else if (from) { const names = order.slice(0, order.indexOf(from)); encounter.practice.stay.progress = 1; for (const name of names) { encounter.stays.find((s: any) => s.name === name).progress = 1; creature.setDrawn(name); } }
   // No two people start alike: another spot, another first turn, quicker or slower to react.
   const reaction = 0.33 + 0.05 * ((seed * 7) % 5 - 2) * +(seed > 0);
   if (seed) { bot.side = seed % 2 ? 1 : -1; const at = player.view.position.clone(); at.x += Math.sin(seed * 2.4) * 3; at.z += Math.cos(seed * 2.4) * 3; at.y = game.stage.physics.terrainHeight(at.x, at.z); game.placePlayer(at, rig.yaw, 0); }

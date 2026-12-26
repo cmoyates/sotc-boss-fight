@@ -52,9 +52,10 @@ interface Material {
   flutter: number; bending: number; damping: number;
 }
 const MATERIAL: Record<StrandKind, Material> = {
-  ribbon: { density: (w) => 0.3 * w, across: () => 0.75, along: 0.035, flutter: 0.6, bending: 45, damping: 0.45 },
+  /** Old felted wool rather than silk: it leans in the wind and only streams in a storm. */
+  ribbon: { density: (w) => 0.85 * w, across: () => 0.26, along: 0.014, flutter: 0.6, bending: 45, damping: 0.45 },
   rope: { density: (w) => 470 * w * w, across: (w) => 0.0017 / w, along: 0.002, flutter: 0, bending: 30, damping: 0.4 },
-  moss: { density: (w) => 0.8 * w, across: () => 0.09, along: 0.02, flutter: 0.15, bending: 60, damping: 1.6 },
+  moss: { density: (w) => 0.8 * w, across: () => 0.045, along: 0.01, flutter: 0.15, bending: 60, damping: 1.6 },
 };
 
 /**
@@ -178,7 +179,7 @@ export class Strands {
   update(dt: number, focus: Vector3): void {
     this.time += dt;
     this.solved = 0;
-    const calm = windState.strength < 1e-4 && Math.abs(windState.gustAmplitude) < 1e-4;
+    const calm = Math.abs(windState.strength) < 1e-4 && Math.abs(windState.gustAmplitude) < 1e-4;
     const { root, rootAtSolve, positions, previousPositions } = this;
     for (let s = 0; s < this.count; s++) {
       const r = s * 3;
