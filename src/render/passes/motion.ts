@@ -33,7 +33,7 @@ void main() {
     vec2 velocity = texelFetch(uSource, pixel, 0).${first ? 'ba * uScale' : 'rg'};
     if (dot(velocity, velocity) > dot(best, best)) best = velocity;
   }
-  outVelocity = best;
+  outVelocity = clamp(best, -16384.0, 16384.0);
 }`;
 }
 export const TILE_FIRST = maximum(true, false);
@@ -80,23 +80,16 @@ export const MOTION = /* glsl */ `
 uniform sampler2D uNeighbour;
 uniform sampler2D uNormalVelocity;
 uniform sampler2D uDepth;
-uniform vec3 uPlayerPosition;
-uniform float uHolding;
 uniform float uShutter;
 
-vec3 motion(vec2 uv, vec3 sharp) {
-  if (uShutter <= 0.0) return sharp;
+vec3 motion(vec2 uv, vec3 sharp, float protection) {
+  if (uShutter <= 0.0 || protection >= 1.0) return sharp;
   vec2 pixel = uv * uResolution;
   vec2 neighbour = texelFetch(uNeighbour, ivec2(pixel) / ${TILE_SIZE}, 0).rg;
   float longest = length(neighbour);
   if (longest < 0.9) return sharp;
 
   float depth = textureLod(uDepth, uv, 0.0).r;
-  vec4 world = uInverseViewProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-  vec3 relative = world.xyz / world.w - uPlayerPosition;
-  relative.y -= clamp(relative.y, 0.0, 1.8);
-  float free = smoothstep(0.8 + 0.55 * uHolding, 1.65 + uHolding, length(relative));
-  if (free <= 0.0) return sharp;
 
   vec2 scale = 0.5 * uShutter * uResolution;
   vec2 own = textureLod(uNormalVelocity, uv, 0.0).ba * scale;
@@ -113,16 +106,18 @@ vec3 motion(vec2 uv, vec3 sharp) {
   for (int i = 0; i < 8; i++) {
     float offset = (float(i) - 3.5 + phase * 0.85) * radius * 0.25;
     vec2 tap = uv + direction * offset / uResolution;
-    float delta = (depth - textureLod(uDepth, tap, 0.0).r) / tolerance;
+    float tapDepth = textureLod(uDepth, tap, 0.0).r;
+    float delta = (depth - tapDepth) / tolerance;
     vec2 velocity = textureLod(uNormalVelocity, tap, 0.0).ba * scale;
     // A nearer surface must travel far enough to cover us. Never gather from behind an edge.
     float reach = abs(dot(direction, velocity));
     float coverage = saturate(reach + 0.5 - abs(offset));
-    float w = coverage * smoothstep(-1.0, 0.0, delta);
+    vec4 sampleColor = textureLod(uColor, tap, 0.0);
+    float w = coverage * smoothstep(-1.0, 0.0, delta) * saturate(1.0 + sampleColor.a);
     float stationary = (1.0 - w) * saturate(abs(offset) + 0.5 - speed);
-    sum += textureLod(uColor, tap, 0.0).rgb * w + sharp * stationary;
+    sum += sampleColor.rgb * w + sharp * stationary;
     weight += w + stationary;
   }
-  return mix(sharp, sum / weight, free * smoothstep(0.9, 2.2, radius));
+  return mix(sharp, sum / weight, (1.0 - protection) * smoothstep(0.9, 2.2, radius));
 }
 `;

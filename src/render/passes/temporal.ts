@@ -3,6 +3,7 @@ import { RECONSTRUCT } from './reconstruct';
 
 export const TEMPORAL = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uHistory; uniform float uReset; uniform vec2 uTexel; uniform vec2 uJitter;
+uniform vec3 uPlayerPosition; uniform float uHolding;
 vec3 toY(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 fromY(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 vec3 squash(vec3 c) { return c / (1.0 + luminance(c)); } vec3 expand(vec3 c) { return c / max(1.0 - luminance(c), 1e-3); }
@@ -37,10 +38,14 @@ void main() {
   }
   vec2 velocity = textureLod(uNormalVelocity, cover < 0.45 ? behind : best, 0.0).ba, previous = vUv - velocity;
   float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);
-  // Save inverse depth in history alpha. The negative mark keeps glass out of the shutter.
-  float inverseDepth = glass > 0.5 ? -1.0 : (1.0 - depth) * 1024.0;
+  // Positive alpha stores inverse depth. Negative alpha protects glass, the Ringer and nearby handholds.
+  vec3 relative = worldFromDepth(sampleUv, depth) - uPlayerPosition;
+  relative.y -= clamp(relative.y, 0.0, 1.8);
+  float protection = 1.0 - smoothstep(0.8 + 0.55 * uHolding, 1.65 + uHolding, length(relative));
+  float inverseDepth = (1.0 - depth) * 16.0;
+  float metadata = glass > 0.5 ? -1.0 : protection > 0.0 ? -protection : inverseDepth;
   if (uReset > 0.5 || any(lessThan(previous, vec2(0.0))) || any(greaterThan(previous, vec2(1.0)))) {
-    outColor = vec4(expand(fromY(centre)), inverseDepth);
+    outColor = vec4(expand(fromY(centre)), metadata);
     return;
   }
   vec4 prior = speed < 0.01 ? textureLod(uHistory, previous, 0.0) : historyBicubic(previous);
@@ -49,9 +54,9 @@ void main() {
   vec2 error = samplePixel - (vUv - uJitter) * uResolution;
   float confidence = max(0.2, 1.0 - 1.6 * dot(error, error));
   float blend = mix(0.085, 0.24, saturate(speed * 0.05)) * confidence;
-  if (inverseDepth >= 0.0 && prior.a >= 0.0) {
-    float mismatch = abs(prior.a - inverseDepth) / max(max(prior.a, inverseDepth), 0.001);
+  if (metadata >= 0.0 && prior.a >= 0.0) {
+    float mismatch = abs(prior.a - inverseDepth) / max(max(prior.a, inverseDepth), 0.000016);
     blend = max(blend, 0.46 * smoothstep(0.08, 0.65, mismatch) * smoothstep(0.4, 4.0, speed));
   }
-  outColor = vec4(max(expand(fromY(mix(history, centre, max(reactive, blend)))), 0.0), inverseDepth);
+  outColor = vec4(max(expand(fromY(mix(history, centre, max(reactive, blend)))), 0.0), metadata);
 }`;

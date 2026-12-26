@@ -61,7 +61,7 @@ void main() {
   vec3 low = min(c, min(min(a, b), min(d, e))), high = max(c, max(max(a, b), max(d, e)));
   vec3 amount = sqrt(clamp(min(low, 8.0 - high) / max(high, 1e-3), 0.0, 1.0)) * -0.13;
   c = clamp((c + (a + b + d + e) * amount) / (1.0 + 4.0 * amount), low * 0.9, high * 1.1);
-  c = mix(resolved.a < 0.0 ? c : motion(vUv, c), textureLod(uBloom, vUv, 0.0).rgb, 0.046);
+  c = mix(motion(vUv, c, max(0.0, -resolved.a)), textureLod(uBloom, vUv, 0.0).rgb, 0.046);
   vec2 meter = texelFetch(uExposure, ivec2(0), 0).rg;
   float average = meter.x + meter.y; float exposure = exp2(clamp(-2.28 - average, -2.6, 1.45) * 0.53 + uExposureBias); c *= exposure;
   vec2 v = (vUv - 0.5) * vec2(1.05, 0.95); c *= 1.0 - 0.42 * smoothstep(0.12, 0.62, dot(v, v));
