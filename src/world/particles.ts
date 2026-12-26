@@ -32,6 +32,11 @@ void main() {
   if (kind < 2) { vec2 uv = vQuad * 0.16 + vec2(vLook.y * 7.1, vLook.y * 3.3) + vLook.x * 0.05; float noise = texture(uDetail, uv).a * 0.62 + texture(uDetail, uv * 2.7 + 0.3).b * 0.38; float body = 1.0 - smoothstep(0.15, 1.0, r + (0.5 - noise) * 0.9);
     // Dust frays as it ages: its thin places open first, until only wisps are left.
     if (kind == 0) { float billow = saturate((noise - 0.5) * 2.6 + 0.62 - 0.55 * r), torn = vLook.x * vLook.x * 0.6; body = smoothstep(torn, torn + 0.5, billow) * (1.0 - smoothstep(0.55, 1.0, r)); }
+    // Water that something heavy throws up is torn sheets and drops, not cloud: a lace of a fixed size in the world whose holes grow until only drops are left.
+    if (kind == 1 && vSize > 0.2) {
+      vec2 w = vQuad * vSize; float lace = texture(uDetail, w * 0.31 + vLook.y * 5.3).b * 0.55 + texture(uDetail, w.yx * 1.13 + vLook.y * 9.1).b * 0.45, cover = (1.0 - smoothstep(0.0, 1.0, r)) * (0.45 + 1.1 * noise) * (1.0 - 0.6 * vLook.x), gate = mix(0.72, 0.30, saturate(cover));
+      body = mix(body, max(smoothstep(gate, gate + 0.07, lace) * smoothstep(1.0, 0.7, r), 0.30 * body), smoothstep(0.2, 0.55, vSize));
+    }
     alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, kind == 0 ? 0.8 : 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise) + (kind == 0 ? (noise - 0.5) * 2.4 * uSunDirection : vec3(0))); if (kind == 1) alpha = smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7; }
   else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = kind == 2 ? vec3(0.42, 0.37, 0.29) : vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
   // Saturated ground throws a low veil of grey spray instead of dry ochre dust.
