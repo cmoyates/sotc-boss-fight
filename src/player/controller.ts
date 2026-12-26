@@ -1465,8 +1465,8 @@ export class PlayerController {
     this.feelShake(dt, Math.max(0, this.frameAcceleration.length() - pressing * 0.55));
     const pushing = Math.min(1, Math.hypot(this.input.moveX, this.input.moveY)) * (1 - this.braced);
     const limit = p.handLooseAcceleration * (0.75 + 0.25 * this.climbGrip) * (0.6 + 0.4 * smoothstep(0, 0.3, this.stamina)) * lerp(1, p.braceHold, this.braced);
-    // One jolt can be ridden out; a quarter of a second beyond the limit cannot, nor can reaching on through a shake.
-    const risk = Math.max(this.loadFiltered > limit ? 3 : 0, this.shaken * pushing);
+    // One jolt can be ridden out. Beyond the limit there is half a second to stop reaching and hold on, which is as fast as anyone reacts.
+    const risk = Math.max(this.loadFiltered > limit ? 1.4 : 0, this.shaken * pushing);
     this.overreaching = Math.max(0, this.overreaching + dt * (risk > 0.08 ? risk : -0.8));
     if (this.handLoose < 0.1 && this.overreaching > p.pushPatience) {
       this.handLoose = 1; this.overreaching = 0; this.slippedAt = this.time; this.looseHand = Math.floor(this.climbPhase) % 2 ? 'R' : 'L';
@@ -1774,20 +1774,27 @@ export class PlayerController {
 
   // ================================================================ stamina
 
+  /** Seconds the climber has kept still on moss. */
+  mossTime = 0;
   private updateStamina(dt: number): void {
     const p = this.params, climbing = this.mode === 'climb' || this.mode === 'hang';
     if (climbing) {
       const base = 1 / lerp(p.staminaStone, p.staminaMoss, smoothstep(0.35, 1, this.climbGrip));
-      const overhang = this.mode === 'hang' ? (this.ledge ? 0.8 : 1.7) : 1 + 0.9 * saturate(-this.normalWorld(v0).y * 2);
-      const moving = 0.65 + 0.35 * saturate(this.climbVelocity.length() / 0.9) * (this.input.sprint ? 2.2 : 1);
+      const overhang = this.mode === 'hang' ? (this.ledge ? 0.7 : 1.4) : 1 + 0.9 * saturate(-this.normalWorld(v0).y * 2);
+      const effort = saturate(this.climbVelocity.length() / 0.9), idle = lerp(0.4, 0.65, saturate(this.shaken * 3)), moving = idle + (1 - idle) * effort * (this.input.sprint ? 1.6 : 1);
       const fight = lerp(p.shakeDrain, p.shakeDrainBraced, this.braced) * this.shaken;
-      this.stamina = Math.max(0, this.stamina - dt * base * overhang * moving * (1 + fight));
+      // Moss is a place to rest: deep holds, and a hand to spare. Whoever keeps still there gets most of their strength back, so green patches make a route.
+      const steep = this.normalWorld(v0).y > -0.3, resting = this.mode === 'climb' && steep && this.climbGrip > p.restGrip && effort < 0.2 && this.shaken < 0.05;
+      this.mossTime = resting ? this.mossTime + dt : 0;
+      if (this.mossTime > 0.7) this.stamina = Math.max(this.stamina, Math.min(p.restCeiling, this.stamina + dt / p.restRecovery));
+      else this.stamina = Math.max(0, this.stamina - dt * base * overhang * moving * (1 + fight));
     } else if (this.mode === 'draw') {
       // Heaving is what tires. Hugging the spike lets the hook carry the weight, so the arms come back a little; more so on a floor.
       const rest = this.drawStanding ? 1 / 7 : 1 / 11;
       this.stamina = clamp(this.stamina + dt * (rest * this.braced * (1 - this.shaken) - (1 - this.braced) / p.drawDrain - 0.04 * this.shaken), 0, 1);
     } else if (this.airStill > 0.3) this.stamina = Math.min(1, this.stamina + dt / p.staminaRecovery);
     else if (this.hasSupport) this.stamina = Math.min(1, this.stamina + dt / p.staminaRecovery);
+    if (!climbing) this.mossTime = 0;
     // Three clear stages, at a half, a quarter and a tenth. They last until the arms have recovered, also on the ground.
     const tired = 0.3 * smoothstep(0.52, 0.48, this.stamina) + 0.3 * smoothstep(0.27, 0.23, this.stamina) + 0.4 * smoothstep(0.12, 0.08, this.stamina);
     const goal = saturate(tired + (climbing || this.mode === 'draw' ? 0.5 * this.shaken : 0));

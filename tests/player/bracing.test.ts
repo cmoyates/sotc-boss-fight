@@ -30,7 +30,7 @@ describe('bracing', () => {
     expect(reaching.spent).toBeGreaterThan(calmShort.spent * 1.6); expect(still.spent).toBeLessThan(calm.spent * 1.6);
   });
   test('nothing below an ordinary sway takes a hand', () => { expect(hold(6, pushOn).causes).toEqual([]); });
-  test('tired arms are thrown even when they hold still', () => { expect(['thrown', 'exhausted']).toContain(hold(24, rest, 6, 0.12).causes.at(-1)!); });
+  test('tired arms are thrown even when they hold still', () => { expect(['thrown', 'exhausted']).toContain(hold(27, rest, 6, 0.12).causes.at(-1)!); });
   test('climbing stops within a few frames of the stick and starts as fast', () => {
     const r = hold(0, rest, 0.2).r; r.run(0.1, press({ grip: true, moveY: 1 })); expect(r.player.climbVelocity.y).toBeGreaterThan(0.3);
     r.run(0.12, press({ grip: true })); expect(r.player.climbVelocity.length()).toBeLessThan(0.35);

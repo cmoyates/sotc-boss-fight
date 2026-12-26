@@ -7,11 +7,13 @@ export interface BotOptions { order: string[]; ending: string; from: string; bra
 
 export function installBot({ order, ending, from, brace }: BotOptions): void {
   const toll = (window as any).__toll, { game } = toll, { player, creature, encounter, rig } = game, V = player.view.position.constructor;
+  const probe = { point: new V(), normal: new V(), distance: 0, material: 'stone', grip: 0, frame: null as any };
   const target = new V(), socket = new V(), foot = new V(), away = new V(), before = new V();
-  const bot = { look: 0, lost: 0, log: [] as string[], falls: 0, thrown: 0, mode: '', idle: 0, side: 1, sideTime: 0, stage: '', rest: false, highest: 0, checkTime: 0, best: Infinity, stuck: 0, milestones: [] as string[], onBody: false, done: false, alarm: 0, tense: false, spent: false };
+  const bot = { look: 0, lost: 0, breather: false, trail: [] as string[], log: [] as string[], falls: 0, thrown: 0, mode: '', idle: 0, side: 1, sideTime: 0, stage: '', rest: false, highest: 0, checkTime: 0, best: Infinity, stuck: 0, milestones: [] as string[], onBody: false, done: false, alarm: 0, tense: false, spent: false };
   (window as any).__bot = bot;
+  const view = player.view;
   const say = (text: string) => bot.log.push(`${game.time.toFixed(0)}s ${text}`);
-  game.events.on('player/gripLost', (e: any) => { bot.thrown++; say(`grip lost: ${e.cause} on ${player.view.support?.frame?.id} during ${creature.view.mood}`); });
+  game.events.on('player/gripLost', (e: any) => { bot.thrown++; say(`grip lost: ${e.cause} on ${view.support?.frame?.id} during ${creature.view.mood}, stamina ${view.stamina.toFixed(2)} acceleration ${player.controller.frameAcceleration.length().toFixed(0)} braced ${player.controller.braced.toFixed(1)} grip ${player.controller.climbGrip.toFixed(2)}`); });
   game.events.on('creature/stayDrawn', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s drew ${e.name}`));
   game.events.on('game/stage', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s stage ${e.stage}`));
   if (from) { const names = order.slice(0, order.indexOf(from)); encounter.practice.stay.progress = 1; for (const name of names) { encounter.stays.find((s: any) => s.name === name).progress = 1; creature.setDrawn(name); } }
@@ -28,9 +30,10 @@ export function installBot({ order, ending, from, brace }: BotOptions): void {
     const view = player.view, p = view.position, { mode } = view, held = mode === 'climb' || mode === 'hang', support = view.support?.frame ?? null;
     Object.assign(input, { moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, grip: false, slide: false, sprint: false, focus: false, interact: false });
     const onBody = held || mode === 'draw' || mode === 'vault' ? true : mode === 'ground' ? support !== null : bot.onBody;
-    if (bot.onBody && !onBody) { bot.falls++; say(`back on the ground from ${bot.highest.toFixed(0)} m during ${creature.view.mood}`); bot.highest = 0; }
+    if (bot.onBody && !onBody) { bot.falls++; say(`back on the ground from ${bot.highest.toFixed(0)} m during ${creature.view.mood}: ${bot.trail.join(' > ')}`); bot.highest = 0; }
     bot.onBody = onBody; if (onBody) bot.highest = Math.max(bot.highest, p.y);
-    if (mode !== bot.mode) bot.mode = mode;
+    // Why did it leave the body? Remember the last few changes of mode.
+    if (mode !== bot.mode) { bot.trail.push(`${mode}@${support?.id ?? '-'} ${p.y.toFixed(0)}m s${view.stamina.toFixed(2)} a${player.controller.frameAcceleration.length().toFixed(0)}`); if (bot.trail.length > 6) bot.trail.shift(); bot.mode = mode; }
     const stay = current(), walkTo = (goal: any, sprint = 8) => {
       const dx = goal.x - p.x, dz = goal.z - p.z, flat = Math.hypot(dx, dz); turn(Math.atan2(-dx, -dz), 4, dt); input.moveY = 1; input.moveX = bot.side * (bot.sideTime > 0 ? 0.9 : 0); input.sprint = flat > sprint; return flat;
     };
@@ -61,7 +64,9 @@ export function installBot({ order, ending, from, brace }: BotOptions): void {
     if (!onBody) {
       // Run at whichever limb is planted and near, then grab it.
       let nearest = Infinity;
-      for (const bone of ['footL', 'footR', ...(stay.name === 'tongue' ? ['handL', 'handR', 'shinL', 'shinR'] : [])]) { away.setFromMatrixPosition(creature.view.boneMatrix(bone)); const d = away.distanceTo(p); if (d < nearest) { nearest = d; foot.copy(away); } }
+      // Once the knee is gone it leans on its left knuckles, and once the shoulder is gone that arm drags: a ramp that anyone would notice.
+      const { drawn } = creature.view, arm = drawn.knee && creature.view.boneMatrix('handL').elements[13]! - p.y < 7;
+      for (const bone of arm ? ['footL', 'footR', 'handL'] : ['footL', 'footR']) { away.setFromMatrixPosition(creature.view.boneMatrix(bone)); const d = away.distanceTo(p) - (bone === 'handL' ? 25 : 0); if (d < nearest) { nearest = d; foot.copy(away); } }
       const flat = walkTo(foot); input.grip = flat < 9; input.jump = (flat < 7.5 || bot.stuck > 1) && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
     }
     // On the body: rest where there is a floor, otherwise go for the stay by the straightest line.
@@ -76,7 +81,20 @@ export function installBot({ order, ending, from, brace }: BotOptions): void {
     else if (flat > 1) turn(Math.atan2(-target.x, -target.z), 4, dt);
     input.grip = view.stamina > 0.06; input.moveY = held ? Math.max(-0.7, Math.min(1, target.y * 0.8)) : flat > 1.4 || target.y > 1 ? 1 : 0; input.moveX = held ? Math.max(-0.8, Math.min(0.8, right * 0.5)) : 0;
     if (bot.sideTime > 0) { input.moveX = bot.side; input.moveY = 1; }
+    if (mode === 'ground' && (input.moveX || input.moveY)) {
+      // Nobody walks over an edge they can see. Take the nearest heading that meets a wall or a floor, and stand still when there is none.
+      const heading = bot.sideTime > 0 ? rig.yaw - bot.side * 0.9 : Math.atan2(-target.x, -target.z); let found = false;
+      for (const offset of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2, -2, 2.6, -2.6]) {
+        const way = heading + offset * bot.side; away.set(-Math.sin(way), 0, -Math.cos(way)); before.copy(p); before.y += 0.9;
+        if (!game.stage.physics.raycast(before, away, 1.3, probe)) { before.addScaledVector(away, 1.1); away.set(0, -1, 0); if (!game.stage.physics.raycast(before, away, 2.6, probe)) continue; }
+        const turnBy = way - rig.yaw; input.moveX = -Math.sin(turnBy); input.moveY = Math.cos(turnBy); found = true; break;
+      }
+      if (!found && bot.stuck < 3) input.moveX = input.moveY = 0;
+    }
     if (held && !calm) input.moveX = input.moveY = 0;
+    // Tired, and moss under the hands: wait there.
+    const mossy = held && (view.support?.grip ?? 0) > 0.7; if (!mossy || view.stamina > 0.72) bot.breather = false; else if (view.stamina < 0.45) bot.breather = true;
+    if (bot.breather) { input.moveX = input.moveY = 0; bot.checkTime = 0; return; }
     if (mode === 'ground' && bot.stuck > 1) input.jump = Math.floor(game.time * 1.5) % 2 === 0;
     progress(target.length(), dt);
   };
