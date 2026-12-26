@@ -1,0 +1,186 @@
+import {
+  BufferAttribute, BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Sphere, SphereGeometry, Vector3,
+} from 'three';
+import { loadSculpt, surfaceArrays } from '../core/tmsh';
+import { BONE_BY_NAME, EYES, STAYS, type StaySpec } from '../creature/anatomy';
+import type { Creature } from '../creature';
+import { Collider, type World } from '../physics/world';
+import { createMaterial, createSculptMaterial, SCULPT_SURFACE, trackMotion, type GameMaterial } from '../render/materials';
+import { FAR_LAYER, NEAR_LAYER, type Shadows } from '../render/shadows';
+
+interface PartInfo { bone: string; breakable: boolean; optional: boolean }
+
+const TUFT_DEFORM = /* glsl */ `
+void deform(inout vec3 p, inout vec3 n, float windTime) {
+  float t = p.y, side = p.x, blade = p.z; vec3 up = normalize(aNormal); vec2 r = hash22(vec2(aRoot.w * 913.1, blade * 7.7)), q = hash22(vec2(aRoot.w * 371.3 + 3.0, blade * 3.1)); mat3 basis = mat3(modelMatrix); vec3 worldRoot = (modelMatrix * vec4(aRoot.xyz, 1.0)).xyz; float away = distance(worldRoot, uCameraPosition);
+  float keep = 1.0 - smoothstep(24.0, 78.0, away); if (r.x > keep) { p = aRoot.xyz; n = up; return; } float height = (0.13 + 0.34 * r.y * r.y) * aHeight; float g = windAt(worldRoot.xz + worldRoot.y * 0.6) * 1.35 + 0.1;
+  vec3 windLocal = transpose(basis) * vec3(WIND_DIR.x, 0.0, WIND_DIR.y), gravity = transpose(basis) * vec3(0.0, -1.0, 0.0); vec3 random = normalize(vec3(q.x - 0.5, 0.25, q.y - 0.5)); vec3 grow = normalize(up + random * 0.62); float flutter = sin(windTime * (6.0 + 5.0 * q.x) + aRoot.w * 60.0) * 0.12 * g;
+  vec3 bend = windLocal * (0.50 * g + flutter) + gravity * 0.34; vec3 root = aRoot.xyz + (random - up * dot(random, up)) * 0.10; vec3 centre = root + (grow * t + bend * t * t) * height; vec3 tangent = normalize(grow + bend * 2.0 * t); vec3 eyeLocal = transpose(basis) * normalize(uCameraPosition - worldRoot); vec3 across = normalize(cross(tangent, eyeLocal)); float width = (0.007 + 0.007 * r.y) * (1.0 + away * 0.035) * (1.0 - t * 0.9);
+  p = centre + across * side * width; n = normalize(mix(up, normalize(cross(across, tangent)) * sign(dot(cross(across, tangent), eyeLocal)), 0.45)); vec3 c = mix(vec3(0.085, 0.105, 0.032), vec3(0.285, 0.240, 0.105), saturate(q.x * 0.8 + 0.25 * r.x)); vColor = c * mix(0.45, 1.25, t); vUv = vec2(side, t); vSurface = vec4(mix(0.35, 1.0, t), 0.5, 0.0, 0.0);
+}`;
+const TUFT_SURFACE = /* glsl */ `void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(1.5, 1.4, 0.7); s.sheen = 0.4; s.wrap = 0.35; }`;
+
+function tuftBlades(): InstancedBufferGeometry {
+  const positions: number[] = [], indices: number[] = [];
+  for (let blade = 0; blade < 5; blade++) {
+    const start = positions.length / 3;
+    for (let j = 0; j < 3; j++) positions.push(-1, j / 3, blade, 1, j / 3, blade);
+    positions.push(0, 1, blade);
+    indices.push(start, start + 1, start + 2, start + 1, start + 3, start + 2, start + 2, start + 3, start + 4, start + 3, start + 5, start + 4, start + 4, start + 5, start + 6);
+  }
+  const geometry = new InstancedBufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)); geometry.setAttribute('normal', new BufferAttribute(new Float32Array(positions.length), 3)); geometry.setIndex(indices);
+  return geometry;
+}
+
+/** Scatter points over mossy, upward-facing triangles in proportion to area. Deterministic. */
+function scatterMoss(geometry: BufferGeometry, perSquareMetre: number, limit: number): { roots: Float32Array; normals: Float32Array; heights: Float32Array } {
+  const position = geometry.attributes.position!, surface = geometry.attributes.surface!.array as Uint8Array, index = geometry.index!, roots: number[] = [], normals: number[] = [], heights: number[] = [];
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), ab = new Vector3(), ac = new Vector3(), normal = new Vector3();
+  let seed = 12345, debt = 0; const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < index.count && roots.length < limit * 4; i += 3) {
+    const ia = index.getX(i), ib = index.getX(i + 1), ic = index.getX(i + 2), moss = (surface[ia * 4 + 2]! + surface[ib * 4 + 2]! + surface[ic * 4 + 2]!) / 765, open = surface[ia * 4]! / 255;
+    if (moss < 0.52) continue;
+    a.fromBufferAttribute(position, ia); b.fromBufferAttribute(position, ib); c.fromBufferAttribute(position, ic); normal.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)); const area = normal.length() / 2; if (area < 1e-7) continue; normal.divideScalar(area * 2);
+    if (normal.y < 0.1) continue;
+    debt += area * perSquareMetre * (0.3 + 0.7 * normal.y) * Math.min(1, (moss - 0.5) * 3.5);
+    while (debt > random()) {
+      debt -= 1; let u = random(), v = random(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      roots.push(a.x + ab.x * u + ac.x * v, a.y + ab.y * u + ac.y * v, a.z + ab.z * u + ac.z * v, random()); normals.push(normal.x, normal.y, normal.z); heights.push((0.45 + 0.75 * normal.y) * (0.5 + 0.7 * open));
+      if (roots.length >= limit * 4) break;
+    }
+  }
+  return { roots: new Float32Array(roots), normals: new Float32Array(normals), heights: new Float32Array(heights) };
+}
+
+const EYE_SURFACE = /* glsl */ `
+uniform vec3 uGaze; uniform float uAperture; uniform float uLamp;
+void surface(inout Surface s, vec3 world, vec3 view) { vec3 d = normalize(vLocal); float angle = acos(clamp(dot(d, uGaze), -1.0, 1.0)); float size = mix(0.16, 0.46, uAperture); float core = smoothstep(size, size * 0.55, angle), halo = exp(-max(angle - size, 0.0) * 5.5); float flicker = 0.93 + 0.07 * sin(uTime * 7.3 + sin(uTime * 3.1) * 2.0);
+  float ring = exp(-pow((angle - size * 1.25) * 24.0, 2.0)); s.albedo = vec3(0.018, 0.015, 0.012); s.roughness = 0.18; s.emission = (vec3(17.0, 8.6, 2.7) * core + vec3(2.1, 0.72, 0.15) * halo + vec3(1.2, 0.5, 0.12) * ring) * uLamp * flicker * (0.7 + 0.8 * (1.0 - uAperture)); }`;
+
+/** Everything about the Tenor that is seen but not thought: materials, lamps, lids, stays, moss grass. */
+export class CreatureVisual {
+  readonly material: GameMaterial = createSculptMaterial({ name: 'tenor' });
+  readonly headMaterial: GameMaterial;
+  private readonly eyes: { ball: Mesh; upper: Mesh; lower: Mesh; uniforms: Record<string, { value: unknown }>; pivot: Object3D }[] = [];
+  readonly stays = new Map<string, { spec: StaySpec; mesh: Mesh; rest: Vector3; axis: Vector3 }>();
+  readonly plates = new Map<string, { mesh: Mesh; collider: Collider; bone: string }>();
+  private readonly tufts: { mesh: Mesh<InstancedBufferGeometry>; owner: Object3D }[] = [];
+  lamp = 1;
+
+  constructor(private readonly creature: Creature, private readonly world: World, private readonly shadows: Shadows) {
+    this.headMaterial = createMaterial({ name: 'tenor-head', sculpted: true, surface: `uniform vec3 uLampAt[2]; uniform float uLampGlow; ${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
+      void surface(inout Surface s, vec3 world, vec3 view) { stoneSurface(s, world, view); for (int i = 0; i < 2; i++) { vec3 d = vLocal - uLampAt[i]; float r = length(d); s.emission += s.albedo * vec3(5.2, 2.2, 0.62) * uLampGlow * saturate(dot(normalize(vLocalNormal), -d / r) * 0.8 + 0.3) * exp(-r * 1.55); } }`,
+      uniforms: { uStoneTint: { value: [1.08, 1.06, 1.02] }, uSculptScale: { value: 1 }, uWetLine: { value: 0 }, uLampAt: { value: EYES.map((eye) => new Vector3(...eye).sub(new Vector3(...BONE_BY_NAME.head!.head)).add(new Vector3(0, 0, -1.0))) }, uLampGlow: { value: 1 } } });
+  }
+
+  async load(url = '/assets/creature/'): Promise<void> {
+    const index = (await (await fetch(`${url}index.json`)).json()) as { files: string[]; parts: Record<string, PartInfo> };
+    const parts = new Map<string, BufferGeometry>();
+    for (const file of await Promise.all(index.files.map((f) => loadSculpt(url + f)))) for (const [name, geometry] of file) parts.set(name, geometry);
+    this.creature.attachParts(parts);
+    const rig = this.creature.debug.rig;
+    for (const joint of rig.ordered) {
+      if (!joint.spec.radius) continue;
+      this.dress(joint.mesh, parts.get(`${joint.spec.name}#c`) ?? joint.mesh.geometry, joint.spec.name === 'head' ? this.headMaterial : this.material);
+      if (joint.mesh.geometry.attributes.surface) this.plant(joint.mesh);
+    }
+    for (const [name, info] of Object.entries(index.parts)) {
+      const geometry = parts.get(name), joint = rig.bones[info.bone];
+      if (!geometry || !joint || name === info.bone || name === 'stay') continue;
+      const mesh = new Mesh(geometry, this.material.color);
+      joint.mesh.add(mesh); mesh.updateMatrixWorld(true);
+      const coarse = parts.get(`${name}#c`) ?? geometry;
+      this.dress(mesh, coarse, this.material); this.plant(mesh);
+      const collider = this.world.add(new Collider(coarse, { frame: joint.frame, ...surfaceArrays(coarse) }));
+      this.plates.set(name, { mesh, collider, bone: info.bone });
+    }
+    const spike = parts.get('stay');
+    for (const spec of STAYS) {
+      if (!spike) break;
+      const joint = rig.bones[spec.bone]!, axis = new Vector3(...spec.dir).normalize(), rest = new Vector3(...spec.pos).sub(new Vector3(...BONE_BY_NAME[spec.bone]!.head));
+      const mesh = new Mesh(spike, this.material.color);
+      mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), axis); mesh.position.copy(rest); joint.mesh.add(mesh); mesh.updateMatrixWorld(true);
+      this.dress(mesh, spike, this.material); this.stays.set(spec.name, { spec, mesh, rest, axis });
+    }
+    this.buildEyes(rig.bones.head!.mesh);
+  }
+
+  private dress(mesh: Mesh, coarse: BufferGeometry, material: GameMaterial): void {
+    mesh.material = material.color; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 0; trackMotion(mesh);
+    this.shadows.addCaster(mesh, mesh.geometry, material.shadow, NEAR_LAYER); this.shadows.addCaster(mesh, coarse, material.shadow, FAR_LAYER);
+  }
+
+  private tuftMaterial: GameMaterial | null = null;
+  private plant(mesh: Mesh): void {
+    const { roots, normals, heights } = scatterMoss(mesh.geometry, 42, 16000);
+    if (heights.length < 12) return;
+    this.tuftMaterial ??= createMaterial({ name: 'tufts', side: DoubleSide, vertexPars: 'in vec4 aRoot; in vec3 aNormal; in float aHeight;', deform: TUFT_DEFORM, surface: TUFT_SURFACE });
+    const geometry = tuftBlades();
+    geometry.setAttribute('aRoot', new InstancedBufferAttribute(roots, 4)); geometry.setAttribute('aNormal', new InstancedBufferAttribute(normals, 3)); geometry.setAttribute('aHeight', new InstancedBufferAttribute(heights, 1));
+    geometry.instanceCount = heights.length; geometry.boundingSphere = mesh.geometry.boundingSphere!.clone(); geometry.boundingSphere.radius += 0.6;
+    const tufts = new Mesh(geometry, this.tuftMaterial.color); mesh.add(tufts); trackMotion(tufts); tufts.renderOrder = 2;
+    this.tufts.push({ mesh: tufts, owner: mesh });
+  }
+
+  private buildEyes(head: Object3D): void {
+    const joint = new Vector3(...BONE_BY_NAME.head!.head);
+    // Stone lids: two worn caps that turn about the socket's horizontal axis.
+    const lidGeometry = new SphereGeometry(0.86, 40, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), count = lidGeometry.attributes.position!.count, surface = new Uint8Array(count * 4);
+    for (let i = 0; i < count; i++) surface.set([215, 128, 0, 6], i * 4);
+    lidGeometry.setAttribute('surface', new BufferAttribute(surface, 4, true));
+    for (const eye of EYES) {
+      const pivot = new Object3D(); pivot.position.set(eye[0], eye[1], eye[2]).sub(joint); pivot.position.z -= 1.15; head.add(pivot);
+      const uniforms = { uGaze: { value: new Vector3(0, 0, 1) }, uAperture: { value: 1 }, uLamp: { value: 1 } };
+      const material = createMaterial({ name: 'lamp', surface: EYE_SURFACE, uniforms });
+      const ball = new Mesh(new SphereGeometry(0.74, 40, 28), material.color); pivot.add(ball); trackMotion(ball);
+      const upper = new Mesh(lidGeometry, this.material.color), lower = new Mesh(lidGeometry, this.material.color);
+      for (const lid of [upper, lower]) { pivot.add(lid); trackMotion(lid); }
+      this.eyes.push({ ball, upper, lower, uniforms, pivot });
+    }
+  }
+
+  private readonly sphere = new Sphere();
+  update(eye: Vector3): void {
+    const { eyes, view } = this.creature;
+    this.eyes.forEach((parts, i) => {
+      (parts.uniforms.uGaze!.value as Vector3).copy(eyes.targets[i]!); parts.uniforms.uAperture!.value = eyes.aperture; parts.uniforms.uLamp!.value = this.lamp * (0.12 + 0.88 * Math.min(1, eyes.openness * 1.6));
+      const gap = eyes.openness * 0.95; // half-angle of the opening
+      parts.upper.rotation.x = Math.PI / 2 - Math.PI / 2 - gap + 0.06; parts.lower.rotation.x = Math.PI + gap * 0.72;
+    });
+    this.headMaterial.color.uniforms.uLampGlow!.value = this.lamp * (0.15 + 0.85 * eyes.openness);
+    for (const [name, stay] of this.stays) {
+      if (!stay.mesh.visible) continue;
+      const progress = view.drawProgress[name as 'knee'];
+      stay.mesh.position.copy(stay.rest).addScaledVector(stay.axis, progress * stay.spec.length * 0.86);
+      if (view.drawn[name as 'knee']) this.releaseStay(name, stay.mesh);
+    }
+    for (const { mesh, owner } of this.tufts) {
+      this.sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(owner.matrixWorld);
+      mesh.visible = this.sphere.center.distanceTo(eye) - this.sphere.radius < 72;
+    }
+  }
+  /** World pose of a stay socket, for the player's draw mode. */
+  stayPose(name: string, position: Vector3, axis: Vector3): void {
+    const stay = this.stays.get(name)!, owner = stay.mesh.parent!;
+    position.copy(stay.rest).applyMatrix4(owner.matrixWorld); axis.copy(stay.axis).transformDirection(owner.matrixWorld);
+  }
+
+  /** Called with the world transform when a part leaves the body; the game turns it into a falling object. */
+  onRelease: ((mesh: Mesh, kind: 'stay' | 'plate', name: string) => void) | null = null;
+  private releaseStay(name: string, mesh: Mesh): void { this.detach(mesh); this.onRelease?.(mesh, 'stay', name); }
+  breakPlate(name: string): void {
+    const plate = this.plates.get(name); if (!plate) return;
+    this.plates.delete(name); this.world.remove(plate.collider); this.detach(plate.mesh); this.onRelease?.(plate.mesh, 'plate', name);
+  }
+  private detach(mesh: Mesh): void {
+    const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3(), matrix = new Matrix4().copy(mesh.matrixWorld); matrix.decompose(position, quaternion, scale);
+    let root: Object3D = mesh; while (root.parent) root = root.parent;
+    const visible = mesh.clone(false); visible.userData = {}; visible.position.copy(position); visible.quaternion.copy(quaternion); visible.scale.copy(scale); root.add(visible); visible.updateMatrixWorld(true); trackMotion(visible);
+    this.shadows.addCaster(visible, visible.geometry, this.material.shadow);
+    mesh.visible = false; mesh.traverse((o) => { o.visible = false; });
+    for (const proxy of this.shadows.scene.children) if (proxy.matrixWorld === mesh.matrixWorld) proxy.visible = false;
+    this.released.set(mesh, visible);
+  }
+  readonly released = new Map<Mesh, Mesh>();
+}
