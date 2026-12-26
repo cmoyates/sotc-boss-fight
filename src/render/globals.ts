@@ -1,0 +1,54 @@
+import { Matrix4, Texture, Vector2, Vector3, Vector4 } from 'three';
+
+export const SUN_DIRECTION = new Vector3(-0.6, 0.3, -0.74).normalize();
+const moonAzimuth = (12 * Math.PI) / 180, moonElevation = (19 * Math.PI) / 180;
+export const MOON_DIRECTION = new Vector3(
+  Math.sin(moonAzimuth) * Math.cos(moonElevation), Math.sin(moonElevation), -Math.cos(moonAzimuth) * Math.cos(moonElevation),
+);
+
+const uniform = <T>(value: T) => ({ value });
+
+/** Uniform objects shared by reference between every material, so one write updates all of them. */
+export const globals = {
+  uTime: uniform(0),
+  uFrame: uniform(0),
+  uResolution: uniform(new Vector2(1, 1)),
+  uCameraPosition: uniform(new Vector3()),
+  uViewProjection: uniform(new Matrix4()),
+  uPreviousViewProjection: uniform(new Matrix4()),
+  uInverseViewProjection: uniform(new Matrix4()),
+  uSunDirection: uniform(SUN_DIRECTION.clone()),
+  uSunColor: uniform(new Vector3(8.6, 6.5, 4.25)),
+  /** 0 = afternoon as found, 1 = the moon is open. */
+  uDread: uniform(0),
+
+  uSkyA: uniform<Texture | null>(null),
+  uSkyB: uniform<Texture | null>(null),
+  uSkyBlend: uniform(0),
+  uSkyClear: uniform<Texture | null>(null),
+
+  uShadowAtlas: uniform<Texture | null>(null),
+  uShadowMatrix: uniform([new Matrix4(), new Matrix4(), new Matrix4(), new Matrix4()]),
+  uShadowTexel: uniform(new Vector4()),
+  uCloudShadow: uniform<Texture | null>(null),
+  uCloudShadowMap: uniform(new Vector4(0, 0, 1 / 6000, 0.72)),
+
+  uGroundBounce: uniform(new Vector3(0.34, 0.3, 0.19)),
+  uAmbientScale: uniform(1.0),
+  uFog: uniform(new Vector4(0.00016, 0.00085, 0.028, 1)),
+
+  uWindTime: uniform(0),
+  uWindStrength: uniform(1),
+  uGust: uniform(new Vector4()),
+
+  uDetail: uniform<Texture | null>(null),
+  uHeightCore: uniform<Texture | null>(null),
+  uHeightFar: uniform<Texture | null>(null),
+  uSplat: uniform<Texture | null>(null),
+  uTrampleNear: uniform<Texture | null>(null),
+  uTrampleFar: uniform<Texture | null>(null),
+  /** xy = centre of the near trample map, z = its half extent, w = half extent of the far map. */
+  uTrampleArea: uniform(new Vector4(0, 0, 64, 384)),
+  uPlayerPosition: uniform(new Vector3(0, -1000, 0)),
+};
+export type Globals = typeof globals;

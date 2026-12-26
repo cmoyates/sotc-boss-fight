@@ -1,0 +1,48 @@
+import { GLSL3, Mesh, NoBlending, PlaneGeometry, RawShaderMaterial, type IUniform } from 'three';
+import { FULL_FRAGMENT, HEADER, COMMON, WIND } from '../render/glsl';
+import { globals } from '../render/globals';
+import { LAKE_AREA } from './disturbance';
+
+const RIPPLE_SAMPLE = /* glsl */ `
+uniform sampler2D uRipple; const vec3 LAKE = vec3(${LAKE_AREA.x.toFixed(1)}, ${LAKE_AREA.z.toFixed(1)}, ${LAKE_AREA.half.toFixed(1)});
+vec4 rippleAt(vec2 xz) { return textureLod(uRipple, (xz - LAKE.xy) / (2.0 * LAKE.z) + 0.5, 0.0); }
+`;
+
+const VERTEX = /* glsl */ `${HEADER}${COMMON}${RIPPLE_SAMPLE}
+uniform mat4 projectionMatrix; uniform mat4 viewMatrix; in vec3 position; out vec3 vWorld; out vec4 vCurrent; out vec4 vPrevious;
+void main() { vec3 p = vec3(position.x + LAKE.x, 0.0, position.y + LAKE.y); p.y = rippleAt(p.xz).r; vWorld = p; gl_Position = projectionMatrix * (viewMatrix * vec4(p, 1.0)); vCurrent = uViewProjection * vec4(p, 1.0); vPrevious = uPreviousViewProjection * vec4(p, 1.0); }`;
+
+const FRAGMENT = /* glsl */ `${FULL_FRAGMENT}${WIND}${RIPPLE_SAMPLE}
+in vec3 vWorld; in vec4 vCurrent; in vec4 vPrevious; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
+uniform sampler2D uOpaque; uniform sampler2D uReflection; uniform mat4 uReflectionMatrix; uniform sampler2D uDetail;
+vec2 waveSlope(vec2 xz, float g) {
+  // Capillary ripples ride the wind; calm patches stay mirror-flat.
+  vec2 a = texture(uDetail, xz * 0.083 - WIND_DIR * uWindTime * 0.055).rg - 0.5, b = texture(uDetail, xz.yx * 0.171 - WIND_DIR.yx * uWindTime * 0.083 + 0.37).rg - 0.5, c = texture(uDetail, xz * 0.61 - WIND_DIR * uWindTime * 0.21).rg - 0.5;
+  float calm = smoothstep(0.30, 0.85, g); return (a * 0.075 + b.yx * 0.055 + c * 0.045 * calm) * (0.16 + 1.15 * calm);
+}
+void main() {
+  vec3 view = uCameraPosition - vWorld; float eye = length(view); view /= eye; float g = windAt(vWorld.xz); vec2 slope = waveSlope(vWorld.xz, g) * mix(1.0, 0.35, smoothstep(40.0, 200.0, eye)); float e = 0.27;
+  vec4 ripple = rippleAt(vWorld.xz); slope += vec2(rippleAt(vWorld.xz + vec2(e, 0)).r - rippleAt(vWorld.xz - vec2(e, 0)).r, rippleAt(vWorld.xz + vec2(0, e)).r - rippleAt(vWorld.xz - vec2(0, e)).r) / (2.0 * e) * 0.9;
+  vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y)); vec2 screen = gl_FragCoord.xy / uResolution;
+  float behind = textureLod(uOpaque, screen, 0.0).a; float thickness = max(behind - eye, 0.0); vec2 bent = screen + n.xz * vec2(0.55, -0.55) * min(thickness, 1.0) * 0.35 / max(eye * 0.12, 1.0); vec4 under = textureLod(uOpaque, bent, 0.0); if (under.a < eye - 0.02) under = textureLod(uOpaque, screen, 0.0); thickness = max(under.a - eye, 0.0);
+  float depth = thickness * max(view.y, 0.06); vec3 absorb = exp(-(depth * 1.1 + thickness * 0.35) * vec3(1.65, 0.78, 0.72)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
+  vec3 scatter = vec3(0.030, 0.052, 0.045) * (uSunColor * 0.16 * shadow + ambientLight(vec3(0, 1, 0)) * 0.9); vec3 body = under.rgb * absorb * 0.92 + scatter * (1.0 - absorb);
+  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5; ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998); vec3 reflection = textureLod(uReflection, ruv, 0.0).rgb;
+  float nv = saturate(dot(n, view)); float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0); fresnel = mix(fresnel, fresnel * 0.86, saturate(length(slope) * 3.0)); vec3 h = normalize(view + uSunDirection); float glint = ggxD(saturate(dot(n, h)), 0.055 + 0.05 * g) * 0.030;
+  vec3 color = mix(body, reflection, fresnel) + uSunColor * min(glint, 9.0) * shadow * fresnel * 1.6;
+  float shore = smoothstep(0.055, 0.0, depth) * (0.35 + 0.65 * smoothstep(0.35, 0.7, texture(uDetail, vWorld.xz * 0.5 - WIND_DIR * uWindTime * 0.06).b)); float foam = saturate(ripple.b * smoothstep(0.30, 0.62, texture(uDetail, vWorld.xz * 0.27 + slope).b + ripple.b * 0.35)) * 0.75 + shore * 0.25;
+  color = mix(color, vec3(0.62, 0.62, 0.58) * (uSunColor * 0.20 * shadow + ambientLight(vec3(0, 1, 0)) * 0.85), foam);
+  outColor = vec4(color, 0.0); outNormalVelocity = vec4(octEncode(n), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
+}`;
+
+export function createWater(frameUniforms: Record<string, IUniform>, uRipple: IUniform): Mesh {
+  const geometry = new PlaneGeometry(LAKE_AREA.half * 2, LAKE_AREA.half * 2, 270, 270);
+  const material = new RawShaderMaterial({
+    glslVersion: GLSL3, name: 'water', vertexShader: VERTEX, fragmentShader: FRAGMENT, blending: NoBlending,
+    uniforms: { ...(globals as unknown as Record<string, IUniform>), ...frameUniforms, uRipple },
+    side: 2,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
