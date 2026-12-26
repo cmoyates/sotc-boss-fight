@@ -646,37 +646,92 @@ for i in range(4):
     )
 
 
-def wall(p, i):
+def _wall_eval(p, i):
     x, y, z = p.T
     u = joint(x, 6.55) if i == 4 else abs(x)
-    outer = 10 if i == 4 else 6
+    outer = 10.0 if i == 4 else 6.0
+    # Crisp stepped plinth, vertical dressed wall, and double-stepped projecting cornice
     width = profile(
-        y, [(0, 1.25), (0.6, 1.2), (0.85, 0.91), (5.94, 0.91), (6.24, 1.14), (6.5, 0.98), (6.68, 1.21)]
+        y,
+        [
+            (0.0, 1.24),
+            (0.66, 1.24),
+            (0.76, 1.08),
+            (0.84, 1.08),
+            (0.92, 0.90),
+            (5.96, 0.90),
+            (6.08, 1.06),
+            (6.24, 1.15),
+            (6.48, 1.02),
+            (6.58, 1.22),
+            (7.00, 1.22),
+        ],
     )
     d = mx(abs(z) - width, abs(x) - outer)
     if i == 2:
-        d = mn(mx(d, -x - 1.2), mx(abs(x) - width, mx(-z - 1.2, z - 6)))
-    d = mx(d, mx(y - 7, -1.5 - y))
+        d = mn(mx(d, -x - 1.22), mx(abs(x) - width, mx(-z - 1.22, z - 6.0)))
+    d = mx(d, mx(y - 7.0, -1.5 - y))
+
+    # Crisp coursed ashlar with tight joints, slipped blocks, chipped arrises, and occasional missing block
+    wall_u = (x + 0.87 * z) if i != 2 else (x + z)
+    ash, fresh = ashlar(
+        wall_u,
+        y,
+        z,
+        course=0.78,
+        length=2.12,
+        joint_w=0.028,
+        depth=0.066,
+        relief=0.025,
+        slip=0.055,
+        chip=0.048,
+        missing=0.022,
+        seed=1009 + i * 37,
+        return_fresh=True,
+    )
+    # Mask ashlar cleanly off the top cornice deck so flat tops stay crisp
+    d = d + ash * smoothstep(6.95, 6.65, y)
+    fresh = fresh * 0.72 * smoothstep(6.95, 6.65, y)
+
     if i in (1, 4):
         opening = mx(arch(u, y, 2.1, 3.23), -y - 0.32)
-        d = mn(d, mx(abs(opening) - 0.49, mx(abs(z) - 1.29, -y)))
+        # Crisp projecting arch surround + radial wedge voussoir joints around the pointed arch!
+        arch_ring = mx(abs(opening) - 0.46, mx(abs(z) - 1.26, -y))
+        arch_lip = mx(abs(opening) - 0.19, mx(abs(z) - 1.40, 0.1 - y))
+        ang = np.arctan2(mx(0.0, y - 3.23), u + 0.32 * 2.1)
+        voussoir = joint(ang, pi / 18.0) * 2.4
+        v_groove = 0.048 * (1.0 - smoothstep(0.012, 0.036, voussoir)) * smoothstep(3.0, 3.3, y)
+        ring_d = mn(arch_ring, arch_lip) + v_groove
+        d = mn(d, ring_d)
         d = mx(abs(x) - outer, mx(d, -opening))
-    if i == 3:
-        d = mx(d, y - 1.32 - 0.14 * x * x - 0.54 * sin(2.3 * x + z) - 0.28 * sin(6 * z + x))
-    d += bond(x + 0.87 * z, y) * 0.84
+
     if i == 0:
-        # Blind bell niches retain an integral carving of a suspended bell.
+        # Crisp blind bell niche with bevelled frame and sharp carved suspended bell relief
         recess = mx(arch(u, y, 1.32, 4.39), 1.43 - y)
-        d = mx(d, mn(-recess, abs(z) - 0.31))
-        d = mn(d, mx(abs(recess) - 0.17, mx(abs(z) - 1.14, abs(x) - outer)))
-        bell = profile(y, [(2, 0.79), (2.19, 0.83), (2.42, 0.57), (3.57, 0.44), (3.86, 0.14), (5.72, 0.11)])
-        glyph = mx(u - bell, mx(2 - y, y - 5.99))
-        d = mn(d, mx(mn(glyph, hypot(u, y - 2) - 0.28), abs(z) - 0.78))
-    if i in (1, 4):
-        d = mn(d, mx(abs(opening) - 0.22, mx(abs(z) - 1.45, 0.1 - y)))
-        d = mx(d, -opening)
-        d = mx(d, abs(x) - outer)
-    return d
+        d = mx(d, mn(-recess, abs(z) - 0.34))
+        d = mn(d, mx(abs(recess) - 0.16, mx(abs(z) - 1.12, abs(x) - outer)))
+        bell = profile(y, [(2.0, 0.78), (2.18, 0.82), (2.42, 0.56), (3.57, 0.43), (3.86, 0.13), (5.72, 0.10)])
+        glyph = mx(u - bell, mx(2.0 - y, y - 5.99))
+        d = mn(d, mx(mn(glyph, hypot(u, y - 2.0) - 0.27), abs(z) - 0.76))
+
+    # Chipped cornice arrises
+    c_edge = smoothstep(0.95, 1.22, abs(z)) * smoothstep(6.48, 6.98, y)
+    sp = edge_spall(p, c_edge, scale=0.65, depth=0.14, chance=0.32, seed=1061 + i * 23)
+    d = d + sp
+    fresh = mx(fresh, smoothstep(0.082, 0.118, sp) * 0.88)
+
+    if i == 3:
+        # Course-stepped masonry breach: blocks fell away course-by-course with faceted cleavage planes!
+        bx = np.floor((x + 6.0) / 1.45) * 1.45 - 6.0 + 0.725
+        # Parabolic breach snapped to 0.78 m masonry courses
+        step_h = np.floor((1.15 + 0.155 * bx * bx + 0.45 * fnoise(np.stack([bx, bx * 0, z * 0], 1).astype(F), 2.5, 1103)) / 0.78) * 0.78 + 0.45
+        breach = y - step_h + facets(p, scale=0.68, depth=0.20, tilt=0.5, seed=1117)
+        d_new = mx(d, breach)
+        is_brk = smoothstep(0.09, 0.0, abs(d_new - breach)) * (breach > d - 0.04) * (y > 0.6)
+        d = d_new
+        fresh = mx(fresh, is_brk * 0.94)
+
+    return d, fresh
 
 
 ivy = [
@@ -684,74 +739,191 @@ ivy = [
         [
             [-4.1, 6.8, 1.13],
             [-4.36, 6.2, 1.23],
-            [-4.88, 5.6, 1],
+            [-4.88, 5.6, 1.0],
             [-4.9, 4.8, 0.99],
             [-4.38, 4.37, 1.05],
             [-4.41, 3.1, 0.86],
         ],
         0.21,
     ),
-    ([[-4.9, 4.9, 1], [-5.27, 4.72, 1], [-5.55, 3.9, 0.9]], 0.16),
+    ([[-4.9, 4.9, 1.0], [-5.27, 4.72, 1.0], [-5.55, 3.9, 0.9]], 0.16),
     ([[-4.41, 6.33, 1.1], [-4.21, 5.1, 1.05], [-3.75, 4.63, 0.83]], 0.11),
 ]
 for i, s in enumerate(["wall_straight", "wall_arch", "wall_corner", "wall_collapsed", "arcade"]):
-    field, paint = rooted(lambda p, i=i: wall(p, i), ivy if i in (0, 1) else [])
+    base_paint = fresh_paint(lambda p, n, i=i: _wall_eval(p, i)[1])
+    field, paint = rooted(lambda p, i=i: _wall_eval(p, i)[0], ivy if i in (0, 1) else [], base=base_paint)
     add(
         "wall",
         s,
         field,
-        (10 if i == 4 else 6, 6 if i == 2 else 1.5),
-        7,
+        (10.05 if i == 4 else 6.05, 6.05 if i == 2 else 1.55),
+        7.05,
         "Return legs extend +X and +Z from elbow." if i == 2 else "Run along X, front +Z.",
-        0.124 if i == 4 else 0.099,
+        voxel=0.088 if i == 4 else 0.072,
+        collision=0.26,
         paint=paint,
-        wear=0.74,
+        wear=0.45,
+        share=0.42,
     )
+
+
+def _buttress_eval(p):
+    x, y, z = p.T
+    # Two crisp architectural set-off stages with bevelled weatherings + tight ashlar courses
+    lower = mx(box(p, [0, 1.1, 0], [1.02, 2.6, 1.65], 0.025), z + (y - 2.6) * 0.65 - 1.35)
+    upper = mx(box(p, [0, 4.5, -0.35], [0.88, 2.1, 1.28], 0.025), z + (y - 6.1) * 0.65 - 0.55)
+    cap_lo = box(p, [0, 2.72, 0.0], [1.09, 0.14, 1.50], 0.02)
+    d = mn(mn(lower, upper), cap_lo)
+    d = mx(d, mx(-1.5 - y, y - 6.55))
+    ash, fresh = ashlar(x + 0.9 * z, y, z, course=0.74, length=1.6, joint_w=0.026, depth=0.06, relief=0.022, slip=0.04, chip=0.045, missing=0.0, seed=1151, return_fresh=True)
+    d = d + ash
+    c_cut = split(p, [0.82, 5.85, 0.72], [0.65, 0.45, 0.61], scale=0.48, depth=0.08, seed=1163)
+    d_new = mx(d, c_cut)
+    c_fr = smoothstep(0.07, 0.0, abs(d_new - c_cut)) * (c_cut > d - 0.03)
+    return d_new, mx(fresh * 0.65, c_fr * 0.95)
+
+
 add(
     "wall",
     "buttress",
-    lambda p: mx(box(p, [0, 2.5, 0], [1, 4, 1.63], 0.15), p[:, 2] + p[:, 1] * 0.35 - 1.66),
-    (1.1, 1.7),
-    6.5,
+    lambda p: _buttress_eval(p)[0],
+    (1.12, 1.72),
+    6.6,
     "Back -Z against wall.",
-    0.082,
+    voxel=0.058,
+    collision=0.25,
+    paint=fresh_paint(lambda p, n: _buttress_eval(p)[1]),
+    wear=0.38,
+    share=0.45,
 )
 
 
-def giant(p):
+def _giant_eval(p):
     x, y, z = p.T
     curve = arch(x, y, 7.6, 14.8)
-    upper = mx(abs(z) - 2, mx(-curve, mx(curve - 2.92, mx(-y - 1.5, y - 26))))
-    upper += bond(x + 0.64 * z, y, 1.8)
-    upper = mn(upper, mx(abs(curve - 0.43) - 0.29, mx(abs(z) - 2.37, -1.5 - y)))
-    slab = box(p, [4, 1.99, 0], [4.9, 0.88, 1.82], 0.13, euler(z=-0.012))
-    bearing = box(p, [-0.06, -0.08, 0.2], [0.92, 1.42, 1.04], 0.26, euler(y=0.27, z=-0.19))
-    slab = mn(slab, bearing)
-    torn = 1.41 - abs(x - 3 + 0.41 * (y - 23) + 0.25 * sin(z * 4))
-    return mn(mx(upper, mn(torn, y - 19)), slab)
+    upper = mx(abs(z) - 2.0, mx(-curve, mx(curve - 2.92, mx(-y - 1.5, y - 26.0))))
 
-
-add("wall", "arch_giant", giant, (11, 2.5), 26, "Pass along Z under fallen slab on +X.", 0.163, wear=0.52)
-
-
-def theatre(p):
-    x, y, z = p.T
-    radius = hypot(x, z + 21)
-    run = radius - 15
-    row = clip(np.ceil(run / 2.4), 1, 5)
-    cap = y - row * 1.2
-    seam = joint(np.arctan2(x, z + 21) * 21 + 0.96 * row, 2.31)
-    return mx(mx(-run, run - 12), mx(abs(x) - 0.364 * (z + 21), mx(-1.5 - y, cap))) + 0.11 * smoothstep(
-        0.12, 0.02, seam
+    # Coursed ashlar on the vertical piers transitioning to radial wedge voussoirs above the springing (y > 14.5)
+    pier_ash, p_fresh = ashlar(
+        x + 0.64 * z,
+        y,
+        z,
+        course=1.35,
+        length=3.1,
+        joint_w=0.038,
+        depth=0.088,
+        relief=0.035,
+        slip=0.075,
+        chip=0.065,
+        missing=0.018,
+        seed=1201,
+        return_fresh=True,
     )
+    # Monumental radial voussoir wedge joints above y = 14.5
+    ang = np.arctan2(mx(0.0, y - 14.8), abs(x) + 0.32 * 7.6)
+    v_joint = joint(ang, pi / 14.0) * 9.5
+    r_joint = joint(curve, 1.55)
+    voussoir_g = 0.085 * (1.0 - smoothstep(0.018, 0.052, mn(v_joint, r_joint)))
+    # Per-voussoir subtle proudness
+    v_idx = np.floor(ang / (pi / 14.0))
+    v_rel = np.sin(v_idx * 17.3 + 4.1) * 43758.5453
+    v_rel = ((v_rel - np.floor(v_rel)) - 0.5) * 0.055 * smoothstep(0.02, 0.08, v_joint)
+    above_spring = smoothstep(14.0, 15.2, y)
+    upper = upper + pier_ash * (1.0 - above_spring) + (voussoir_g + v_rel) * above_spring
+
+    # Crisp projecting chamfered arch moulding ribs on ±Z faces
+    rib = mx(abs(curve - 0.42) - 0.27, mx(abs(z) - 2.34, -1.5 - y))
+    rib = rib + voussoir_g * above_spring * 0.8 + pier_ash * (1.0 - above_spring) * 0.5
+    upper = mn(upper, rib)
+
+    # Stepped voussoir cleavage fracture at the broken apex (near x=3, y=23) exposing fresh stone
+    # brk_l > 0 to right of x=1.55, brk_r > 0 to left of x=4.35 -> mn(brk_l, brk_r) > 0 inside the broken gap!
+    brk_l = split(p, [1.55, 23.2, 0.0], [0.86, 0.46, 0.21], scale=0.88, depth=0.28, seed=1237, tilt=0.55)
+    brk_r = split(p, [4.35, 22.6, 0.0], [-0.84, 0.50, -0.20], scale=0.88, depth=0.28, seed=1249, tilt=0.55)
+    gap = mn(brk_l, brk_r)
+    upper_broken = mx(upper, mn(gap, y - 19.0))
+    is_apex_brk = (
+        smoothstep(0.16, 0.0, abs(upper_broken - mn(gap, y - 19.0)))
+        * (y > 19.5)
+        * (mn(gap, y - 19.0) > upper - 0.05)
+    )
+
+    # Fallen crown slab at base: MUST keep underside at x=3.5, z in [-1.55, 1.6] cleanly at y ≈ 1.10 for slide!
+    slab = box(p, [4.0, 1.99, 0.0], [4.9, 0.88, 1.82], 0.035, euler(z=-0.012))
+    # Dress the fallen slab with matching voussoir joints & top bevels (mask off underside where player slides!)
+    slab_top_mask = smoothstep(1.32, 1.65, y)
+    slab_j = 0.065 * (1.0 - smoothstep(0.016, 0.045, joint(x - 1.0, 1.55))) * slab_top_mask
+    slab_sp = edge_spall(p, slab_top_mask * smoothstep(1.45, 1.82, abs(z)), scale=0.68, depth=0.14, chance=0.35, seed=1277)
+    slab = slab + slab_j + slab_sp
+    # Cleaved +X and -X ends of the fallen slab (away from x=3.5 slide corridor!)
+    s_end_l = split(p, [-0.55, 2.0, 0.0], [-0.88, 0.42, 0.22], scale=0.68, depth=0.22, seed=1283)
+    s_end_r = split(p, [8.65, 2.0, 0.0], [0.85, 0.48, -0.21], scale=0.68, depth=0.22, seed=1291)
+    slab_cut = mx(slab, mx(s_end_l, s_end_r))
+    is_slab_end = (
+        smoothstep(0.12, 0.0, abs(slab_cut - mx(s_end_l, s_end_r)))
+        * (abs(x - 4.0) > 3.6)
+        * (mx(s_end_l, s_end_r) > slab - 0.05)
+    )
+    bearing = box(p, [-0.06, -0.08, 0.2], [0.92, 1.42, 1.04], 0.08, euler(y=0.27, z=-0.19))
+    slab_whole = mn(slab_cut, bearing)
+
+    d = mn(upper_broken, slab_whole)
+    fresh = mx(
+        mx(p_fresh * (1.0 - above_spring) * 0.6, is_apex_brk * 0.96),
+        mx(is_slab_end * 0.94, smoothstep(0.08, 0.12, slab_sp) * 0.8),
+    )
+    return d, fresh
+
+
+add(
+    "wall",
+    "arch_giant",
+    lambda p: _giant_eval(p)[0],
+    (11.0, 2.55),
+    26.1,
+    "Pass along Z under fallen slab on +X.",
+    voxel=0.115,
+    collision=0.26,
+    paint=fresh_paint(lambda p, n: _giant_eval(p)[1]),
+    wear=0.38,
+    share=0.42,
+)
+
+
+def _theatre_eval(p):
+    x, y, z = p.T
+    radius = hypot(x, z + 21.0)
+    run = radius - 15.0
+    row = clip(np.ceil(run / 2.4), 1.0, 5.0)
+    ang = np.arctan2(x, z + 21.0)
+    arc_x = ang * 21.0 + 0.96 * row
+    # Per-block slight settle height (2 cm) along seating tiers
+    blk_c = np.floor(arc_x / 2.25)
+    settle = np.sin(blk_c * 13.7 + row * 29.1) * 43758.5453
+    settle = ((settle - np.floor(settle)) - 0.5) * 0.045
+    cap = y - (row * 1.2 + settle)
+    # Tight radial joints between terrace seat blocks
+    seam = joint(arc_x, 2.25)
+    j_groove = 0.062 * (1.0 - smoothstep(0.015, 0.045, seam))
+    # Chipped front nosing arrises along each tier step
+    tier_edge = joint(run, 2.4)
+    nosing = smoothstep(0.28, 0.02, tier_edge) * smoothstep(0.28, 0.02, abs(y - row * 1.2))
+    sp = edge_spall(p, nosing, scale=0.68, depth=0.16, chance=0.34, seed=1307)
+    d = mx(mx(-run, run - 12.0), mx(abs(x) - 0.364 * (z + 21.0), mx(-1.5 - y, cap))) + j_groove + sp
+    fresh = smoothstep(0.095, 0.135, sp) * 0.85
+    return d, fresh
 
 
 add(
     "wall",
     "amphitheatre_terrace",
-    theatre,
-    (9.5, 8),
-    6,
+    lambda p: _theatre_eval(p)[0],
+    (9.5, 8.0),
+    6.1,
     "Arc centre (0,0,-21), rotate copies 40 degrees there. Ascend outward.",
-    0.142,
+    voxel=0.095,
+    collision=0.27,
+    paint=fresh_paint(lambda p, n: _theatre_eval(p)[1]),
+    wear=0.42,
+    share=0.44,
 )
