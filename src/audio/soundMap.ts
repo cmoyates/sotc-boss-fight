@@ -98,8 +98,8 @@ export const SOUNDS = {
   landHeavy: player('land/heavy', -23, { priority: 4 }),
   roll: player('roll', -26),
   jump: player('jump', -33),
-  splash: player('splash', -25),
-  heave: player('heave', -18, { priority: 5, maxVoices: 2, pitch: 0.4, level: 0.7 }),
+  splash: player('splash', -25, { cooldown: 0.25 }),
+  heave: player('heave', -23, { priority: 5, maxVoices: 2, pitch: 0.4, level: 0.7 }),
   spikeFree: player('spike/free', -14, { priority: 5, pitch: 0.2, level: 0, reverb: 0.4, maxVoices: 1 }),
 
   rustle: { group: 'world/rustle', bus: 'player', loudness: -41, priority: 1, pitch: 2, level: 3, reverb: 0, maxVoices: 3 },
@@ -111,8 +111,8 @@ export type SoundName = keyof typeof SOUNDS;
 
 /** Continuous sounds. Level, rate and place are driven every frame. */
 export const LOOPS = {
-  windOpen: { group: 'world/wind/open', bus: 'world', loudness: -27 },
-  windGrass: { group: 'world/wind/grass', bus: 'world', loudness: -28 },
+  windOpen: { group: 'world/wind/open', bus: 'world', loudness: -29 },
+  windGrass: { group: 'world/wind/grass', bus: 'world', loudness: -30 },
   windHigh: { group: 'world/wind/high', bus: 'world', loudness: -25 },
   windRuins: { group: 'world/wind/ruins', bus: 'world', loudness: -31 },
   windBody: { group: 'world/wind/body', bus: 'world', loudness: -28 },

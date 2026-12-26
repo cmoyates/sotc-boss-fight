@@ -17,6 +17,7 @@ export const DUCKS = {
   firstNotice: { depth: { world: 14, creature: 7, player: 5, inside: 6 }, attack: 0.1, hold: 1.6, release: 4 },
   stayDrawn: { depth: { world: 12, player: 4, inside: 8 }, attack: 0.05, hold: 3.5, release: 5 },
   heave: { depth: { music: 3, world: 4, inside: 4 }, attack: 0.12, hold: 0.55, release: 0.8 },
+  gasp: { depth: { music: 2, world: 4, inside: 3 }, attack: 0.04, hold: 0.38, release: 0.65 },
   lament: { depth: { music: 12, world: 5, player: 4, inside: 6 }, attack: 0.4, hold: 6.5, release: 3.5 },
   cry: { depth: { music: 4, world: 5, player: 2 }, attack: 0.1, hold: 1.4, release: 2.5 },
   collapse: { depth: { music: 4, world: 6, player: 2 }, attack: 0.1, hold: 3, release: 6 },

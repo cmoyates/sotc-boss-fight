@@ -4,6 +4,8 @@ import { Breathing } from '../../src/audio/breathing';
 import type { AudioState, PhysicsWorld, SurfaceHit } from '../../src/contracts';
 import type { Mixer } from '../../src/audio/mixer';
 import { WorldSounds } from '../../src/audio/worldSounds';
+import { PlayerSounds } from '../../src/audio/playerSounds';
+import { CreatureSounds } from '../../src/audio/creatureSounds';
 import { MockGame } from '../../src/audio/dev/mockGame';
 import { createEventBus } from '../../src/core/events';
 import type { PlayOptions } from '../../src/audio/mixer';
@@ -214,6 +216,32 @@ test('a toll takes 4 dB from the music and 6 from the wind, and gives them back 
   expect(ducking.value('music', 0.84)).toBeCloseTo(0);
   expect([ducking.value('music', 1), ducking.value('world', 1)]).toEqual([-4, -6]);
   expect(ducking.value('world', 1 + DUCKS.toll.hold + 3)).toBeCloseTo(0);
+});
+
+test('wet steps have one slap, and the practice stay has a release independent of the creature', () => {
+  const events = createEventBus(), position = new Vector3(), heard: string[] = [];
+  const player = new PlayerSounds({ play: (name: string) => heard.push(name) } as unknown as Mixer, events);
+  events.emit('player/footstep', { position, material: 'water', speed: 8, foot: 'R' });
+  events.emit('player/splash', { position, strength: 0.55, footstep: true });
+  expect(heard).toEqual(['stepShallows']);
+  events.emit('player/splash', { position, strength: 0.9 });
+  events.emit('player/practiceDrawn', { position });
+  expect(heard).toEqual(['stepShallows', 'splash', 'spikeFree']);
+  player.dispose();
+});
+
+test('the fallen bell speaks on contact through the bronze and has no clapper attack', () => {
+  const events = createEventBus(), position = new Vector3(), heard: string[] = [];
+  const creature = new CreatureSounds({
+    play: (name: string, options: PlayOptions) => {
+      expect(options.part).toBe('bell');
+      expect(options.throughBody).toBe(true);
+      heard.push(name);
+    }, duck: () => {},
+  } as unknown as Mixer, events);
+  events.emit('world/bellStruck', { position });
+  expect(heard).toEqual(['bellHuman']);
+  creature.dispose();
 });
 
 test('a pile of masonry gets one impact per surface per frame, ranked at the listener', () => {

@@ -141,7 +141,8 @@ export interface GameEvents {
   'player/slide': { position: Vector3; material: SurfaceMaterial; active: boolean };
   'player/hurt': { position: Vector3; severity: number };
   'player/heave': { position: Vector3; progress: number };
-  'player/splash': { position: Vector3; strength: number };
+  'player/practiceDrawn': { position: Vector3 };
+  'player/splash': { position: Vector3; strength: number; footstep?: boolean };
   /** impact: 0..1.5, 1 = ordinary full step. */
   'creature/footstep': { position: Vector3; foot: 'L' | 'R'; impact: number; material: SurfaceMaterial };
   'creature/footLift': { position: Vector3; foot: 'L' | 'R' };

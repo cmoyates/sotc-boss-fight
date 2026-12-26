@@ -46,7 +46,8 @@ export class CreatureSounds {
     this.unsubscribe = [
       events.on('creature/footstep', ({ position, foot, impact, material }) => {
         const throughBody = mixer.contact > 0.5;
-        const gain = 20 * Math.log10(Math.max(0.12, Math.min(impact, 1.5)));
+        // Even the shorter stride of the injured leg carries the weight of the tower.
+        const gain = 12 * Math.log10(Math.max(0.12, Math.min(impact, 1.5)));
         const at = { position, gain, throughBody, part: `foot${foot}` };
         mixer.play('stepThump', at);
         if (material === 'water') mixer.play('stepWater', at);
@@ -76,7 +77,7 @@ export class CreatureSounds {
         else if (kind === 'alarm' || kind === 'pain') mixer.duck('cry', 1, travel);
       }),
       events.on('creature/notice', ({ position, first }) => {
-        if (!first) mixer.play('curious', { position, gain: -3 });
+        if (!first && !this.creature?.drawn.tongue && this.stage !== 'surrender') mixer.play('curious', { position, gain: -3 });
       }),
       events.on('creature/strain', ({ bone, amount }) => this.strain(bone, amount)),
       events.on('creature/plateBreak', ({ position, size }) => {
