@@ -142,11 +142,11 @@ def far_field():
     south = z + 108*noise(n,48,23) + 32*noise(n,12,29)
     for width, divide in [
         (1060,[(-5500,-2450,770),(-3600,-3150,970),(-2770,-4060,1210),(-1860,-4290,1360),(-1370,-4180,1240),(-550,-4520,830),(330,-4650,550),(1500,-4190,900),(2420,-3930,1270),(3800,-4390,1020),(4950,-3160,810)]),
-        (640,[(-4230,-1530,650),(-2510,-2310,690),(-1680,-2640,850),(-900,-3120,790),(-480,-3210,540),(125,-3570,440)]),
-        (750,[(450,-3710,510),(1280,-2980,690),(1950,-2690,880),(2750,-2120,700),(3210,-2090,820),(4600,-1230,560)]),
-        (400,[(-2780,-590,530),(-1520,-1350,510),(-960,-1310,425),(-312,-1608,370),(155,-2260,215)]),
+        (640,[(-4230,-1530,650),(-2510,-2310,690),(-1680,-2640,950),(-1370,-2780,1110),(-900,-3120,895),(-480,-3210,540),(125,-3570,440)]),
+        (750,[(450,-3710,510),(1280,-2980,690),(1950,-2690,845),(2750,-2120,570),(3210,-2090,820),(4600,-1230,560)]),
+        (400,[(-2780,-590,530),(-1520,-1350,510),(-960,-1310,425),(-312,-1608,400),(155,-2260,215)]),
         (420,[(380,-2250,250),(980,-1930,450),(1690,-1360,520),(2350,-1200,490)]),
-        (310,[(1850,-370,350),(1150,-850,325),(624,-1044,310),(420,-1460,235)]),
+        (310,[(1850,-370,350),(1150,-850,325),(624,-1044,354),(420,-1460,235)]),
         (270,[(-1490,170,295),(-830,-580,260),(-320,-835,175),(-100,-1110,145)]),
         (1180,[(-3650,-3100,810),(-3840,0,1160),(-2850,1960,920),(-1850,3200,1230),(1250,3830,980),(2980,2450,1100),(3700,0,840),(4000,-2700,970)]),
         (580,[(-2700,-1420,620),(-1650,530,490),(-2100,1300,700),(-680,1760,435),(1050,2530,640),(1790,1260,590),(1510,130,410),(2040,-1100,610)])
@@ -190,6 +190,31 @@ def resample_border(far):
 
 def road_x(z):
     return np.interp(z, [-262, -90, -20, 55, 172], [45, 6, -10, -7, 18]).astype("f")
+
+
+def gate_spur(h, x, z, broad, mid, fine):
+    """Inclined resistant beds break back at the ravines on both sides of the cut."""
+    side = np.sign(x-46)
+    along = abs(x-46) + side*(z+260)*0.12
+    # Bound the edit to the spur. Leave the foundations and approach unchanged.
+    mask = ramp(43,65,along)*ramp(164,113,along)*ramp(-186,-212,z)*ramp(-335,-296,z)
+    crest = 90 + 6*broad + 7*np.sin(along*0.066+side) - 16*ramp(112,160,along)
+    strike = along + 0.15*(z+265) + 1.7*mid
+    runnels = np.zeros_like(x)
+    for centre, depth, width in [(62,10,4),(79,17,6),(99,19,4),(116,9,3),(142,12,7)]:
+        runnels += depth*hill((strike-centre-side*3)/width)
+    # The head scarp, return wall and talus share a set of joints.
+    face = -z - 217 + 7*side + 5*broad + 2.4*mid + 0.72*fine
+    cut = np.minimum(face,(along-55)*1.19+1.9*mid) - 0.65*runnels
+    bench = 18 + 15*ramp(-29,6,cut)
+    for i,(base,lift,width) in enumerate([(0,18,5),(11,13,3.7),(19,21,6),(32,10,4)]):
+        dip = 2.3*np.sin(0.12*along+i+side)+0.067*(along-92)+0.64*mid
+        ledge = ramp(base,base+width,cut+dip)
+        bench += lift*ledge
+    cliff = np.minimum(bench,crest) - runnels*ramp(-4,24,cut)
+    cliff += (1.4*mid+0.8*fine)*ramp(-17,13,cut)
+    fan = 6*hill((face+7)/14)*ramp(1,12,runnels)
+    return mix(h,cliff+fan,mask)
 
 
 def core_field(far):
@@ -251,6 +276,7 @@ def core_field(far):
     h += ramp(240, 343, np.hypot(x, np.maximum(z, 0))) * (30 + 6 * broad)
     rugged = ramp(15, 68, h) * (1 - terrace * 0.88)
     h += rough * (1 + 2.2 * rugged)
+    h = gate_spur(h, x, z, broad, mid, fine)
     h, flow = erode(h, 0.5, 22)
 
     # Restore constructed grades and protected surfaces after erosion.
