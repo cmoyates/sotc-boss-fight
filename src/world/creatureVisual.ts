@@ -16,9 +16,9 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   float keep = 1.0 - smoothstep(24.0, 78.0, away); if (r.x > keep) { p = aRoot.xyz; n = up; return; } float height = (0.13 + 0.34 * r.y * r.y) * aHeight; float g = windAt(worldRoot.xz + worldRoot.y * 0.6) * 1.35 + 0.1;
   vec3 windLocal = transpose(basis) * vec3(WIND_DIR.x, 0.0, WIND_DIR.y), gravity = transpose(basis) * vec3(0.0, -1.0, 0.0); vec3 random = normalize(vec3(q.x - 0.5, 0.25, q.y - 0.5)); vec3 grow = normalize(up + random * 0.62); float flutter = sin(windTime * (6.0 + 5.0 * q.x) + aRoot.w * 60.0) * 0.12 * g;
   vec3 bend = windLocal * (0.50 * g + flutter) + gravity * 0.34; vec3 root = aRoot.xyz + (random - up * dot(random, up)) * 0.10; vec3 centre = root + (grow * t + bend * t * t) * height; vec3 tangent = normalize(grow + bend * 2.0 * t); vec3 eyeLocal = transpose(basis) * normalize(uCameraPosition - worldRoot); vec3 across = normalize(cross(tangent, eyeLocal)); float width = (0.007 + 0.007 * r.y) * (1.0 + away * 0.035) * (1.0 - t * 0.9);
-  p = centre + across * side * width; n = normalize(mix(up, normalize(cross(across, tangent)) * sign(dot(cross(across, tangent), eyeLocal)), 0.45)); vec3 c = mix(vec3(0.085, 0.105, 0.032), vec3(0.285, 0.240, 0.105), saturate(q.x * 0.8 + 0.25 * r.x)); vColor = c * mix(0.45, 1.25, t); vUv = vec2(side, t); vSurface = vec4(mix(0.35, 1.0, t), 0.5, 0.0, 0.0);
+  p = centre + across * side * width; n = normalize(mix(up, normalize(cross(across, tangent)) * sign(dot(cross(across, tangent), eyeLocal)), 0.45)); vec3 c = mix(vec3(0.085, 0.105, 0.032), vec3(0.225, 0.200, 0.112), saturate(q.x * 0.8 + 0.25 * r.x)); vColor = c * mix(0.45, 1.25, t); vUv = vec2(side, t); vSurface = vec4(mix(0.35, 1.0, t), 0.5, 0.0, 0.0);
 }`;
-const TUFT_SURFACE = /* glsl */ `void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(1.5, 1.4, 0.7); s.sheen = 0.4; s.wrap = 0.35; }`;
+const TUFT_SURFACE = /* glsl */ `void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.92, 0.95, 0.60); s.sheen = 0.3; s.wrap = 0.35; }`;
 
 function tuftBlades(): InstancedBufferGeometry {
   const positions: number[] = [], indices: number[] = [];

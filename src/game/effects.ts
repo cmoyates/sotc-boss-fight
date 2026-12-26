@@ -28,6 +28,10 @@ export class WorldEffects {
     });
     events.on('creature/collapse', ({ position }) => { for (let i = 0; i < 3; i++) particles.impactRing(position, 7 + i * 3, 9 + i * 3, 0, 1, 1.5, physics.waterHeight(position.x, position.z) > -1); this.gust(position.x, position.z, 5, 1.3, 32); });
     events.on('creature/toll', ({ position, strength }) => this.gust(position.x, position.z, 4, 1.15 * strength, 62));
+    events.on('world/bellStruck', ({ position }) => {
+      this.gust(position.x, position.z, 6, 1.5, 55);
+      for (let i = 0; i < 4; i++) disturbance.splash(position.x + Math.cos(i * 1.57) * 3, position.z + Math.sin(i * 1.57) * 3, 5, 0.3);
+    });
     events.on('creature/plateBreak', ({ position, size }) => this.crumble(position, size));
     events.on('world/structureBreak', ({ position, size }) => this.crumble(position, size * 1.4));
     events.on('player/footstep', ({ position, material, speed }) => {
