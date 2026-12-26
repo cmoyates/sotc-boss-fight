@@ -796,8 +796,8 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     const through = (onCreature || occ.occludingFrameIds.length > 0) &&
       occlusion.covered(world, resolvedPos, liftGoal.copy(player.renderPosition).addScaledVector(player.up, 1)) &&
       occlusion.covered(world, resolvedPos, liftGoal.copy(player.renderPosition).addScaledVector(player.up, 1.5));
-    throughTime = through ? Math.min(0.6, throughTime + dt) : Math.max(0, throughTime - dt * 1.5);
-    seeThrough = smoothstep(0.2, 0.6, throughTime);
+    throughTime = through ? Math.min(0.45, throughTime + dt) : Math.max(0, throughTime - dt * 1.5);
+    seeThrough = smoothstep(0.1, 0.4, throughTime);
 
     // Track camera velocity for next step's predictive whiskers
     if (dt > 1e-5) {

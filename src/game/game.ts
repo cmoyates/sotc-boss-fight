@@ -172,7 +172,7 @@ export class Game {
     this.ruin.render(alpha);
     const camera = this.camera; camera.updateMatrixWorld();
     this.wildlife.render(alpha, camera.position);
-    globals.uPlayerPosition.value.copy(this.player.view.renderPosition); globals.uSeeThrough.value = this.freeCamera || this.rig.photoMode ? 0 : this.rig.seeThrough;
+    globals.uPlayerPosition.value.copy(this.player.view.renderPosition); globals.uHolding.value += ((this.player.view.support?.frame ? 1 : 0) - globals.uHolding.value) * (1 - Math.exp(-dt * 7)); globals.uSeeThrough.value = this.freeCamera || this.rig.photoMode ? 0 : this.rig.seeThrough;
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.bodyShade.update((bone) => this.creature.view.boneRenderMatrix(bone), camera.position);
     this.shelter(dt, camera.position);

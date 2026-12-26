@@ -44,7 +44,13 @@ void main() {
     float body = mix(streak, water * cover, smoothstep(0.12, 0.3, vSize)); alpha = body * smoothstep(0.0, 0.06, vLook.x) * smoothstep(1.0, 0.6, vLook.x) * vLook.w; albedo = vec3(0.70, 0.78, 0.80) * (0.55 + 0.55 * water);
     vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(normalize(cross(vec3(0, 1, 0), facing)) * vQuad.x * 1.4 + facing * 0.6 + vec3(0, 0.3, 0) + (threads - 0.5) * 2.0 * uSunDirection); }
 
-  else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = kind == 2 ? vec3(0.42, 0.37, 0.29) : vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
+  else if (kind == 2) { // A splinter of stone: a small convex body cut out by a handful of planes, which roll past as it tumbles.
+    float turned = vLook.x * (6.0 + 9.0 * vLook.y), height = 0.42, spin = vLook.y * 6.28 + (vLook.y - 0.5) * vLook.x * 26.0; vec2 slope = vec2(0.12 * sin(turned), 0.12 * cos(turned * 1.3)); height -= dot(vQuad, slope);
+    for (int i = 0; i < 7; i++) { float own = fract(sin(float(i) * 12.99 + vLook.y * 78.2) * 437.6), angle = (float(i) + 0.75 * own) * 0.8976, steep = 0.7 + 1.5 * fract(own * 17.3); vec2 side = vec2(cos(angle), sin(angle)); float plane = steep * (0.52 + 0.30 * fract(own * 7.7) + 0.12 * sin(turned + float(i) * 2.1) - dot(vQuad, side)); if (plane < height) { height = plane; slope = side * steep; } }
+    alpha = smoothstep(0.0, fwidth(height) * 1.5 + 0.01, height) * vLook.w * smoothstep(1.0, 0.85, vLook.x);
+    vec3 facing = normalize(uCameraPosition - vCentre), right = normalize(cross(vec3(0, 1, 0), facing)), up = cross(facing, right); mat2 r2 = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)); slope = r2 * slope; n = normalize(right * slope.x + up * slope.y + facing * 0.75);
+    float grain = texture(uDetail, vQuad * vSize * 1.4 + vLook.y * 5.1).b; albedo = mix(vec3(0.27, 0.235, 0.18), vec3(0.44, 0.40, 0.32), grain) * (0.75 + 0.5 * fract(vLook.y * 91.7)); }
+  else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
   // Saturated ground throws a low veil of grey spray instead of dry ochre dust.
   if (kind == 0) {
     float soaked = uWeather.z * smoothstep(0.02, 0.55, uWeather.y);
@@ -53,7 +59,7 @@ void main() {
   }
   alpha *= soft * close; if (alpha < 0.004) discard;
   float shadow = sunShadowHard(vWorld) * cloudShadow(vWorld); vec3 d = normalize(vWorld - uCameraPosition); float mu = dot(d, uSunDirection); float phase = 0.55 + 1.5 * pow(saturate(mu * 0.5 + 0.5), 7.0);
-  vec3 light = uSunColor * shadow * (0.30 + 0.70 * saturate(dot(n, uSunDirection) * 0.6 + 0.4)) * phase / PI + ambientLight(n); vec3 c = aerialPerspective(albedo * light, uCameraPosition, vWorld); outColor = vec4(c * alpha, alpha);
+  vec3 light = uSunColor * shadow * (0.30 + 0.70 * saturate(dot(n, uSunDirection) * 0.6 + 0.4)) * phase / PI + ambientLight(n); if (kind == 2) light = uSunColor * shadow * saturate(dot(n, uSunDirection)) / PI + ambientLight(n) * 0.7; vec3 c = aerialPerspective(albedo * light, uCameraPosition, vWorld); outColor = vec4(c * alpha, alpha);
 }`;
 
 /** Dust, spray, stone chips and torn grass. A small CPU pool: motion follows the shared wind. */

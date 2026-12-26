@@ -178,10 +178,10 @@ export class Drape {
         for (let axis = offset; axis < offset+3; axis++) previous[axis] = position[axis] = goal[axis];
         continue;
       }
-      const phase = this.time * (6 + speed) - along * 11 + (ribbon ? i >= MANTLE + TAIL ? 2.2 : 0 : Math.floor(i / ROWS) * .28);
-      const ripple = Math.sin(phase) * along * (ribbon ? 2.85 : .6);
+      const phase = this.time * (ribbon ? 5 + .72 * speed : 6 + speed) - along * (ribbon ? 9.5 : 11) + (ribbon ? i >= MANTLE + TAIL ? 2.2 : 0 : Math.floor(i / ROWS) * .28);
+      const ripple = Math.sin(phase) * along * (ribbon ? 5.4 + 1.6 * Math.sin(this.time * .83 + i * 1e-3) : .6);
       const lift = ribbon
-        ? speed * (Math.cos(phase*.73) * 2.38 * along + (i >= MANTLE + TAIL ? -.52 : .45))
+        ? speed * (Math.cos(phase*.73) * 4.3 * along + (i >= MANTLE + TAIL ? -.52 : .45))
         : Math.cos(phase*.73) * speed * along * .35;
       const catchAir = drag * (ribbon ? 3.6 + along : .22 + 2.7 * along ** 2);
       const memory = ribbon ? 0 : .21 * (1 - along) ** 3 + .009 + .049*this.shoulderWeight[i];

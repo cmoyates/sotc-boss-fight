@@ -4,6 +4,9 @@ import { windState } from '../core/wind';
 import type { Particles } from '../world/particles';
 import type { Stage } from '../world/stage';
 
+/** Bones that may trail over the ground, and how far below the joint they touch it. */
+const DRAGGED: ReadonlyArray<readonly [string, number]> = [['fingerB2L', 1.6], ['fingerB2R', 1.6], ['shinL', 0.8], ['shinR', 0.8]];
+
 /** Turns events into marks on the world: pressed grass, waves, dust skirts, gusts. */
 export class WorldEffects {
   private gustSpeed = 0;
@@ -53,8 +56,30 @@ export class WorldEffects {
     if (windState.gustAmplitude > amplitude) return;
     windState.gustX = x; windState.gustZ = z; windState.gustRadius = radius; windState.gustAmplitude = amplitude; this.gustSpeed = speed;
   }
+  /** Hands and knees that move while they touch: they tear the lake open, or scrape a furrow of bent grass and dust. */
+  private readonly dragged = DRAGGED.map(() => ({ last: new Vector3(), touching: false }));
+  private readonly tip = new Vector3();
+  private drag(): void {
+    const view = this.creature(), { disturbance, physics } = this.stage, { tip } = this;
+    DRAGGED.forEach(([bone, reach], i) => {
+      const mark = this.dragged[i]!; tip.set(0, -reach, 0).applyMatrix4(view.boneMatrix(bone));
+      const water = physics.waterHeight(tip.x, tip.z), ground = physics.terrainHeight(tip.x, tip.z), wet = water > ground + 0.1, touching = tip.y < Math.max(water, ground) + 0.7;
+      if (!touching || !mark.touching) { mark.touching = touching; mark.last.copy(tip); return; }
+      const dx = tip.x - mark.last.x, dz = tip.z - mark.last.z, way = Math.hypot(dx, dz); if (way < 0.55) return;
+      mark.last.copy(tip); if (way > 6) return;
+      const hx = dx / way, hz = dz / way, side = this.stride++ % 2 ? 1 : -1, power = Math.min(1, way / 1.4);
+      if (wet) {
+        disturbance.splash(tip.x, tip.z, 2.6, 0.10 + 0.16 * power);
+        for (let k = 0; k < 2; k++) this.particles.emit('spray', tip.x + hz * side * 1.3 + hx * k, water + 0.2, tip.z - hx * side * 1.3 + hz * k, hx * 2.2 + hz * side * (1.6 + k), 1.4 + 2.2 * power, hz * 2.2 - hx * side * (1.6 + k), 0.5 + 0.5 * power, 0.9, 1.3 + 0.4 * k, 0.5);
+      } else {
+        disturbance.press(tip.x, tip.z, 1.5, 1.5, hx, hz, 0.9, 0.6, true);
+        this.particles.emit('dust', tip.x + hz * side, ground + 0.3, tip.z - hx * side, hx * 1.2 + hz * side, 0.5 + 0.6 * power, hz * 1.2 - hx * side, 0.9, 0.8, 2.6, 0.45);
+      }
+    });
+  }
+  private stride = 0;
   update(dt: number, playerVelocity: Vector3): void {
-    this.velocity.copy(playerVelocity);
+    this.velocity.copy(playerVelocity); if (dt > 0) this.drag();
     windState.gustRadius += this.gustSpeed * dt; windState.gustAmplitude *= Math.exp(-dt * (this.gustSpeed > 40 ? 0.38 : 1.1));
     if (windState.gustAmplitude < 0.02) windState.gustAmplitude = 0;
   }

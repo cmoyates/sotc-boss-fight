@@ -66,6 +66,6 @@ export const globals = {
   uTrampleArea: uniform(new Vector4(0, 0, 64, 384)),
   uPlayerPosition: uniform(new Vector3(0, -1000, 0)),
   /** 1 while the camera has to look at the Ringer through a part of the creature. */
-  uSeeThrough: uniform(0),
+  uSeeThrough: uniform(0), uHolding: uniform(1),
 };
 export type Globals = typeof globals;
