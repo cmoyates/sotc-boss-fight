@@ -55,12 +55,15 @@ damped by `footing`. They dangle only where nothing is in reach, or in a violent
 lying beside its hold is swung under it. Mantles and lips test the way first (`clearWay`), and `keepVaultClear` bends it outwards while
 it happens. `keepBodyClear` does the same for the drawn hood, chest and hips under roofs and in cracks. Who pushes against a refused way
 for most of a second is let through if it is less than half a metre deep, so that nobody is stuck: this is the one place that may clip.
+Limbs that no hold guides (scrambles, swings, hurdles) are pushed out of the rock at end and joint by `keepLimbOut`, never faster than 4 m/s,
+because the nearest way out can change sides from one frame to the next.
 
 **Checks.** `tests/player/contacts.ts` climbs the real creature from many places and measures the drawn bones against the drawn rock:
 way per hold, gap, sinking, stretched bones, limbs in the air, slow drifts (`creeps`), joints that leave their path (`jumps`), body and
 knees inside the rock. `contacts.test.ts` holds it to 1 mm, 2 cm and turns that alternate, and
 draws single steps in forty slow slices to catch anything out of order. `tools/scenarios/player-close.ts` runs the same meter in the
-game, from three metres away.
+game, from three metres away. `course.test.ts` runs wall runs, mantles, low walls and steps on the playground: nothing in the wall, the
+hand held while the body goes over, no drawn drift from the simulated body, and the key beside the head.
 
 ## The rest
 
@@ -69,4 +72,7 @@ game, from three metres away.
 - **Drawing**: both hands on the key, feet braced; each heave comes from the legs and back. On a floor the feet stand instead.
 - **Crawler** (`crawl.ts`): the climb rolls a small ball over the surface, so edges, creases and joints between parts need no special
   cases.
+- **Over things**: a vault's movement comes from its path alone, so nothing adds the body's own speed on top. Low walls taken at a run are
+  hurdled (`HURDLE_*`): the leading leg goes over, the trailing one follows, no hand down. Slower or higher, a hand takes the edge.
+- **Key**: it hangs across the back and turns about its ring so that the shaft passes the hood on the right, however the head turns.
 - **Run**: the body is upright, arms swing from the shoulder with soft elbows, and the crouch spring takes every landing.
