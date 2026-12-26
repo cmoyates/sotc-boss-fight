@@ -10,14 +10,15 @@ import { Sky } from './sky';
 import { COMPOSITE, VOLUME } from './passes/air';
 import { COPY } from './passes/copy';
 import { BLOOM_DOWN, BLOOM_UP, EXPOSURE, FINAL } from './passes/lens';
+import { Motion } from './passes/motion';
 import { BODY_COUNT, OCCLUSION, OCCLUSION_BLUR } from './passes/occlusion';
-import { CARRY, TEMPORAL } from './passes/temporal';
+import { TEMPORAL } from './passes/temporal';
 
 export { BODY_COUNT };
 
 const halton = (index: number, base: number) => { let f = 1, r = 0; for (let i = index; i > 0; i = Math.floor(i / base)) { f /= base; r += f * (i % base); } return r; };
 
-export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; reflections: boolean; grain: number }
+export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; reflections: boolean; grain: number; motionBlur: number }
 
 export class Pipeline {
   /** Opaque world. */
@@ -28,7 +29,7 @@ export class Pipeline {
   readonly effectScene = new Scene();
   readonly shadows = new Shadows();
   readonly sky: Sky;
-  readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1 };
+  readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1, motionBlur: 0 };
   /** Saturation, contrast, warmth of the highlights, light from the eye. */
   readonly grade = new Vector4(1.17, 1.18, 1, 0);
   fade = 1; /** Lids closing over the picture, 0 open to 1 shut. */ lids = 0; exposureBias = 0.25;
@@ -51,13 +52,13 @@ export class Pipeline {
   private occlusionA!: WebGLRenderTarget; private occlusionB!: WebGLRenderTarget; private volume!: WebGLRenderTarget;
   private history!: WebGLRenderTarget[]; private bloomDown!: WebGLRenderTarget[]; private bloomUp!: WebGLRenderTarget[];
   private readonly exposure: WebGLRenderTarget[];
+  private readonly motion = new Motion();
   private readonly passes;
   /** The creature's large bones as capsules: from and radius, to and half length. */
   readonly bodyFrom = new Float32Array(BODY_COUNT * 4).fill(-1e4); readonly bodyTo = new Float32Array(BODY_COUNT * 4).fill(-1e4);
   private frame = 0; private reset = true;
   private readonly unjittered = new Matrix4(); private readonly jittered = new Matrix4();
   private readonly mirrorCamera = new PerspectiveCamera();
-  private readonly drawSize = { width: 0, height: 0 };
 
   constructor(readonly renderer: WebGLRenderer) {
     renderer.autoClear = false; renderer.info.autoReset = false;
@@ -69,12 +70,12 @@ export class Pipeline {
       blur: pass(OCCLUSION_BLUR, { uSource: { value: null }, uDirection: { value: [0, 0] } }),
       volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise, uValleyScale: this.uValleyScale, uValleyRelief: this.uValleyRelief }),
       composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),
-      temporal: pass(TEMPORAL, { uHistory: { value: null }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
+      temporal: pass(TEMPORAL, { uHistory: { value: null }, uJitter: { value: [0, 0] }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
       down: pass(BLOOM_DOWN, { uSource: { value: null }, uTexel: { value: [0, 0] }, uFirst: { value: 0 } }),
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
       exposure: pass(EXPOSURE, { uSource: { value: null }, uPrevious: { value: null }, uRate: { value: 0.02 } }),
-      copy: pass(COPY), carry: pass(CARRY, { uSource: { value: null } }),
-      final: pass(FINAL, { uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uLids: { value: 0 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
+      copy: pass(COPY),
+      final: pass(FINAL, { ...this.motion.uniforms, uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uLids: { value: 0 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
     };
     const tiny = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
     this.exposure = [tiny(), tiny()];
@@ -84,11 +85,12 @@ export class Pipeline {
   resize(width: number, height: number, pixelRatio: number): void {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height);
-    this.drawSize.width = Math.round(width * pixelRatio); this.drawSize.height = Math.round(height * pixelRatio);
+    const outputWidth = Math.max(1, Math.floor(width * pixelRatio)), outputHeight = Math.max(1, Math.floor(height * pixelRatio));
     const w = Math.max(2, Math.round((width * pixelRatio * this.settings.renderScale) / 2) * 2), h = Math.max(2, Math.round((height * pixelRatio * this.settings.renderScale) / 2) * 2);
-    if (w === this.width && h === this.height) return;
-    const sameShape = this.history && !this.reset && Math.abs((w * this.height) / (h * this.width) - 1) < 0.01, before = this.history;
+    const resizeHistory = this.history?.[0]?.width !== outputWidth || this.history[0]!.height !== outputHeight;
+    if (w === this.width && h === this.height && !resizeHistory) return;
     this.width = w; this.height = h;
+    this.motion.resize(w, h);
     for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.volume, ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
     const colour = (tw: number, th: number, extra = {}) => new WebGLRenderTarget(tw, th, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, ...extra });
     this.main = new WebGLRenderTarget(w, h, { count: 2, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
@@ -98,11 +100,15 @@ export class Pipeline {
     this.reflection = new WebGLRenderTarget(w / 2, h / 2, { count: 2, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
     this.reflection.textures[0]!.minFilter = LinearMipmapLinearFilter; this.reflection.textures[0]!.generateMipmaps = true;
     const small = { type: UnsignedByteType, format: RGFormat }; this.occlusionA = colour(w / 2, h / 2, small); this.occlusionB = colour(w / 2, h / 2, small);
-    this.volume = colour(w / 2, h / 2); this.history = [colour(w, h), colour(w, h)];
+    this.volume = colour(w / 2, h / 2);
     this.bloomDown = []; this.bloomUp = [];
     for (let i = 1; i <= 6; i++) { const bw = Math.max(2, w >> i), bh = Math.max(2, h >> i); this.bloomDown.push(colour(bw, bh)); if (i < 6) this.bloomUp.push(colour(bw, bh)); }
-    if (sameShape) { const latest = (this.frame + 1) & 1; this.passes.carry.uniforms.uSource!.value = before![latest]!.texture; this.passes.carry.render(this.renderer, this.history[latest]!); } else this.reset = true;
-    before?.forEach((old) => old.dispose());
+    // A render-scale change keeps the display-sized history intact.
+    if (resizeHistory) {
+      this.history?.forEach(old => old.dispose());
+      this.history = [colour(outputWidth, outputHeight), colour(outputWidth, outputHeight)];
+      this.reset = true;
+    }
     globals.uResolution.value.set(w, h);
     this.frameUniforms.uPixelScale.value = h / 900;
   }
@@ -161,18 +167,20 @@ export class Pipeline {
     const current = this.history[this.frame & 1]!, previous = this.history[(this.frame + 1) & 1]!;
     u.uColor.value = this.composite.texture;
     p.temporal.uniforms.uHistory!.value = previous.texture; p.temporal.uniforms.uReset!.value = this.reset ? 1 : 0; p.temporal.uniforms.uTexel!.value = texel;
+    p.temporal.uniforms.uJitter!.value = [0.5 * jitterX, 0.5 * jitterY];
     p.temporal.render(r, current);
+    this.motion.render(r, this.main, dt, this.settings.motionBlur, this.reset);
 
     let source = current;
     this.bloomDown.forEach((target, i) => { p.down.uniforms.uSource!.value = source.texture; p.down.uniforms.uTexel!.value = [1 / source.width, 1 / source.height]; p.down.uniforms.uFirst!.value = i === 0 ? 1 : 0; p.down.render(r, target); source = target; });
     for (let i = this.bloomUp.length - 1; i >= 0; i--) { const target = this.bloomUp[i]!; p.up.uniforms.uSource!.value = source.texture; p.up.uniforms.uBase!.value = this.bloomDown[i]!.texture; p.up.uniforms.uTexel!.value = [1 / source.width, 1 / source.height]; p.up.render(r, target); source = target; }
     const exposureNow = this.exposure[this.frame & 1]!, exposureBefore = this.exposure[(this.frame + 1) & 1]!;
-    p.exposure.uniforms.uSource!.value = this.bloomDown[4]!.texture; p.exposure.uniforms.uPrevious!.value = exposureBefore.texture; p.exposure.uniforms.uRate!.value = this.reset ? 1 : 1 - Math.exp(-dt * 1.1);
+    p.exposure.uniforms.uSource!.value = this.bloomDown[4]!.texture; p.exposure.uniforms.uPrevious!.value = exposureBefore.texture; p.exposure.uniforms.uRate!.value = this.reset ? 1 : Math.min(0.1, Math.max(0, dt));
     p.exposure.render(r, exposureNow);
 
     u.uColor.value = current.texture;
     const final = p.final.uniforms;
-    final.uBloom!.value = this.bloomUp[0]!.texture; final.uExposure!.value = exposureNow.texture; final.uTexel!.value = texel; final.uFade!.value = this.fade; final.uLids!.value = this.lids; final.uExposureBias!.value = this.exposureBias; final.uGrain!.value = this.settings.grain;
+    final.uBloom!.value = this.bloomUp[0]!.texture; final.uExposure!.value = exposureNow.texture; final.uTexel!.value = [1 / current.width, 1 / current.height]; final.uFade!.value = this.fade; final.uLids!.value = this.lids; final.uExposureBias!.value = this.exposureBias; final.uGrain!.value = this.settings.grain;
     p.final.render(r, null);
 
     globals.uPreviousViewProjection.value.copy(this.unjittered);

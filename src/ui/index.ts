@@ -5,6 +5,7 @@ export type {
   FilmGrainMotion,
   GameSettings,
   HoldOrToggle,
+  MotionBlur,
   QualityPreset,
   SettingsChangeEvent,
   SettingsListener,

@@ -1,5 +1,5 @@
 import type { InputDevice, MenuNavAction } from '../input';
-import type { AutoAlignMode, FilmGrainMotion, GameSettings, HoldOrToggle, QualityPreset, SettingsStore } from './settings';
+import type { AutoAlignMode, FilmGrainMotion, GameSettings, HoldOrToggle, MotionBlur, QualityPreset, SettingsStore } from './settings';
 import './pauseMenu.css';
 
 export type PauseSection = 'resume' | 'controls' | 'sound' | 'camera' | 'picture' | 'restart';
@@ -204,6 +204,16 @@ const PICTURE_ROWS: ReadonlyArray<RowSpec> = [
     max: 1.0,
     step: 0.05,
     format: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    kind: 'choice',
+    key: 'motionBlur',
+    label: 'Motion Blur',
+    choices: [
+      { value: 'off' satisfies MotionBlur, label: 'Off' },
+      { value: 'low' satisfies MotionBlur, label: 'Low' },
+      { value: 'full' satisfies MotionBlur, label: 'Full' },
+    ],
   },
   {
     kind: 'choice',
