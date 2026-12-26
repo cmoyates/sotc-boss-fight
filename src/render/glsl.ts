@@ -82,7 +82,7 @@ struct Surface {
 Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; return s; }
 vec3 ambientLight(vec3 n) {
   vec4 dome = textureLod(uIrradiance, vec2(atan(n.z, n.x) / (2.0 * PI) + 0.5, acos(clamp(n.y, -1.0, 1.0)) / PI), 0.0);
-  vec3 sky = mix(dome.rgb, luminance(dome.rgb) * vec3(1.06, 1.0, 0.90), 0.25); // the lit walls of the valley answer the blue
+  vec3 sky = mix(dome.rgb, luminance(dome.rgb) * vec3(1.06, 1.0, 0.90), 0.25 - 0.15 * saturate(n.y)); // the lit walls of the valley answer the blue
   return (sky + uGroundBounce * dome.a) * uAmbientScale;
 }
 float ggxD(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d + 1e-6); }

@@ -43,6 +43,12 @@ void addBeds(inout Beds beds, vec3 p, vec3 px, vec3 py, vec2 w, float tile, floa
   vec2 ga = a.rg * 2.0 - 1.0, gb = b.rg * 2.0 - 1.0; ga /= sqrt(max(1.0 - dot(ga, ga), 0.12)); gb /= sqrt(max(1.0 - dot(gb, gb), 0.12));
   beds.tilt += (vec3(0.0, ga.y, ga.x) * w.x + vec3(gb.x, gb.y, 0.0) * w.y) * strength * share; beds.height += dot(vec2(a.b, b.b), w) * share; beds.open += dot(vec2(a.a, b.a), w) * share; beds.share += share;
 }
+/** Upright joints part a face into towers. xy = the way this one is turned, z = nearness to the joint. */
+vec3 towers(vec2 p) {
+  vec2 i = floor(p), f = fract(p), turned = vec2(0.0); float first = 9.0, second = 9.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 o = vec2(x, y), d = o + 0.15 + 0.7 * hash22(i + o) - f; float away = dot(d, d); if (away < first) { second = first; first = away; turned = hash22(i + o + 7.7) - 0.5; } else second = min(second, away); }
+  return vec3(turned, 1.0 - smoothstep(0.0, 0.10, sqrt(second) - sqrt(first)));
+}
 void surface(inout Surface s, vec3 world, vec3 view) {
   vec2 xz = world.xz; float distanceToEye = distance(uCameraPosition, world); bool core = insideCore(xz); vec3 px = dFdx(world), py = dFdy(world);
   vec4 lie = terrainLie(xz, clamp(log2(distanceToEye / 140.0), 0.0, 5.0)); vec3 n = normalize(vec3(-lie.x, 1.0, -lie.y)); vec4 splat = terrainSplat(xz); float grade = length(lie.xy), hollow = lie.b + 1.3 * lie.a;
@@ -56,21 +62,25 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 rp = world; rp.y += dot(xz, vec2(0.10, -0.06)) + (broad.a - 0.5) * 9.0 + remote * (folded.a - 0.5) * 150.0; vec2 upright = pow(abs(n.xz) + 1e-3, vec2(6.0)); upright /= upright.x + upright.y;
   Beds beds = Beds(vec3(0.0), 0.0, 0.0, 0.0); float scanned = uScanAmount[SCAN_MARBLE_CLIFF_04], bedHeight = 0.5, open = 0.6, steep = smoothstep(0.35, 0.95, grade); vec3 rn = n, rock = vec3(0.3); vec4 grain = vec4(0.5);
   if (rocky) {
-  addBeds(beds, rp, px, py, upright, 410.0, 0.65, smoothstep(300.0, 900.0, distanceToEye) * 1.2); addBeds(beds, rp, px, py, upright, 103.0, 0.75, (1.0 - 0.45 * smoothstep(1200.0, 3500.0, distanceToEye)) * (0.40 + 0.60 * smoothstep(12.0, 70.0, distanceToEye)));
+  addBeds(beds, rp, px, py, upright, 410.0, 0.65, smoothstep(300.0, 900.0, distanceToEye) * mix(1.2, 0.45, scanned)); addBeds(beds, rp, px, py, upright, 103.0, 0.75, (1.0 - 0.45 * smoothstep(1200.0, 3500.0, distanceToEye)) * (0.40 + 0.60 * smoothstep(12.0, 70.0, distanceToEye)) * mix(1.0, 0.4, scanned));
   float broken = 0.45 + 0.75 * smoothstep(0.36, 0.62, broad.b * 0.6 + medium.a * 0.4); // some faces are shattered, others stand massive
   addBeds(beds, rp + 3.1, px, py, upright, 27.0, 0.85 * broken, (1.0 - smoothstep(420.0, 1000.0, distanceToEye)) * (1.0 - 0.65 * scanned)); addBeds(beds, rp + 1.7, px, py, upright, 6.3, 0.80 * broken, (1.0 - smoothstep(50.0, 130.0, distanceToEye)) * (1.0 - scanned)); addBeds(beds, rp + 0.9, px, py, upright, 1.45, 0.45, 0.7 * broken * (1.0 - smoothstep(9.0, 26.0, distanceToEye)) * (1.0 - scanned));
   bedHeight = beds.height / beds.share; open = beds.open / beds.share; rn = n + beds.tilt * mix(0.35, 1.0, steep);
   vec2 skin = fine.rg * 2.0 - 1.0; if (near > 0.0) grain = textureGrad(uDetail, (upright.x > 0.5 ? rp.zy : rp.xy) * 0.9, (upright.x > 0.5 ? px.zy : px.xy) * 0.9, (upright.x > 0.5 ? py.zy : py.xy) * 0.9); rn += vec3(skin.x, 0.0, skin.y) * (1.0 - steep) * 0.6 + (upright.x > 0.5 ? vec3(0.0, grain.g - 0.5, grain.r - 0.5) : vec3(grain.r - 0.5, grain.g - 0.5, 0.0)) * near * steep * 1.1; rn = normalize(rn);
   // Scanned rock at four sizes: split towers and curtains, blocks and joints, veins, and what a hand would feel.
-  vec3 sides = pow(abs(n), vec3(4.0)); sides /= sides.x + sides.y + sides.z; vec3 leaning = rp + 0.06 * rp.y * vec3(1.0, 0.0, -1.0);
-  Scan tower = scanAround(SCAN_MARBLE_CLIFF_04, 1.0 - smoothstep(900.0, 2400.0, distanceToEye), leaning, px, py, sides, 61.0), block = scanAround(SCAN_MARBLE_CLIFF_03, (1.0 - smoothstep(260.0, 520.0, distanceToEye)) * broken, leaning + 5.0, px, py, sides, 17.0);
+  vec3 sides = pow(abs(n), vec3(4.0)); sides /= sides.x + sides.y + sides.z; vec3 leaning = world + vec3(0.06 * world.y, dot(xz, vec2(0.10, -0.06)) + (broad.a - 0.5) * 2.0, -0.06 * world.y);
+  Scan range = scanAround(SCAN_MARBLE_CLIFF_03, smoothstep(140.0, 420.0, distanceToEye), leaning + 90.0, px, py, sides, 230.0), tower = scanAround(SCAN_MARBLE_CLIFF_04, 1.0 - smoothstep(900.0, 2400.0, distanceToEye), leaning, px, py, sides, 61.0), block = scanAround(SCAN_MARBLE_CLIFF_03, (1.0 - smoothstep(260.0, 520.0, distanceToEye)) * broken, leaning + 5.0, px, py, sides, 17.0);
   Scan vein = scanAround(SCAN_MARBLE_CLIFF_05, 1.0 - smoothstep(70.0, 150.0, distanceToEye), rp, px, py, sides, 5.3), skinned = scanAround(SCAN_WORN_ROCK_NATURAL_01, 1.0 - smoothstep(18.0, 40.0, distanceToEye), rp, px, py, sides, 2.1);
-  vec3 rockTint = tower.tint * mix(vec3(1.0), block.tint, 0.8) * vein.tint * skinned.tint; rockTint = max(mix(vec3(luminance(rockTint)), rockTint, 0.5), 0.22); rn = normalize(rn + tower.tilt * 0.9 + block.tilt * 0.9 + vein.tilt * 0.7 + skinned.tilt * 0.7);
-  bedHeight = clamp(bedHeight + (tower.height - 0.5) * 0.35 + (block.height - 0.5) * 0.5 + (vein.height - 0.5) * 0.2, 0.0, 1.0); open *= mix(1.0, tower.open * block.open * vein.open, 0.8);
+  vec3 rockTint = mix(vec3(1.0), range.tint, 0.6) * tower.tint * mix(vec3(1.0), block.tint, 0.8) * vein.tint * skinned.tint; rockTint = max(mix(vec3(luminance(rockTint)), rockTint, 0.5), 0.22); rn = normalize(rn + range.tilt * 1.0 + tower.tilt * 0.9 + block.tilt * 0.9 + vein.tilt * 0.7 + skinned.tilt * 0.7);
+  bedHeight = clamp(bedHeight + (range.height - 0.5) * 0.4 + (tower.height - 0.5) * 0.35 + (block.height - 0.5) * 0.5 + (vein.height - 0.5) * 0.2, 0.0, 1.0); open *= mix(1.0, range.open * tower.open * block.open * vein.open, 0.8);
   float bedTone = textureGrad(uDetail, vec2(rp.y * 0.013, 0.27 + 0.0011 * (rp.x + rp.z)), vec2(px.y * 0.013, 0.0), vec2(py.y * 0.013, 0.0)).a; rock = mix(vec3(0.275, 0.262, 0.240), vec3(0.420, 0.368, 0.290), smoothstep(0.25, 0.72, bedTone * 0.55 + broad.a * 0.45)); rock *= 0.62 + 0.72 * bedHeight;
+  if (steep > 0.0) {
+    vec2 bent = xz + world.y * vec2(0.11, -0.08) + 7.0 * (broad.ab - 0.5) + 2.0 * (medium.ab - 0.5); vec3 large = towers(bent / 38.0), small = towers(bent / 11.0 + 4.7); float fewer = 1.0 - smoothstep(300.0, 700.0, distanceToEye), upClose = smoothstep(8.0, 40.0, distanceToEye);
+    rn = normalize(rn + steep * upClose * (vec3(large.x, 0.0, large.y) * 0.95 + vec3(small.x, 0.0, small.y) * 0.6 * fewer)); open *= 1.0 - steep * upClose * max(0.6 * large.z, 0.45 * small.z * fewer); rock *= 1.0 + 0.16 * steep * upClose;
+  }
   // Rain draws dark curtains down the faces; what it cannot reach stays pale and warm.
   float strike = upright.x > 0.5 ? xz.y : xz.x; vec2 across = upright.x > 0.5 ? vec2(px.z, py.z) : vec2(px.x, py.x); float curtain = textureGrad(uDetail, vec2(strike * 0.034 + 0.2 * bedTone, rp.y * 0.0042), vec2(across.x * 0.034, px.y * 0.0042), vec2(across.y * 0.034, py.y * 0.0042)).a * 0.6 + textureGrad(uDetail, vec2(strike * 0.17, rp.y * 0.011 + 0.4), vec2(across.x * 0.17, px.y * 0.011), vec2(across.y * 0.17, py.y * 0.011)).a * 0.4; rock = mix(rock, rock * vec3(0.50, 0.49, 0.48), smoothstep(0.46, 0.66, curtain) * steep * 0.75);
-  rock = mix(rock, vec3(0.36, 0.265, 0.155), smoothstep(0.58, 0.74, 1.0 - curtain) * steep * 0.30); rock *= mix(mix(0.36, 0.62, remote), 1.0, smoothstep(0.18, 0.55, open)); rock = mix(rock, vec3(0.52, 0.475, 0.39), smoothstep(0.66, 0.88, open) * 0.45); rock *= mix(0.72 + 0.56 * mix(fine.b, grain.b, steep), 1.0, scanned) * rockTint;
+  rock = mix(rock, vec3(0.36, 0.265, 0.155), smoothstep(0.58, 0.74, 1.0 - curtain) * steep * 0.30); rock *= mix(mix(0.46, 0.62, remote), 1.0, smoothstep(0.16, 0.55, open)); rock = mix(rock, vec3(0.52, 0.475, 0.39), smoothstep(0.66, 0.88, open) * 0.45); rock *= mix(0.72 + 0.56 * mix(fine.b, grain.b, steep), 1.0, scanned) * rockTint;
   }
 
   // The stone breaks through at its high spots first.
@@ -98,7 +108,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 ground = mix(soil, grassMass, coverMask * mix(0.55, 1.0, grassFar)); ground = mix(ground, mix(scree, ground, core ? 0.45 : 0.25), screeAmount * mix(0.6, 1.0, grassFar));
   // Wet sand and paving.
   float beach = smoothstep(1.9, 0.6, world.y + (medium.b - 0.5) * 1.1) * step(-3.0, world.y); // the lake leaves pale silt where it has stood
-  float sandAmount = smoothstep(0.30, 0.70, max(splat.a, beach) + (medium.b - 0.5) * 0.35); vec3 sand = mix(vec3(0.395, 0.350, 0.270), vec3(0.300, 0.272, 0.218), medium.a) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); } float shoreline = world.y + (medium.b - 0.5) * 0.10, wet = smoothstep(0.12, 0.05, shoreline) * step(-3.0, world.y), damp = smoothstep(0.42, 0.10, shoreline) * step(-3.0, world.y);
+  float sandAmount = smoothstep(0.30, 0.70, max(splat.a, beach) + (medium.b - 0.5) * 0.35); vec3 sand = mix(mix(vec3(0.395, 0.350, 0.270), vec3(0.300, 0.272, 0.218), medium.a), mix(vec3(0.560, 0.530, 0.475), vec3(0.455, 0.430, 0.390), medium.a), beach) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); } float shoreline = world.y + (medium.b - 0.5) * 0.06, wet = smoothstep(0.065, 0.02, shoreline) * step(-3.0, world.y), damp = smoothstep(0.22, 0.05, shoreline) * step(-3.0, world.y);
   ground = mix(ground, sand, sandAmount * 0.85);
   float turf = ledge * rockAmount; ground = mix(ground, mix(rock, meadow * 0.62, ledge * 0.85), rockAmount);
   // Peaks go pale.
