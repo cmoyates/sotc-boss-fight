@@ -21,6 +21,7 @@ import { remember } from './memory';
 import { PracticeStay } from './practice';
 import { AdaptiveResolution } from './resolution';
 import { Ruin } from './ruin';
+import { Sifting } from './sifting';
 import { Wildlife } from './wildlife';
 
 export const FIXED_STEP = 1 / 120;
@@ -45,7 +46,7 @@ export class Game {
   readonly particles: Particles;
   readonly motes;
   readonly encounter: Encounter;
-  readonly ruin: Ruin;
+  readonly ruin: Ruin; private readonly sifting: Sifting;
   private readonly practice: PracticeStay | null;
   readonly wildlife: Wildlife;
   readonly audio = createAudioEngine(this.events);
@@ -72,6 +73,7 @@ export class Game {
     this.particles = new Particles(pipeline.frameUniforms, (x, z) => physics.terrainHeight(x, z)); this.motes = createMotes(pipeline.frameUniforms);
     pipeline.effectScene.add(this.particles.mesh, this.motes.mesh);
     this.effects = new WorldEffects(this.events, this.stage, this.particles, () => this.creature.view);
+    this.sifting = new Sifting(this.events, this.creature, this.particles);
     this.ruin = new Ruin(this.events, this.stage, this.creature, this.player, this.particles, this.creatureVisual);
     this.practice = options.practiceStay ? new PracticeStay(options.practiceStay, this.creature, this.particles) : null;
     this.encounter = new Encounter(this.events, this.creature, this.player, this.creatureVisual, pipeline, options.places, this.practice, this.ruin);
@@ -93,7 +95,7 @@ export class Game {
   private audioAsked = false; private leaving = false;
   private wakeAudio(): void { this.audioAsked = true; void this.audio.unlock().catch((error: unknown) => console.warn('sound is unavailable', error)); }
 
-  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); this.ruin.prepare(this.stage.data.placements); this.wildlife.prepare(this.options.roosts ?? []); this.practice?.show(this.creatureVisual, this.stage.pipeline.scene, this.stage.pipeline.shadows); }
+  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); this.ruin.prepare(this.stage.data.placements); this.sifting.prepare(); this.wildlife.prepare(this.options.roosts ?? []); this.practice?.show(this.creatureVisual, this.stage.pipeline.scene, this.stage.pipeline.shadows); }
 
   get camera(): PerspectiveCamera { return this.freeCamera ?? this.rig.camera; }
 
@@ -153,7 +155,7 @@ export class Game {
     if (this.rig.photoMode) this.rig.updatePhoto(realDelta, this.lookInput); else if (dt > 0) this.rig.update(dt, this.lookInput, this.player.view, this.creature.view);
     this.lookInput.lookX = this.lookInput.lookY = 0;
     this.encounter.render(dt, this.stage.pipeline.sky);
-    this.effects.update(dt, this.player.view.velocity);
+    this.effects.update(dt, this.player.view.velocity); this.sifting.update(dt, this.camera.position);
     this.ruin.render(alpha);
     const camera = this.camera; camera.updateMatrixWorld();
     this.wildlife.render(alpha, camera.position);
