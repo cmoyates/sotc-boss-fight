@@ -1154,6 +1154,7 @@ export class PlayerAnimator {
   /** Runs the planner on this frame's wishes, then puts arms and legs exactly where it says. */
   private hold(dt: number, velocity: Vector3, lagLimit: number, beat: number, sudden: boolean): void {
     const { planner, rig } = this;
+    planner.drift.copy(this.rootOffset).negate();
     planner.update(dt, velocity, this.body.frame, lagLimit, beat, sudden);
     this.body.heldBack = planner.strain;
     for (const s of [0, 1] as const) {

@@ -104,6 +104,8 @@ export class HoldPlanner {
   readonly up = new Vector3(0, 1, 0);
   private count(_what: string): void {}
   private readonly candidates: Candidate[] = Array.from({ length: 14 }, () => ({ score: 0, point: new Vector3(), normal: new Vector3(), frame: null, material: 'stone' as SurfaceMaterial }));
+  /** What is left of an offset that is dying away: the body will drift by about this much on its own. */
+  readonly drift = new Vector3();
   private readonly velocity = new Vector3();
 
   constructor(readonly rig: Rig, readonly world: PhysicsWorld, readonly matrixOf: (frame: MovingFrame) => Matrix4, readonly minimumGrip: number) {}
@@ -261,7 +263,7 @@ export class HoldPlanner {
     if (wasFree && limb.weight <= 0) { // taken from the pose as it is drawn
       const bone = HELD_BONE[i]; limb.worldPosition.copy(this.rig.position[bone]!); limb.worldRotation.copy(this.rig.rotation[bone]!); limb.worldNormal.copy(this.wishes[i].normal);
     }
-    const frameBefore = limb.frame; let found = this.search(i, duration, 1); if (!found) found = this.search(i, duration, WIDE);
+    const frameBefore = limb.frame; let found = this.search(i, duration, 1); if (!found) found = this.search(i, duration, WIDE) || this.search(i, duration, 1.3, true);
     this.count((i < 2 ? 'hand ' : 'foot ') + (found ? 'start' : 'none') + (wasFree ? ' free' : ''));
     if (!found) { limb.wait = wasFree ? 0.09 : 0.14; return false; }
     // `search` has already written the new hold; the start still belongs to the old rock.
@@ -273,13 +275,17 @@ export class HoldPlanner {
   // ---------------------------------------------------------------- finding a hold
 
   /** Everything here is in simulated space, where the colliders are. Writes the hold into the limb. */
-  private search(i: LimbIndex, seconds: number, spread: number): boolean {
+  private search(i: LimbIndex, seconds: number, spread: number, close = false): boolean {
     const wish = this.wishes[i], limb = this.limbs[i], isHand = i < 2, sibling = this.limbs[(i ^ 1) as LimbIndex], list = isHand ? HAND_SEARCH : FOOT_SEARCH;
-    homeS.copy(wish.home).addScaledVector(this.velocity, seconds * 0.85).applyMatrix4(toSimulation); normalS.copy(wish.normal).transformDirection(toSimulation); aheadS.copy(wish.ahead).transformDirection(toSimulation);
+    const settled = 1 - Math.exp(-7 * seconds);
+    homeS.copy(wish.home).addScaledVector(this.velocity, seconds * 0.85).addScaledVector(this.drift, settled).applyMatrix4(toSimulation); normalS.copy(wish.normal).transformDirection(toSimulation); aheadS.copy(wish.ahead).transformDirection(toSimulation);
     outwardS.copy(wish.outward).transformDirection(toSimulation); leadS.copy(wish.lead); const lead = leadS.length(); if (lead > 1e-4) leadS.transformDirection(toSimulation).multiplyScalar(lead);
     // The body will have moved on by the time the limb arrives, less what its limbs hold back.
-    rootS.copy(this.rig.position[CHAINS[i].root]!).addScaledVector(this.velocity, seconds * 0.85).applyMatrix4(toSimulation);
+    rootS.copy(this.rig.position[CHAINS[i].root]!).addScaledVector(this.velocity, seconds * 0.85).addScaledVector(this.drift, settled).applyMatrix4(toSimulation);
     acrossS.copy(this.up).transformDirection(toSimulation); flatten(acrossS, normalS); if (acrossS.lengthSq() < 0.05) acrossS.copy(aheadS); flatten(acrossS, normalS).normalize();
+    if (close) { // the last resort: whatever lies straight ahead of the shoulder or below the hip
+      homeS.copy(rootS).addScaledVector(acrossS, isHand ? 0.12 : -0.5).addScaledVector(normalS, -0.24).addScaledVector(outwardS, 0.08); leadS.set(0, 0, 0);
+    }
     const siblingHolds = sibling.state !== Hold.Free; if (siblingHolds) { otherS.copy(sibling.point); if (sibling.frame) otherS.applyMatrix4(sibling.frame.matrix); }
     const longest = isHand ? ARM * 0.95 + 0.02 : LEG * 0.93, shortest = isHand ? 0.24 : 0.36;
     let count = 0, edge = wish.edge;
@@ -411,7 +417,7 @@ export class HoldPlanner {
   /** The body went another way: the landing moves while there is still time. */
   private keepLandingInReach(i: LimbIndex, limb: HeldLimb): void {
     if (limb.progress > 0.99 || limb.retargets > 2) { if (limb.progress < 1) return; }
-    const left = (1 - limb.progress) * limb.duration, root = v4.copy(this.rig.position[CHAINS[i].root]!).addScaledVector(this.velocity, left * 0.8);
+    const left = (1 - limb.progress) * limb.duration, root = v4.copy(this.rig.position[CHAINS[i].root]!).addScaledVector(this.velocity, left * 0.8).addScaledVector(this.drift, 1 - Math.exp(-7 * left));
     v0.copy(limb.position); handS.copy(limb.rotation); v1.copy(limb.normal); if (limb.frame) this.toWorld(limb.frame, v0, handS, v1);
     if (i >= 2) { this.ankle(v0, handS, limb.heel, v2); v0.copy(v2); }
     const distance = v0.distanceTo(root), limit = i < 2 ? ARM * 0.985 + SHOULDER_GIVE * 0.8 : LEG * 0.98;
