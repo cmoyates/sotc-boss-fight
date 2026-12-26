@@ -28,9 +28,9 @@ void main() {
   vec3 r = hash32(aSeed * 91.7), q = hash32(aSeed * 37.3 + 5.0); const vec3 SPAN = vec3(17.0, 13.0, 17.0); float falling = uRainMotion.z, pace = 0.85 + 0.3 * q.y;
   vec3 p = r * SPAN; p.y -= uRainMotion.x * pace; p.xz += WIND_DIR * uRainMotion.y * (0.9 + 0.2 * q.z); p = mod(p - uCameraPosition + SPAN * 0.5, SPAN) - SPAN * 0.5;
   vec3 centre = uCameraPosition + p, velocity = vec3(WIND_DIR.x, 0.0, WIND_DIR.y) * uWindStrength * falling * mix(3.5, 7.5, uRainMotion.w) + vec3(0.0, -9.5 * pace * falling - 0.02, 0.0);
-  float eye = length(p), hanging = 1.0 - smoothstep(0.02, 0.35, falling), bead = 0.0036 + 0.0056 * q.x * q.x, streak = length(velocity) * (0.012 + 0.005 * q.y);
+  float eye = length(p), hanging = 1.0 - smoothstep(0.02, 0.35, falling), bead = 0.0042 + 0.0076 * q.x * q.x, streak = length(velocity) * (0.012 + 0.005 * q.y);
   vec3 along = normalize(velocity), side = normalize(cross(p / max(eye, 0.01), along)), over = mix(along, normalize(cross(side, p)), hanging); // both streak and bead must face the lens
-  float halfWidth = mix(0.0017 + 0.0010 * q.x, bead, hanging), halfLength = max(streak * 0.5, halfWidth), least = uPixelAngle * eye * mix(0.62, 0.9, hanging), width = max(halfWidth, least);
+  float halfWidth = mix(0.0017 + 0.0010 * q.x, bead, hanging), halfLength = max(streak * 0.5, halfWidth), least = uPixelAngle * eye * mix(0.62, 1.24, hanging), width = max(halfWidth, least);
   // Keep the lens clear, and leave the air round the climber's body free: they have already walked through it.
   vec2 fromPlayer = centre.xz - uPlayerPosition.xz; bool touching = hanging > 0.0 && dot(fromPlayer, fromPlayer) < 0.12 && abs(centre.y - uPlayerPosition.y - 0.4) < 1.1;
   float fade = smoothstep(0.35, 1.1, eye) * (1.0 - smoothstep(6.5, 8.5, length(p.xz))) * (1.0 - smoothstep(5.0, 6.5, abs(p.y))) * mix(1.0, smoothstep(3.0, 9.0, eye), uShelter); if (touching || fade <= 0.0) width = halfLength = 0.0;
@@ -46,8 +46,18 @@ void main() {
   vec3 air = airColor(normalize(vec3(d.x, 0.45, d.z)), 4.0), glow = uSunColor * shadow * (0.012 + 0.22 * pow(mu, 9.0)); float across = 1.0 - vQuad.x * vQuad.x, ends = 1.0 - vQuad.y * vQuad.y;
   float alpha = across * ends * 0.36 * vDrop.x * mix(0.38, 1.0, smoothstep(0.9, 2.6, eye)); vec3 color = air * 1.22 + glow;
   if (vDrop.y > 0.0) { // Hanging: a lens that holds the valley upside down.
-    float r2 = dot(vQuad, vQuad); vec3 n = vec3(vQuad, sqrt(max(0.0, 1.0 - r2))); vec4 centre = uViewProjection * vec4(vCentre, 1.0); vec2 middle = centre.xy / centre.w * 0.5 + 0.5, through = clamp(middle - vQuad * vec2(0.13, 0.22) * (0.5 + 0.8 * r2), 0.002, 0.998);
-    vec3 scene = textureLod(uColor, through, 0.0).rgb; vec3 bead = scene * mix(1.12, 0.30, smoothstep(0.45, 1.0, r2)) + air * 0.55 * pow(1.0 - n.z, 3.0); vec2 lit = vQuad - normalize(vec2(-0.4, 0.75)) * 0.55; bead += (air * 1.6 + glow * 5.0) * (1.0 - smoothstep(0.0, 0.42, length(lit)));
+    float r2 = dot(vQuad, vQuad);
+    vec4 centre = uViewProjection * vec4(vCentre, 1.0);
+    vec2 middle = centre.xy / centre.w * 0.5 + 0.5;
+    // The streak's local axes rotate as it stops. Keep refraction and the skylight in screen space.
+    vec2 offset = (screen - middle) * uResolution;
+    vec2 disc = offset * (sqrt(r2) / max(0.001, length(offset)));
+    vec2 through = clamp(middle - disc * vec2(0.13, 0.22) * (0.5 + 0.8 * r2), 0.002, 0.998);
+    vec3 scene = textureLod(uColor, through, 0.0).rgb;
+    vec3 bead = scene * mix(1.12, 0.27, smoothstep(0.36, 0.84, r2));
+    bead += air * (0.22 + 0.7 * max(0.0, -disc.y)) * smoothstep(0.40, 0.85, r2);
+    vec2 lit = disc - vec2(-0.24, 0.43);
+    bead += (air * 2.1 + glow * 4.0) * (1.0 - smoothstep(0.0, 0.18, dot(lit, lit)));
     float body = (1.0 - smoothstep(0.63, 1.0, r2)) * vDrop.x; color = mix(color, bead, vDrop.y); alpha = mix(alpha, body, vDrop.y); }
   if (alpha < 0.004) discard; outColor = vec4(color * alpha, alpha);
 }`;
