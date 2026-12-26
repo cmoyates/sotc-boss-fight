@@ -1,0 +1,86 @@
+import { Vector3 } from 'three';
+import type { EventBus, MovingFrame } from '../contracts';
+import type { Creature } from '../creature';
+import type { Player } from '../player';
+import { makeHit } from '../physics/world';
+import type { Stage } from '../world/stage';
+import { createCreatureStrands, snapStrands } from '../world/strands/placement';
+import { Strands, type StrandKind, type StrandSpec } from '../world/strands/strands';
+import { StrandsView } from '../world/strandsView';
+import { Birds } from '../world/wildlife/birds';
+import { createCreatureCapsules } from '../world/wildlife/capsules';
+import { Critters } from '../world/wildlife/critters';
+import { Random } from '../world/wildlife/random';
+import { createCreatureRoosts, createFixedRoosts, snapRoosts, type Roost } from '../world/wildlife/roosts';
+import { WildlifeView } from '../world/wildlifeView';
+
+const CREATURE_STRANDS = 420;
+/** Where the two gate pylons stand, and what hangs on each: kind, amount, height above the ground, length, width. */
+const PYLONS = [[15, -262], [75, -250]] as const;
+const GATE_DRESSING: [kind: StrandKind, amount: number, height: [number, number], length: [number, number], width: [number, number]][] = [
+  ['ribbon', 13, [2.2, 6.5], [1.6, 3.4], [0.09, 0.2]], ['rope', 5, [14, 58], [5, 11], [0.06, 0.12]], ['moss', 9, [6, 50], [0.8, 2.2], [0.25, 0.5]],
+];
+
+const origin = new Vector3(), direction = new Vector3(), hit = makeHit();
+
+/** The small life of the valley and everything that hangs and blows in it. */
+export class Wildlife {
+  birds!: Birds; critters!: Critters; strands!: Strands;
+  private view!: WildlifeView; private strandsView!: StrandsView;
+  private roosts: Roost[] = []; private specs: StrandSpec[] = [];
+  /** Something came loose: look again at what each perch and strand is fixed to. */
+  private loosened = false;
+
+  constructor(private readonly events: EventBus, private readonly stage: Stage, private readonly creature: Creature, private readonly player: Player) {}
+
+  /** After the sculpted meshes have loaded, so that everything sits on the stone that is seen. */
+  prepare(fixedRoosts: ArrayLike<number>[]): void {
+    const { events, stage: { physics, pipeline }, creature } = this, random = new Random(2024), frame = (bone: string): MovingFrame => creature.view.frame(bone);
+    this.roosts = [...createCreatureRoosts(frame, random), ...createFixedRoosts(fixedRoosts)].filter((roost) => snapRoosts([roost], physics) === 1 && roost.normal.y > 0.55);
+    // The body is open work: a strand that finds no stone where it was meant to hang is left out, and another takes its place.
+    const found = createCreatureStrands(frame, Math.round(CREATURE_STRANDS * 1.4), random).filter((spec) => snapStrands([spec], physics) === 1), step = Math.max(1, found.length / CREATURE_STRANDS);
+    for (let i = 0; i < found.length; i += step) this.specs.push(found[Math.floor(i)]!);
+    this.dressGate(random);
+
+    this.birds = new Birds(physics, createCreatureCapsules(frame), this.roosts, { seed: 7 }); this.critters = new Critters(physics); this.strands = new Strands(this.specs, { terrain: physics });
+    this.view = new WildlifeView(this.birds, this.critters, pipeline.shadows); this.strandsView = new StrandsView(this.strands, pipeline.shadows); pipeline.scene.add(this.view.object, this.strandsView.object);
+    this.birds.bind(events); this.critters.bind(events);
+    events.on('creature/stayDrawn', () => { this.loosened = true; }); events.on('world/structureBreak', () => { this.loosened = true; });
+    // The silence may be skipped in development; whatever comes after it is just as empty.
+    events.on('game/stage', ({ stage }) => { if (stage === 'choice') { this.birds.silence(); this.critters.silence(); } });
+  }
+
+  /** Pilgrims' ribbons at the height of raised arms, roots and moss far above them. */
+  private dressGate(random: Random): void {
+    const { physics } = this.stage;
+    for (const [x, z] of PYLONS) for (const [kind, amount, height, length, width] of GATE_DRESSING) for (let placed = 0, attempt = 0; placed < amount && attempt < amount * 8; attempt++) {
+      const angle = random.range(-1.5, 1.5) + (random.chance(0.25) ? Math.PI : 0); direction.set(-Math.sin(angle), 0, -Math.cos(angle)); // mostly the side that faces the valley
+      origin.set(x, physics.terrainHeight(x, z) + random.range(...height), z).addScaledVector(direction, -26); origin.x += random.range(-4, 4);
+      if (!physics.raycast(origin, direction, 30, hit) || hit.frame || hit.normal.y > 0.7 || hit.point.y - physics.terrainHeight(hit.point.x, hit.point.z) < 2) continue;
+      this.specs.push({ kind, frame: null, point: hit.point.clone(), normal: hit.normal.clone(), length: random.range(...length), width: random.range(...width) }); placed++;
+    }
+  }
+
+  /** What was fixed to a plate, a pillar or a lintel that has fallen finds the stone behind it, or is gone. */
+  private refasten(): void {
+    this.loosened = false; const { physics } = this.stage;
+    const holds = ({ point, normal, frame }: { point: Vector3; normal: Vector3; frame: MovingFrame | null }): boolean => {
+      origin.copy(point).addScaledVector(normal, 0.4); direction.copy(normal).negate(); if (frame) { origin.applyMatrix4(frame.matrix); direction.transformDirection(frame.matrix); }
+      return physics.raycast(origin, direction, 0.9, hit) && hit.frame === frame;
+    };
+    this.roosts.forEach((roost, i) => { if (!holds(roost)) this.birds.loseRoost(i); });
+    this.specs.forEach((spec, i) => {
+      if (holds(spec)) return;
+      if (spec.frame && snapStrands([spec], physics) === 1) { spec.point.toArray(this.strands.localPoint, i * 3); spec.normal.toArray(this.strands.localNormal, i * 3); } else this.strandsView.hide(i);
+    });
+  }
+
+  step(dt: number, focus: Vector3): void {
+    if (!this.view) return;
+    if (this.loosened) this.refasten();
+    const { position } = this.player.view;
+    this.view.remember(); this.birds.update(dt, position); this.critters.update(dt, position); this.view.observe(); this.strands.update(dt, focus);
+  }
+
+  render(alpha: number, eye: Vector3): void { if (this.view) { this.view.render(alpha, eye); this.strandsView.render(alpha, eye); } }
+}

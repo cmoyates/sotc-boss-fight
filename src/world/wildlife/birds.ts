@@ -125,6 +125,8 @@ export class Birds {
   private readonly roostNormal: Float64Array;
   private readonly occupant: Int16Array;
   private readonly disturbedUntil: Float64Array;
+  /** Perches that no longer exist. */
+  private readonly lost: Uint8Array;
 
   private readonly flockDirection = new Float64Array(MAX_FLOCKS);
   private readonly flockRadius = new Float64Array(MAX_FLOCKS);
@@ -185,7 +187,7 @@ export class Birds {
 
     const m = (this.roostCount = roosts.length);
     this.roostPoint = new Float64Array(m * 3); this.roostNormal = new Float64Array(m * 3);
-    this.occupant = new Int16Array(m).fill(-1); this.disturbedUntil = new Float64Array(m);
+    this.occupant = new Int16Array(m).fill(-1); this.disturbedUntil = new Float64Array(m); this.lost = new Uint8Array(m);
     roosts.forEach((roost, r) => {
       this.roostFrame.push(roost.frame);
       roost.point.toArray(this.roostPoint, r * 3); roost.normal.toArray(this.roostNormal, r * 3);
@@ -258,6 +260,14 @@ export class Birds {
       }
     }
     if (strength > 0.4 && this.time - this.lastRegroup > 25) this.shuffleFlocks();
+  }
+
+  /** The stone under a perch has gone: whoever sits there leaves at once and nobody comes back to it. Index as given to the constructor. */
+  loseRoost(roost: number): void {
+    if (this.lost[roost]) return;
+    this.lost[roost] = 1;
+    const i = this.occupant[roost];
+    if (i >= 0 && this.mode[i] === M.perched && !this.silenced) this.alarm(i, 0, this.p[i * 3], this.p[i * 3 + 1] - 3, this.p[i * 3 + 2], 1);
   }
 
   /** The end: rise, circle once very high, leave to the south. Irreversible. */
@@ -499,7 +509,7 @@ export class Birds {
         this.settled[i] = 1;
         this.roostVelocity[last] = fx; this.roostVelocity[last + 1] = fy; this.roostVelocity[last + 2] = fz;
       }
-      const dangerous = this.shake[i] > 6 || (player !== null && Math.hypot(player.x - this.rx, player.y - this.ry, player.z - this.rz) < 10);
+      const dangerous = this.shake[i] > 6 || this.lost[roost] === 1 || (player !== null && Math.hypot(player.x - this.rx, player.y - this.ry, player.z - this.rz) < 10);
       if (dangerous) { this.disturbedUntil[roost] = this.time + 10; this.abortLanding(i, random.range(5, 12)); tx = v[o]; ty = 2; tz = v[o + 2]; }
       else if (mode === M.approach) {
         // Come in from downwind and from the open side, a little high.
@@ -891,7 +901,7 @@ export class Birds {
     // Prefer the old place, then a handful of random free ones.
     for (let attempt = 0; attempt < 8; attempt++) {
       const roost = attempt === 0 && this.roostOf[i] >= 0 ? this.roostOf[i] : random.integer(0, this.roostCount - 1);
-      if (roost < 0 || this.occupant[roost] >= 0 || this.disturbedUntil[roost] > this.time) continue;
+      if (roost < 0 || this.occupant[roost] >= 0 || this.disturbedUntil[roost] > this.time || this.lost[roost]) continue;
       this.roostOf[i] = roost; this.occupant[roost] = i;
       this.roostTransform(roost, 0, 0, 0);
       const x = WIND_DIRECTION.x * 0.5 * windState.strength + this.nx * 1.8 + random.range(-0.3, 0.3);

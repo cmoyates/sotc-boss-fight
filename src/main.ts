@@ -12,7 +12,7 @@ document.body.prepend(renderer.domElement);
 
 const valley = await loadValley();
 const game = new Game(renderer, valley, {
-  capture, places: { spawn: valley.spawn, spawnYaw: valley.spawnYaw }, circuit: valley.layout.circuit, obstacles: valley.layout.obstacles,
+  capture, places: { spawn: valley.spawn, spawnYaw: valley.spawnYaw }, circuit: valley.layout.circuit, obstacles: valley.layout.obstacles, roosts: valley.layout.birds,
 });
 const frame = (dt: number) => game.frame(dt);
 const ready = game.load();

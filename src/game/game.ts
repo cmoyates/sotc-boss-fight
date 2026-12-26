@@ -17,11 +17,12 @@ import { Stage, type StageData } from '../world/stage';
 import { WorldEffects } from './effects';
 import { Encounter, type Places } from './encounter';
 import { Ruin } from './ruin';
+import { Wildlife } from './wildlife';
 
 export const FIXED_STEP = 1 / 120;
 const MAX_STEPS = 10;
 
-export interface GameOptions { capture: boolean; places: Places; circuit?: number[][]; obstacles?: Obstacle[] }
+export interface GameOptions { capture: boolean; places: Places; circuit?: number[][]; obstacles?: Obstacle[]; roosts?: number[][] }
 
 /** Owns the clock. Everything that simulates advances in 1/120 s steps; everything that is seen is interpolated. */
 export class Game {
@@ -41,6 +42,7 @@ export class Game {
   readonly motes;
   readonly encounter: Encounter;
   readonly ruin: Ruin;
+  readonly wildlife: Wildlife;
   readonly audio = createAudioEngine(this.events);
   /** Development hooks: slow motion, scripted input, a camera the rig does not own. */
   timeScale = 1; autopilot: ((frame: InputFrame, dt: number) => void) | null = null; freeCamera: PerspectiveCamera | null = null;
@@ -66,6 +68,7 @@ export class Game {
     this.effects = new WorldEffects(this.events, this.stage, this.particles, () => this.creature.view);
     this.ruin = new Ruin(this.events, this.stage, this.creature, this.player, this.particles, this.creatureVisual);
     this.encounter = new Encounter(this.events, this.creature, this.player, this.creatureVisual, pipeline, options.places);
+    this.wildlife = new Wildlife(this.events, this.stage, this.creature, this.player);
     this.menu = createPauseMenu({ settings: this.settings, onResume: () => this.setPaused(false), onRestart: () => location.reload() });
     this.input.onPause(() => this.setPaused(!this.paused)); this.input.onDeviceChange((device) => this.menu.setDevice(device));
     this.input.onPhotoToggle(() => this.rig.setPhotoMode(!this.rig.photoMode));
@@ -82,7 +85,7 @@ export class Game {
   private audioAsked = false;
   private wakeAudio(): void { this.audioAsked = true; void this.audio.unlock().catch((error: unknown) => console.warn('sound is unavailable', error)); }
 
-  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); this.ruin.prepare(this.stage.data.placements); }
+  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); this.ruin.prepare(this.stage.data.placements); this.wildlife.prepare(this.options.roosts ?? []); }
 
   get camera(): PerspectiveCamera { return this.freeCamera ?? this.rig.camera; }
 
@@ -118,6 +121,7 @@ export class Game {
     this.creature.step(dt);
     this.ruin.step(dt);
     this.player.step(dt, this.frameInput, this.rig.yaw);
+    this.wildlife.step(dt, this.camera.position);
     this.encounter.step(dt, this.frameInput);
     this.time += dt;
     const p = this.player.view.position;
@@ -143,6 +147,7 @@ export class Game {
     this.effects.update(dt, this.player.view.velocity);
     this.ruin.render(alpha);
     const camera = this.camera; camera.updateMatrixWorld();
+    this.wildlife.render(alpha, camera.position);
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
