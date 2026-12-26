@@ -36,7 +36,7 @@ for asset in catalogue["assets"]:
             assert name in unique or len(idx) < 120000, name
             attrs = np.frombuffer(data, "u1", 4 * n, offset + mesh["attributes"]).reshape(n, 4)
             assert attrs[:, 0].min() < 255 and np.ptp(attrs[:, 1]) > 0 and attrs[:, 3].max() < 12
-assert len(counts) == len(collision) == 51
+assert len(counts) == len(collision) == 71
 print(
     total, "bytes,", len(counts), "pairs, largest repeat", max((counts[k], k) for k in counts.keys() - unique)
 )

@@ -78,28 +78,24 @@ def _tower_eval(p, i):
     stairs = stairs + st_spall
 
     if i == 2:
-        # Course-stepped broken belfry crown (y = 48.96..52.0): one clean stepped height per pier so no floating arch slivers!
-        pier_a = np.rint(a / (pi / 4.0)) * (pi / 4.0)
-        crown_h = 49.6 + np.floor((2.1 + 1.15 * sin(pier_a * 3.0) + 0.55 * cos(pier_a * 5.0)) / 0.72) * 0.72
-        broken_top = y - crown_h + facets(p, scale=0.72, depth=0.20, tilt=0.5, seed=1483)
-        # Open-topped crenellation arches between the 8 piers (u = 0 at bay centers, piers at flanking = 0)
-        arch_cut = mx(arch(flanking, y, 1.32, 50.2), y - 51.9)
-        # Keep openings open to the sky where crown_h < 51.6 so no thin detached arch bridge can float
-        open_slot = mn(arch_cut, np.where(crown_h < 51.6, abs(flanking) - 1.32, 10.0).astype(F))
-        crown_wall = mx(abs(r - 5.38) - 0.85, mx(y - 52.0, -open_slot))
-        crown_wall = crown_wall + ash * 0.80
-        crown = mx(crown_wall, broken_top)
-        crown = mx(crown, mn(-x, 2.47 - abs(z + 1.27)))
-        is_crown_brk = smoothstep(0.12, 0.0, abs(crown - broken_top)) * (broken_top > crown_wall - 0.04) * (y > 49.3)
-        d = mn(mx(d, y - 48.96), mx(crown, 48.4 - y))
+        # Clean platform top at y = 48.96 (the parapet above +48.96 lives in tower_crown so it can collapse!)
+        d = mx(d, y - 48.96)
+        # Subtle pale mortar-bed trace around the parapet ring at y = 48.96, revealed once the crown falls
+        in_gap = mn(-x, 2.47 - abs(z + 1.27))
+        bed_ring = (
+            smoothstep(0.10, 0.0, abs(y - 48.96))
+            * smoothstep(4.45, 4.65, r)
+            * smoothstep(6.28, 6.08, r)
+            * smoothstep(0.0, 0.18, -in_gap)
+        )
         # Tenor's giant handprint depression pressed into the east wall: smooth worn rock inside, cracked around rim
         hp = handprint(p)
         d = carve(d, hp, 0.22)
-        fresh = mx(fresh, is_crown_brk * 0.94)
+        fresh = mx(fresh, bed_ring * 0.62)
 
     whole = mn(d, stairs)
     # Keep flat horizontal stair treads crisp by masking fresh stone to wall/crown/rim
-    d = mx(whole, mx([-1.5, 17.91, 35.91][i] - y, y - [18.06, 36.06, 52.0][i]))
+    d = mx(whole, mx([-1.5, 17.91, 35.91][i] - y, y - [18.06, 36.06, 49.10][i]))
     return d, fresh
 
 
@@ -109,7 +105,7 @@ for i, name in enumerate(["base", "mid", "top"]):
         "tower_" + name,
         lambda p, i=i: _tower_eval(p, i)[0],
         (8.2, 8.2),
-        18 * (i + 1),
+        [18.2, 36.2, 49.5][i],
         "Stack all three at identical origin. Start +Z toward +X. Platform +48.96.",
         voxel=0.092,
         bottom=[-1.5, 17.9, 35.9][i],
@@ -119,6 +115,233 @@ for i, name in enumerate(["base", "mid", "top"]):
         share=0.44,
         single=True,
     )
+
+
+# ------------------------------------------------------------------ Campanile parapet crown & 19 fracture wedge blocks
+# Shared exact SDF for both standing tower_crown and the 19 falling wedge blocks (tower_crown_00..18).
+# Course 0 (y = 48.96..49.88): 9 curved sill wedge blocks around the 300-deg perimeter.
+# Course 1 (y = 49.88..52.15): 7 crenellation pier blocks.
+# Course 2 (y = 50.90..52.15): 3 arch lintel / keystone blocks bridging bays 0, +45, +135 deg.
+
+_CROWN_H_SPLIT = 49.88
+_CROWN_C0_SEAMS = [
+    (-44.0, 1501),
+    (-10.0, 1502),
+    (24.0, 1503),
+    (58.0, 1504),
+    (92.0, 1505),
+    (126.0, 1506),
+    (160.0, 1507),
+    (194.0, 1508),
+]
+_CROWN_C1_SEAMS = [
+    (-11.5, 1521),
+    (11.5, 1522),
+    (33.5, 1523),
+    (56.5, 1524),
+    (123.5, 1525),
+    (146.5, 1526),
+]
+
+# (course, a0_deg, a1_deg, s0_seed_or_None, s1_seed_or_None)
+# None on a boundary seed means that side faces open air (stair gap or open embrasure bay), not a fractured mate.
+_CROWN_BLOCKS = [
+    # Course 0: 9 sill wedge blocks (running bond, staggered against the piers above)
+    (0, -82.0, -44.0, None, 1501),
+    (0, -44.0, -10.0, 1501, 1502),
+    (0, -10.0, 24.0, 1502, 1503),
+    (0, 24.0, 58.0, 1503, 1504),
+    (0, 58.0, 92.0, 1504, 1505),
+    (0, 92.0, 126.0, 1505, 1506),
+    (0, 126.0, 160.0, 1506, 1507),
+    (0, 160.0, 194.0, 1507, 1508),
+    (0, 194.0, 238.0, 1508, None),
+    # Course 1: 7 crenellation piers
+    (1, -82.0, -54.0, None, None),
+    (1, -36.0, -11.5, None, 1521),
+    (1, 11.5, 33.5, 1522, 1523),
+    (1, 56.5, 82.0, 1524, None),
+    (1, 98.0, 123.5, None, 1525),
+    (1, 146.5, 172.0, 1526, None),
+    (1, 188.0, 222.0, None, None),
+    # Course 2: 3 bridged arch lintel / keystone blocks (bays 0, +45, +135 deg)
+    (2, -11.5, 11.5, 1521, 1522),
+    (2, 33.5, 56.5, 1523, 1524),
+    (2, 123.5, 146.5, 1525, 1526),
+]
+
+
+def _crown_h_cut(p):
+    """Shared faceted horizontal mortar-bed cleavage between Course 0 sill and Course 1 piers."""
+    return (p[:, 1] - _CROWN_H_SPLIT) + facets(p, scale=0.65, depth=0.055, tilt=0.32, seed=1491)
+
+
+def _crown_r_cut(p, deg, seed):
+    """Shared faceted radial cleavage plane at azimuth `deg` (positive on the +angle side)."""
+    th = np.radians(deg)
+    c, s = np.float32(np.cos(th)), np.float32(np.sin(th))
+    # Signed distance in the +angle tangent direction: r * sin(a - th)
+    base = p[:, 0] * c - p[:, 2] * s
+    if seed is None:
+        return base
+    return base + facets(p, scale=0.62, depth=0.068, tilt=0.38, seed=seed)
+
+
+def _crown_base_sdf(p):
+    """Standing parapet ring above +48.96, shared verbatim by tower_crown and tower_crown_00..18."""
+    x, y, z = p.T
+    a = np.arctan2(x, z)
+    r = hypot(x, z)
+    flanking = joint(a, pi / 4.0) * 6.0
+
+    # Same ashlar coursing as the campanile shaft below (continuous vertical rhythm)
+    ash, fresh = ashlar(
+        a * 6.15,
+        y,
+        r,
+        course=0.80,
+        length=2.05,
+        joint_w=0.028,
+        depth=0.060,
+        relief=0.024,
+        slip=0.044,
+        chip=0.042,
+        missing=0.0,
+        seed=1409,
+        return_fresh=True,
+    )
+    fresh = fresh * 0.65
+
+    # Course-stepped broken belfry crown heights per bay/pier
+    pier_a = np.rint(a / (pi / 4.0)) * (pi / 4.0)
+    crown_h = 49.6 + np.floor((2.1 + 1.15 * sin(pier_a * 3.0) + 0.55 * cos(pier_a * 5.0)) / 0.72) * 0.72
+    # Slightly raise bridged bays (0, +45, +135 deg) so arch lintels are sturdy ~1.0 m stones, never thin slivers
+    crown_h = np.where(crown_h >= 51.6, mx(crown_h, np.float32(52.10)), crown_h).astype(F)
+    broken_top = y - crown_h + facets(p, scale=0.72, depth=0.18, tilt=0.45, seed=1483)
+
+    # Pointed embrasure arches above the continuous y = 49.84 sill ring
+    arch_cut = mx(mx(arch(flanking, y, 1.24, 50.30), 49.84 - y), y - 51.20)
+    # Bays where crown_h < 51.6 stay open to the sky above the sill
+    open_slot = mn(arch_cut, np.where(crown_h < 51.6, mx(abs(flanking) - 1.24, 49.84 - y), 10.0).astype(F))
+
+    # Parapet ring (r = 5.38 +/- 0.85, y = 48.96..52.20)
+    ring = mx(abs(r - 5.38) - 0.85, mx(48.96 - y, y - 52.20))
+    crown_wall = mx(ring, -open_slot) + ash * 0.78
+    crown = mx(crown_wall, broken_top)
+    # Keep the west stair landing entrance completely clear
+    crown = mx(crown, mn(-x, 2.47 - abs(z + 1.27)))
+
+    # Shared subtle stone wear so standing crown and falling blocks match identically
+    if not draft:
+        near = abs(crown) < 0.35
+        if near.any():
+            crown = crown.copy()
+            crown[near] += 0.18 * damage(p[near], 1499)
+
+    is_top_brk = smoothstep(0.11, 0.0, abs(crown - broken_top)) * (broken_top > crown_wall - 0.04) * (y > 49.6)
+    fresh = mx(fresh, is_top_brk * 0.92)
+    return crown, fresh
+
+
+def _crown_standing_eval(p):
+    """Standing tower_crown: identical geometry with crisp 3.5 cm mortar grooves along the exact fracture seams."""
+    d, fresh = _crown_base_sdf(p)
+    x, y, z = p.T
+    hc = _crown_h_cut(p)
+    # Hairline horizontal bed seam at y ~ 49.88
+    groove = 0.036 * (1.0 - smoothstep(0.0, 0.042, abs(hc)))
+    # Course-0 radial seams (below hc)
+    in_c0 = smoothstep(0.05, -0.05, hc)
+    for deg, seed in _CROWN_C0_SEAMS:
+        th = np.radians(deg)
+        half_side = x * np.sin(th) + z * np.cos(th)
+        rc = _crown_r_cut(p, deg, seed)
+        g = 0.034 * (1.0 - smoothstep(0.0, 0.040, abs(rc))) * smoothstep(0.0, 1.0, half_side) * in_c0
+        groove = mx(groove, g)
+    # Course-1/2 radial seams between piers and arch lintels (above hc)
+    in_c1 = smoothstep(-0.05, 0.05, hc)
+    for deg, seed in _CROWN_C1_SEAMS:
+        th = np.radians(deg)
+        half_side = x * np.sin(th) + z * np.cos(th)
+        rc = _crown_r_cut(p, deg, seed)
+        g = 0.034 * (1.0 - smoothstep(0.0, 0.040, abs(rc))) * smoothstep(0.0, 1.0, half_side) * in_c1
+        groove = mx(groove, g)
+    return d + groove, fresh
+
+
+def _crown_block_eval(p, course, a0_deg, a1_deg, s0, s1):
+    """One of the 19 fractured wedge blocks carved directly from _crown_base_sdf with fresh BONE break faces."""
+    d_base, fresh = _crown_base_sdf(p)
+    hc = _crown_h_cut(p)
+    # Slight 5 mm inset on shared internal cut planes so packed blocks never z-fight on swap
+    eps = np.float32(0.005)
+    # Horizontal split
+    h_side = (hc + eps) if course == 0 else (-hc + eps)
+    # Radial half-plane cuts (keep a0 <= a <= a1)
+    c0 = -_crown_r_cut(p, a0_deg, s0) + (eps if s0 is not None else np.float32(0.0))
+    c1 = _crown_r_cut(p, a1_deg, s1) + (eps if s1 is not None else np.float32(0.0))
+
+    # Track internal cleavage cuts separately so only broken joints (not open-air bay faces) get pale BONE stone
+    internal = h_side
+    if s0 is not None:
+        internal = mx(internal, c0)
+    if s1 is not None:
+        internal = mx(internal, c1)
+    # Also paint the sheared underside bed joint at y = 48.96 for Course 0 blocks
+    if course == 0:
+        bed_cut = 48.96 - p[:, 1]
+        internal = mx(internal, bed_cut)
+
+    all_cuts = mx(h_side, mx(c0, c1))
+    d = mx(d_base, all_cuts)
+    is_brk = smoothstep(0.075, 0.0, abs(d - internal)) * (internal > d_base - 0.03)
+    fresh = mx(fresh, is_brk * 0.96)
+    return d, fresh
+
+
+def _crown_block_bounds(course, a0_deg, a1_deg):
+    """Tight tower-local AABB around one wedge block for crisp, fast Surface Nets baking."""
+    ang = np.radians(np.linspace(a0_deg - 4.0, a1_deg + 4.0, 17))
+    xs = np.concatenate([4.25 * np.sin(ang), 6.55 * np.sin(ang)])
+    zs = np.concatenate([4.25 * np.cos(ang), 6.55 * np.cos(ang)])
+    y0 = 48.55 if course == 0 else 49.45
+    y1 = 50.35 if course == 0 else 52.60
+    pad = 0.35
+    return [float(xs.min() - pad), y0, float(zs.min() - pad)], [float(xs.max() + pad), y1, float(zs.max() + pad)]
+
+
+# Register standing tower_crown
+_crown_part = Part(
+    "tower_crown",
+    lambda p: _crown_standing_eval(p)[0],
+    [-6.9, 48.4, -6.9],
+    [6.9, 52.8, 6.9],
+    0.15 if draft else 0.082,
+    0.22,
+    ao_radius=4.0,
+    paint=fresh_paint(lambda p, n: _crown_standing_eval(p)[1]),
+)
+groups.setdefault("campanile", []).append(_crown_part)
+notes["tower_crown"] = "Standing campanile parapet above +48.96. Stack at tower origin."
+part_options["tower_crown"] = dict(share=0.45, collision_share=0.75, single=True)
+
+# Register the 19 matching fractured wedge blocks (tower_crown_00..18)
+for _bi, (_course, _a0, _a1, _s0, _s1) in enumerate(_CROWN_BLOCKS):
+    _bname = f"tower_crown_{_bi:02d}"
+    _lo, _hi = _crown_block_bounds(_course, _a0, _a1)
+    _bpart = Part(
+        _bname,
+        lambda p, c=_course, a0=_a0, a1=_a1, s0=_s0, s1=_s1: _crown_block_eval(p, c, a0, a1, s0, s1)[0],
+        _lo,
+        _hi,
+        0.14 if draft else 0.072,
+        0.22,
+        ao_radius=2.5,
+        paint=fresh_paint(lambda p, n, c=_course, a0=_a0, a1=_a1, s0=_s0, s1=_s1: _crown_block_eval(p, c, a0, a1, s0, s1)[1]),
+    )
+    groups.setdefault("campanile", []).append(_bpart)
+    notes[_bname] = f"Campanile crown wedge block {_bi:02d} (course {_course}, {_a0:.1f}..{_a1:.1f} deg)."
+    part_options[_bname] = dict(share=0.48, collision_share=0.55, single=True)
 
 
 def _rubble_eval(p, i):
