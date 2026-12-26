@@ -54,7 +54,15 @@ void main() {
 }`;
 
 const COMPOSITE = /* glsl */ `${FULL_FRAGMENT}${RECONSTRUCT}
-in vec2 vUv; out vec4 outColor; uniform sampler2D uOcclusion; uniform sampler2D uVolume; uniform vec2 uHalfTexel;
+in vec2 vUv; out vec4 outColor; uniform sampler2D uOcclusion; uniform sampler2D uVolume; uniform vec2 uHalfTexel; uniform sampler2D uStreaks;
+/** Rain too far away to be drops: three cylinders of streaks round the camera, hidden by whatever stands before them. */
+float rainCurtains(vec3 d, float eye) {
+  float level = length(d.xz), sum = 0.0; if (level < 0.25) return 0.0; float azimuth = atan(d.z, d.x) / (2.0 * PI), lean = dot(vec2(-d.z, d.x) / level, vec2(0.64, 0.77)) * mix(0.32, 0.72, uRainMotion.w);
+  for (int i = 0; i < 3; i++) { float radius = 13.0 * exp2(float(i) * 1.15), away = radius / level, tiles = floor(2.0 * PI * radius / (2.3 + 1.1 * float(i))), tall = 4.4 + 3.4 * float(i), height = d.y / level * radius + uCameraPosition.y;
+    float seen = smoothstep(away * 0.92, away * 1.1, eye); if (seen <= 0.0) break; float swell = 0.62 + 0.38 * sin(azimuth * 6.2831853 * float(5 + 3 * i) + uRainMotion.y * (0.16 - 0.04 * float(i)) + height * 0.05);
+    sum += texture(uStreaks, vec2(azimuth * tiles + float(i) * 0.37 + height * lean / tall, (height + uRainMotion.x * (1.0 + 0.12 * float(i))) / tall)).r * seen * swell * (1.0 - 0.18 * float(i)); }
+  return sum * smoothstep(0.25, 0.6, level);
+}
 void main() {
   vec4 c = textureLod(uColor, vUv, 0.0); float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); float eye = distance(p, uCameraPosition);
   // Depth-aware upsample of the half-resolution buffers.
@@ -62,7 +70,9 @@ void main() {
   volume /= weight; ao /= weight; vec3 color = c.rgb;
   if (depth < 1.0) { vec3 tint = mix(vec3(ao), vec3(1.0), 0.0); tint = pow(tint, vec3(0.92, 1.0, 1.06)); color *= mix(vec3(1.0), tint, saturate(c.a * 0.85 + 0.22));
     vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * vec3(0.55, 1.0, 1.75) * eye - far); color = mix(hazeColor(dir), color, extinction); }
-  outColor = vec4(color * volume.a + volume.rgb, 1.0);
+  color = color * volume.a + volume.rgb; float curtain = 0.0;
+  if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.34 * uWeather.y * uRainMotion.z); color = mix(color, airColor(normalize(vec3(d.x, 0.4, d.z)), 4.5) * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
+  outColor = vec4(color, 1.0 - saturate(curtain * 1.6)); // alpha: how much of this pixel may keep its history
 }`;
 
 const TEMPORAL = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
@@ -81,7 +91,8 @@ void main() {
   m1 /= 9.0; m2 = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)); float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);
   if (uReset > 0.5 || any(lessThan(previous, vec2(0.0))) || any(greaterThan(previous, vec2(1.0)))) { outColor = vec4(expand(fromY(centre)), 1.0); return; }
   vec3 history = toY(squash(historyBicubic(previous))); vec3 middle = 0.5 * (lo + hi), extent = 0.5 * (hi - lo) + 1e-5, offset = history - middle; vec3 unit = abs(offset / extent); float outside = max(unit.x, max(unit.y, unit.z)); if (outside > 1.0) history = middle + offset / outside;
-  float blend = mix(0.055, 0.16, saturate(speed * 0.05)); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
+  // What crosses the picture faster than a frame has no history: it is shown as it is.
+  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), 0.85 * (1.0 - textureLod(uColor, vUv, 0.0).a)); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
 }`;
 
 const BLOOM_DOWN = /* glsl */ `${HEADER}
@@ -141,7 +152,13 @@ export class Pipeline {
   readonly frameUniforms = {
     uDepth: { value: null as unknown }, uColor: { value: null as unknown }, uNormalVelocity: { value: null as unknown },
     uOpaque: { value: null as unknown }, uReflection: { value: null as unknown }, uReflectionMatrix: { value: new Matrix4() }, uPixelScale: { value: 1 },
+    /** Radians covered by one pixel in the middle of the picture. */
+    uPixelAngle: { value: 0.001 },
   };
+  /** Fine streaks for the far rain, supplied by the rain. */
+  readonly uStreaks = { value: null as unknown };
+  /** Runs when colour and depth of the opaque world and the water are known. */
+  afterDepth: ((renderer: WebGLRenderer) => void) | null = null;
   private width = 0; private height = 0;
   private main!: WebGLRenderTarget; private composite!: WebGLRenderTarget; private opaque!: WebGLRenderTarget; private reflection!: WebGLRenderTarget;
   private occlusionA!: WebGLRenderTarget; private occlusionB!: WebGLRenderTarget; private volume!: WebGLRenderTarget;
@@ -162,7 +179,7 @@ export class Pipeline {
       occlusion: pass(OCCLUSION, { uProjectionScale: { value: [1, 1] } }),
       blur: pass(OCCLUSION_BLUR, { uSource: { value: null }, uDirection: { value: [0, 0] } }),
       volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise }),
-      composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] } }),
+      composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),
       temporal: pass(TEMPORAL, { uHistory: { value: null }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
       down: pass(BLOOM_DOWN, { uSource: { value: null }, uTexel: { value: [0, 0] }, uFirst: { value: 0 } }),
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
@@ -233,6 +250,7 @@ export class Pipeline {
     p.copy.render(r, this.opaque);
     u.uOpaque.value = this.opaque.texture; u.uReflection.value = this.reflection.textures[0];
     r.setRenderTarget(this.main); r.render(this.waterScene, camera);
+    u.uPixelAngle.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / this.height; this.afterDepth?.(r);
 
     if (this.settings.occlusion) {
       const tangent = Math.tan((camera.fov * Math.PI) / 360);
