@@ -31,7 +31,7 @@ export class Stage {
     this.pipeline = new Pipeline(renderer);
     createDetailTexture(renderer);
     this.physics.terrain = data.source;
-    this.terrain = new TerrainView(data.fields);
+    this.terrain = new TerrainView(renderer, data.fields);
     this.pipeline.scene.add(this.terrain.object);
     this.pipeline.shadows.scene.add(this.terrain.shadowObject);
     this.grass = new Grass((x, z) => data.source.height(x, z), data.fields.splat, data.fields.coreSize, this.terrain.uniforms);
