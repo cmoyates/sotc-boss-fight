@@ -124,11 +124,20 @@ test('walk onto the open palm, ride to the tongue, then leave and let it return'
     frame: tongue, length: 2.4, progress: 0 }]);
   const centre = new Vector3(0, -4.9, 3.7).applyMatrix4(hand.matrix);
   const across = new Vector3(1, 0, 0).transformDirection(hand.matrix);
-  const bank = centre.clone().addScaledVector(across, -5);
+  const bank = centre.clone().addScaledVector(across, -9);
   bank.y = source.height(bank.x, bank.z);
-  rider.teleport(bank, 0);
-  const input = createEmptyInputFrame(), yaw = Math.atan2(-across.x, -across.z);
-  input.moveY = 0.6;
+  // Approach from beside the elbow, where the forearm used to block the bank.
+  rider.teleport(new Vector3(5, 1, 62), 0);
+  const input = createEmptyInputFrame();
+  input.moveY = 1;
+  for (let tick = 0; tick < 155; tick++) {
+    creature.step(dt);
+    const position = rider.view.position;
+    rider.step(dt, input, Math.atan2(position.x - bank.x, position.z - bank.z));
+  }
+  expect(rider.view.position.distanceTo(bank)).toBeLessThan(1.5);
+  const yaw = Math.atan2(-across.x, -across.z);
+  input.moveY = 0.8;
   let boarding = -1, lift = -1, arrival = -1, peak = 0;
   const previous = new Vector3(), velocity = new Vector3(), point = new Vector3();
   for (let tick = 0; tick < 15 / dt; tick++) {
@@ -136,7 +145,7 @@ test('walk onto the open palm, ride to the tongue, then leave and let it return'
     const position = rider.view.position;
     if (Math.hypot(position.x - centre.x, position.z - centre.z) < 0.6) input.moveY = 0;
     rider.step(dt, input, yaw);
-    if (rider.view.support?.frame === hand && boarding < 0) boarding = tick * dt;
+    if (rider.view.support?.frame === hand && rider.view.relativeVelocity.lengthSq() < 0.4 && boarding < 0) boarding = tick * dt;
     if (brain.palm.progress > 0 && lift < 0) lift = tick * dt;
     if (brain.palm.progress === 1 && arrival < 0) arrival = tick * dt;
     hand.velocityAt(point.set(0, -4.9, 3.7).applyMatrix4(hand.matrix), velocity);
@@ -156,6 +165,17 @@ test('walk onto the open palm, ride to the tongue, then leave and let it return'
   for (let tick = 0; tick < 12 / dt; tick++) creature.step(dt);
   expect(brain.palm.progress).toBe(0);
   expect(point.set(0, -4.9, 3.7).applyMatrix4(hand.matrix).distanceTo(centre)).toBeLessThan(0.05);
+
+  // A rider may wait on the fingers instead of finding the centre.
+  rider.teleport(new Vector3(15, 2, 56), 0);
+  input.grip = false;
+  for (let tick = 0; tick < 13 / dt; tick++) {
+    creature.step(dt);
+    rider.step(dt, input, yaw);
+  }
+  expect(rider.view.support?.frame?.id).toMatch(/^finger.*R$/);
+  expect(brain.palm.progress).toBe(1);
+  expect(rider.view.position.distanceTo(socket.clone().applyMatrix4(tongue.matrix))).toBeLessThan(2);
   creature.dispose();
 });
 

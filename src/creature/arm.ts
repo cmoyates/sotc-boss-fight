@@ -213,6 +213,8 @@ export class Arm {
     this.velocity.addScaledVector(force, dt).clampLength(0, limit);
     this.wrist.addScaledVector(this.velocity, dt);
     pole.copy(lateral).multiplyScalar(sign * 1.5).addScaledVector(forward, -0.65 + 1.55 * knee);
+    // Roll the elbow out of the path coming down the right wrist.
+    pole.addScaledVector(forward, -3.1 * offer);
     pole.y = -0.6;
     if (mood === 'reach' && affected) {
       pole.y -= 3 * focus;
