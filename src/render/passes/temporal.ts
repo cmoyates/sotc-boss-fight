@@ -17,26 +17,26 @@ void main() {
   vec2 samplePixel = clamp(floor((vUv - uJitter) * uResolution) + 0.5, vec2(0.5), uResolution - 0.5);
   vec2 sampleUv = samplePixel * uTexel;
   float depth = textureLod(uDepth, sampleUv, 0.0).r;
-  vec2 best = sampleUv, behind = sampleUv;
-  float nearest = depth, farthest = depth;
+  vec2 best = sampleUv;
+  float nearest = depth;
   for (int i = 0; i < 4; i++) {
     vec2 uv = sampleUv + vec2((i & 1) * 2 - 1, (i >> 1) * 2 - 1) * uTexel;
     float d = textureLod(uDepth, uv, 0.0).r;
     if (d < nearest) { nearest = d; best = uv; }
-    if (d > farthest) { farthest = d; behind = uv; }
   }
-  float reactive = 0.0;
+  float reactive = 0.0; vec2 stoneVelocity = vec2(0.0), beyondVelocity = vec2(0.0);
   vec3 m1 = vec3(0.0), m2 = vec3(0.0), centre = vec3(0.0), low = vec3(1e9), high = vec3(-1e9); float glass = 0.0, own = 0.0, cover = 1.0;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec4 texel = textureLod(uColor, sampleUv + vec2(x, y) * uTexel, 0.0); float marked = texel.a > 1.5 ? 1.0 : 0.0; glass += marked; vec3 s = toY(squash(texel.rgb)); if (x == 0 && y == 0) { centre = s; own = marked; reactive = saturate(2.4 * (1.0 - texel.a)); } m1 += s; m2 += s * s; low = min(low, s); high = max(high, s); }
   m1 /= 9.0; m2 = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
   if (glass > 0.5) {
     // Dissolving stone: what is left of it and what shows between are averaged apart, over enough of the dither to know how much there is of each, and then laid over one another.
-    vec3 stone = vec3(0.0), beyond = vec3(0.0); float there = 0.0, total = 0.0;
-    for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec4 texel = textureLod(uColor, sampleUv + vec2(x, y) * uTexel, 0.0); float w = float((3 - abs(x)) * (3 - abs(y))), marked = texel.a > 1.5 ? w : 0.0; vec3 s = toY(squash(texel.rgb)); stone += s * marked; beyond += s * (w - marked); there += marked; total += w; }
+    vec3 stone = vec3(0.0), beyond = vec3(0.0); float there = 0.0, total = 0.0; // so is how each of the two moves: a choice between them, pixel by pixel, would show as a chequerboard
+    for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec4 texel = textureLod(uColor, sampleUv + vec2(x, y) * uTexel, 0.0); float w = float((3 - abs(x)) * (3 - abs(y))), marked = texel.a > 1.5 ? w : 0.0; vec3 s = toY(squash(texel.rgb)); stone += s * marked; beyond += s * (w - marked); there += marked; total += w; vec2 v = textureLod(uNormalVelocity, sampleUv + vec2(x, y) * uTexel, 0.0).ba; stoneVelocity += v * marked; beyondVelocity += v * (w - marked); }
+    stoneVelocity /= max(there, 0.5); beyondVelocity = total - there > 0.5 ? beyondVelocity / (total - there) : stoneVelocity;
     cover = smoothstep(0.07, 0.93, there / total); beyond = own < 0.5 && cover < 0.01 ? centre : beyond / max(total - there, 0.5); stone /= max(there, 0.5); // never a single pixel of it: behind one dissolving layer there may be another
     centre = m1 = mix(beyond, stone, cover); vec3 apart = abs(stone - beyond) * 0.25; m2 = max(m2 * 0.5, apart); low = min(low, centre - apart); high = max(high, centre + apart);
   }
-  vec2 velocity = textureLod(uNormalVelocity, cover < 0.45 ? behind : best, 0.0).ba, previous = vUv - velocity;
+  vec2 velocity = glass > 0.5 ? mix(beyondVelocity, stoneVelocity, cover) : textureLod(uNormalVelocity, best, 0.0).ba, previous = vUv - velocity;
   float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);
   // Positive alpha stores inverse depth. Negative alpha protects glass, the Ringer and nearby handholds.
   vec3 relative = worldFromDepth(sampleUv, depth) - uPlayerPosition;
@@ -49,7 +49,9 @@ void main() {
     return;
   }
   vec4 prior = speed < 0.01 ? textureLod(uHistory, previous, 0.0) : historyBicubic(previous);
-  vec3 history = toY(squash(prior.rgb)); vec3 middle = 0.5 * (lo + hi), extent = 0.5 * (hi - lo) + 1e-5, offset = history - middle; vec3 unit = abs(offset / extent); float outside = max(unit.x, max(unit.y, unit.z)); if (outside > 1.0) history = middle + offset / outside;
+  vec3 history = toY(squash(prior.rgb));
+  if (glass > 0.5) history = mix(toY(squash(textureLod(uHistory, vUv - beyondVelocity, 0.0).rgb)), toY(squash(textureLod(uHistory, vUv - stoneVelocity, 0.0).rgb)), cover);
+  vec3 middle = 0.5 * (lo + hi), extent = 0.5 * (hi - lo) + 1e-5, offset = history - middle; vec3 unit = abs(offset / extent); float outside = max(unit.x, max(unit.y, unit.z)); if (outside > 1.0) history = middle + offset / outside;
   // Prefer samples close to the output centre. On a newly uncovered edge, let the new colour take over.
   vec2 error = samplePixel - (vUv - uJitter) * uResolution;
   float confidence = max(0.2, 1.0 - 1.6 * dot(error, error));
