@@ -28,6 +28,13 @@ export class Brain {
   private sinceToll = 52;
   private sinceKneel = 0;
   private recovery = 0;
+  private quiet = 0;
+
+  thrown() {
+    this.quiet = 10;
+    this.inspecting = false;
+    if (!this.forced && violent.has(this.view.mood)) this.enter('patrol');
+  }
   private nextStop = 22;
   private stopIndex = 0;
   private choice: CreatureMood = 'patrol';
@@ -46,6 +53,7 @@ export class Brain {
   time = 0;
   anticipation = 1;
   action = 0;
+  windup = 0;
   side: Side = 'R';
   location = '';
   death = 0;
@@ -78,10 +86,14 @@ export class Brain {
     if (violent.has(from)) this.recovery = 6 + (1 - view.distress) * 6;
     view.mood = to;
     this.elapsed = 0;
-    this.anticipation = 1.45 - 0.65 * view.distress;
+    this.anticipation = 1.45 - 0.4 * view.distress;
     this.location = senses.touch;
     this.side = this.location.endsWith('L') ? 'L' : this.location.endsWith('R') ? 'R' :
       heading.subVectors(senses.memory, gait.centre).dot(gait.lateral) > 0 ? 'L' : 'R';
+    // A hand cannot brush its own moving forearm. Chasing that target folds
+    // the wrist through the shoulder and makes the elbow reverse in one tick.
+    if ((to === 'brush' || to === 'reach') && armPattern.test(this.location))
+      this.side = this.side === 'L' ? 'R' : 'L';
     if (to === 'toll') this.sinceToll = 0;
     if (to === 'kneel') this.sinceKneel = 0;
     if (to === 'inspect') this.inspecting = true;
@@ -105,10 +117,6 @@ export class Brain {
   private decide() {
     const { view, senses, gait } = this;
     const { awareness, distress, drawn, mood } = view;
-    if (mood === 'inspect' && this.elapsed >= durations.inspect && armPattern.test(senses.touch)) {
-      this.enter('shake');
-      return;
-    }
     if (mood !== 'patrol' && this.elapsed < durations[mood]) return;
     if (mood !== 'patrol') {
       this.enter('patrol');
@@ -122,10 +130,10 @@ export class Brain {
     if (gait.recovery > 0) this.offer('stagger', 2);
     if (this.sinceToll > 66) this.offer('toll', 1.2);
     if (drawn.knee && this.sinceKneel > 41) this.offer('kneel', 1.1);
-    if (this.time > this.nextRest && towerDistance < 43) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
+    if (this.time > this.nextRest && towerDistance < 43 && (!drawn.shoulder || this.quiet <= 0 && this.recovery <= 0)) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
     if (nearWater && this.time > this.nextDrink) this.offer('drink', 0.82);
     if (this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
-    if (this.recovery <= 0) {
+    if (this.recovery <= 0 && this.quiet <= 0) {
       if (!senses.touch) this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
       else {
         const aware = awareness + distress * 0.28;
@@ -195,10 +203,11 @@ export class Brain {
     this.time += dt;
     this.sinceToll += dt;
     this.sinceKneel += dt;
+    this.quiet -= dt;
     this.recovery -= dt;
     this.pull *= Math.exp(-dt * 3);
     const drawn = view.drawn;
-    view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (senses.touch ? 0.009 : -0.024)),
+    view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (this.quiet > 0 ? -0.065 : senses.touch ? 0.009 : -0.024)),
       (drawn.knee ? 0.22 : 0) + (drawn.shoulder ? 0.37 : 0), 1);
     if (drawn.tongue || this.forced === 'dying') {
       this.dying += dt;
@@ -216,6 +225,8 @@ export class Brain {
     }
     const mood = view.mood;
     this.death = mood === 'dead' ? 1 : smooth(this.dying / 25);
+    this.windup = violent.has(mood) ? smooth(this.elapsed / this.anticipation) *
+      (1 - smooth((this.elapsed - this.anticipation) / 0.85)) : 0;
     this.action = smooth((this.elapsed - this.anticipation) / 1.5) *
       (this.forced ? 1 : smooth((durations[mood] - this.elapsed) / 2.4));
     drive.limp = drawn.knee;
@@ -244,7 +255,7 @@ export class Brain {
     } else if (mood === 'curious') {
       const distance = Math.hypot(this.target.x - origin.x, this.target.z - origin.z);
       this.steer(this.target.x, this.target.z, distance > 39 ? 3.5 : 0);
-    } else if (mood === 'rest' || mood === 'scrape') {
+    } else if (mood === 'rest' || mood === 'scrape' && this.elapsed >= this.anticipation) {
       const distance = Math.hypot(tower.x - origin.x, tower.z - origin.z);
       // Back into the stone instead of spending the entire respite turning around.
       if (mood === 'scrape') {
