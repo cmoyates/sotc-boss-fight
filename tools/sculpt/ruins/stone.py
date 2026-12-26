@@ -62,3 +62,24 @@ def add(group,name,field,half,top,note,voxel=.1,bottom=-1.5,collision=.27,paint=
                 max(voxel*1.85,collision) if draft else voxel,collision,paint=paint)
     groups.setdefault(group,[]).append(part)
     notes[name] = note
+
+
+def rootwork(p, paths):
+    """Evaluate only near root bundles. Each path tapers from its first node."""
+    d=np.full(len(p),10,F)
+    for points,r in paths:
+        coords=np.asarray(points,F)
+        inside=((p>coords.min(0)-r-.15)&(p<coords.max(0)+r+.15)).all(1)
+        if inside.any():
+            d[inside]=mn(d[inside],polyline(p[inside],coords,np.linspace(r,.038,len(coords))))
+    return d
+
+
+def rooted(field, paths, base=plant):
+    def shape(p):
+        return smin(field(p),rootwork(p,paths),.055)
+    def paint(p,n,ao,cavity):
+        result=base(p,n,ao,cavity)
+        result['material']=np.where(rootwork(p,paths)<.045,ROOT,result.get('material',STONE))
+        return result
+    return shape,paint
