@@ -282,7 +282,7 @@ function frame(dt: number) {
   }
   renderer.render(scene, camera);
 }
-const ready = query.has('sculpt') ? sculpt() : Promise.resolve();
+const ready = query.has('blockout') ? Promise.resolve() : sculpt();
 const api = { ready, frame, get creature() { return creature; }, cameraView, test, force, set, camera, controls };
 Object.assign(window, { __toll: api });
 if (query.has('mood')) force(query.get('mood') as CreatureMood);

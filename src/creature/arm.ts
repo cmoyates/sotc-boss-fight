@@ -41,28 +41,29 @@ export class Arm {
     const { forward, lateral, centre, world } = gait;
     const slack = side === 'L' && drawn.shoulder && !drawn.crown;
     const affected = brain.side === side && !slack;
-    const brace = !slack && ((drawn.knee && side === 'L') || gait.recovery > 1.1 || knee > 0.15);
+    const catching = gait.recovery > 0.2;
+    const prop = catching && sign * gait.lean.dot(lateral) > 0;
+    const brace = !slack && ((drawn.knee && side === 'L') || prop || knee > 0.15);
     const carried = affected && mood === 'inspect';
     const gather = (affected || mood === 'shake') ? brain.windup : 0;
     const elevation = this.elevation.update(carried ? 0.32 * brain.action : 0.22 * gather, dt, 4, 0.95, 1.8);
-    const droop = this.droop.update(slack ? 0.32 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
+    const droop = this.droop.update(slack ? 0.5 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
     this.clavicle.pose(impact * 0.034, -sign * shake * 0.11,
       sign * (breath * 0.035 + elevation - droop));
     const shoulder = limb.upper.pose().position;
     const momentum = this.swing.update(-sign * gait.transfer.value * (slack ? 2 : 4.5) - gait.velocity.dot(forward) * 0.45,
       dt, slack ? 1.55 : 2.55, slack ? 0.28 : 0.64);
-    goal.copy(shoulder).addScaledVector(lateral, sign * 3.8).addScaledVector(forward, 4 + momentum);
+    goal.copy(shoulder).addScaledVector(lateral, sign * 8.8).addScaledVector(forward, 4 + momentum);
     goal.y -= slack ? 31.4 : 29.35;
     let pitch = -0.05, curl = 0.23;
     const focus = brain.action;
-    const catching = gait.recovery > 0.2;
     const recovering = clamp(gait.recovery / 1.6);
     if (catching && sign * gait.lean.dot(lateral) <= 0 && !slack) {
-      goal.addScaledVector(lateral, sign * 13 * recovering);
-      goal.y += 9 * recovering;
+      goal.addScaledVector(lateral, sign * 20 * recovering);
+      goal.y += 22 * recovering;
     }
     if (brace || slack) {
-      action.copy(shoulder).addScaledVector(lateral, sign * 3).addScaledVector(forward, knee > 0.15 ? 9 : 5);
+      action.copy(shoulder).addScaledVector(lateral, sign * 10).addScaledVector(forward, knee > 0.15 ? 13 : 6);
       const travel = Math.hypot(action.x - this.brace.x, action.z - this.brace.z);
       if (!this.planted || (travel > 5 && gait.transfer.value > 0.25) || travel > 11) {
         if (drawn.knee && !slack) action.addScaledVector(forward, 3.5);
@@ -72,14 +73,50 @@ export class Arm {
       }
       this.planted = !slack;
       goal.copy(this.brace);
-      if (mood === 'curious') goal.addScaledVector(lateral, sign * 7 * knee).addScaledVector(forward, 4 * knee);
-      goal.y += slack ? 14.08 : 12.37;
+      if (mood === 'curious') goal.addScaledVector(forward, 5 * knee);
+      else if (knee > 0) goal.addScaledVector(forward, 8 * knee);
+      goal.y += slack ? 14.42 : 12.37;
       curl = slack ? 0.09 : 0.51;
     } else this.planted = false;
     // Pull outward and back before the strike. The hand only moves inward on release.
     goal.addScaledVector(lateral, sign * 3.4 * gather).addScaledVector(forward, -3.5 * gather);
     goal.y += 3.5 * gather;
-    if (mood === 'drink' && side === 'R') {
+    if (drawn.knee && !drawn.shoulder && side === 'R' && mood === 'patrol' && !catching) {
+      goal.addScaledVector(lateral, -8).addScaledVector(forward, -9);
+      goal.y += 9;
+    }
+    if (slack && mood === 'patrol') {
+      goal.addScaledVector(forward, -9).addScaledVector(lateral, 1);
+      pitch = 0.04;
+    }
+    if (drawn.shoulder && side === 'R' && mood === 'patrol') {
+      // Lift the remaining arm in front of the exposed ribs.
+      goal.copy(shoulder).addScaledVector(forward, 18).addScaledVector(lateral, -13);
+      goal.y -= 10;
+      pitch = -1.67;
+    }
+    if (mood === 'dormant') {
+      goal.addScaledVector(forward, -9 * focus).addScaledVector(lateral, sign * 3 * focus);
+      curl += 0.36 * focus;
+    } else if (mood === 'watchMoon') {
+      goal.addScaledVector(lateral, sign * 8 * focus).addScaledVector(forward, 5 * focus);
+      goal.y += 6 * focus;
+      pitch -= 0.55 * focus;
+    } else if (mood === 'wary' && side === 'R') {
+      action.copy(shoulder).addScaledVector(forward, 19).addScaledVector(lateral, -7);
+      action.y -= 11;
+      goal.lerp(action, focus);
+      pitch = -1.85 * focus;
+    } else if (mood === 'toll') {
+      goal.addScaledVector(forward, -15 * focus).addScaledVector(lateral, sign * 4 * focus);
+      goal.y += 7 * focus;
+    } else if (mood === 'stomp' && !affected) {
+      goal.addScaledVector(lateral, sign * 12 * focus);
+      goal.y += 13 * focus;
+    } else if (mood === 'scrape' && !slack) {
+      goal.addScaledVector(forward, 16 * focus);
+      goal.y += (side === 'R' ? 14 : 7) * focus;
+    } else if (mood === 'drink' && side === 'R') {
       const scoop = smooth((elapsed - 6) / 5) * (1 - smooth((elapsed - 14) / 5));
       action.copy(centre).addScaledVector(forward, 23).addScaledVector(lateral, -9);
       action.y += 11.9;
@@ -92,7 +129,7 @@ export class Arm {
     } else if (mood === 'rest' && side === 'R') {
       action.copy(tower).addScaledVector(forward, -6);
       action.y += 2;
-      action.addScaledVector(lateral, -3);
+      action.addScaledVector(lateral, -8);
       goal.lerp(action, focus);
       pitch = -1.16 * focus;
     } else if (carried) {
@@ -104,8 +141,8 @@ export class Arm {
     } else if ((mood === 'reach' || mood === 'brush') && (affected || (drawn.shoulder && side === 'R' && !brain.location.endsWith('R')))) {
       action.copy(brain.target).addScaledVector(lateral, sign * (3 + 4 * (1 - smooth((elapsed - 3) / 2))));
       action.y += mood === 'reach' ? -3 : 6;
-      if (mood === 'brush') action.addScaledVector(forward, 5);
-      if (mood === 'reach') action.addScaledVector(forward, -5);
+      if (mood === 'brush') action.addScaledVector(forward, 11);
+      if (mood === 'reach') action.addScaledVector(forward, -5).addScaledVector(lateral, sign * 4);
       goal.lerp(action, focus);
       pitch = (mood === 'reach' ? 1.9 : 0.25) * focus;
       curl = 0.2 + 0.68 * smooth((elapsed - 4) / 1.4);
@@ -113,8 +150,18 @@ export class Arm {
       goal.addScaledVector(lateral, sign * 8 * focus).addScaledVector(forward, 14 * shake);
       goal.y += 8 * focus;
     }
-    if (cradle > 0) {
+    if (mood === 'shelter' && !slack) {
+      action.copy(this.rig.bones.bell.position).addScaledVector(lateral, sign * 9).addScaledVector(forward, 14);
+      action.y -= 12;
+      goal.lerp(action, focus);
+      pitch = -1.9 * focus;
+      curl += focus * 0.26;
+    } else if (cradle > 0 && mood !== 'shelter') {
       action.copy(this.rig.bones.bell.position).addScaledVector(lateral, sign * 4.5).addScaledVector(forward, 2.4);
+      // As the last breath goes, the palms slide apart and leave a path
+      // between the fingers. Keep the surrendered climb intact until then.
+      const release = smooth((death - 0.52) / 0.48);
+      action.addScaledVector(lateral, sign * 9.5 * release).addScaledVector(forward, 3 * release);
       action.y -= 12.7;
       goal.lerp(action, cradle);
       // A sloping row of fingers leads from the shallows to the lip of the bell.
@@ -125,7 +172,7 @@ export class Arm {
       curl += (0.14 - curl) * cradle;
     }
     const ground = world.terrainHeight(goal.x, goal.z);
-    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.08 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
+    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.42 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
     if (!this.started) {
       this.wrist.copy(goal);
       this.started = true;
@@ -133,13 +180,17 @@ export class Arm {
     const burst = mood === 'shake' && elapsed >= brain.anticipation && elapsed < brain.anticipation + 1.48;
     const stiffness = slack ? 2.35 : burst ? 8.5 : 4.25;
     force.subVectors(goal, this.wrist).multiplyScalar(stiffness ** 2)
-      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 59 : 15);
+      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 60.4 : 15);
     // Brake back to walking speed instead of snapping to a lower cap at burst end.
     const limit = burst ? 15 : Math.max(10.6, this.velocity.length() - 15 * dt);
     this.velocity.addScaledVector(force, dt).clampLength(0, limit);
     this.wrist.addScaledVector(this.velocity, dt);
-    pole.copy(lateral).multiplyScalar(sign * 0.96).addScaledVector(forward, -1);
+    pole.copy(lateral).multiplyScalar(sign * 1.5).addScaledVector(forward, -0.65 + 1.55 * knee);
     pole.y = -0.6;
+    if (mood === 'reach' && affected) {
+      pole.y -= 3 * focus;
+      pole.addScaledVector(forward, 2 * focus);
+    }
     limb.solve(this.wrist, pole, basis, 3.8, dt);
     limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3.4, 1, 1.22)));
     for (let index = 0; index < this.fingers.length; index++) {
