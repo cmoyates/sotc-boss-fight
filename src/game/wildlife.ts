@@ -14,7 +14,7 @@ import { Random } from '../world/wildlife/random';
 import { createCreatureRoosts, createFixedRoosts, snapRoosts, type Roost } from '../world/wildlife/roosts';
 import { WildlifeView } from '../world/wildlifeView';
 
-const CREATURE_STRANDS = 420;
+const CREATURE_STRANDS = 420, ROOSTS = 150;
 /** Where the two gate pylons stand, and what hangs on each: kind, amount, height above the ground, length, width. */
 const PYLONS = [[15, -262], [75, -250]] as const;
 const GATE_DRESSING: [kind: StrandKind, amount: number, height: [number, number], length: [number, number], width: [number, number]][] = [
@@ -36,7 +36,12 @@ export class Wildlife {
   /** After the sculpted meshes have loaded, so that everything sits on the stone that is seen. */
   prepare(fixedRoosts: ArrayLike<number>[]): void {
     const { events, stage: { physics, pipeline }, creature } = this, random = new Random(2024), frame = (bone: string): MovingFrame => creature.view.frame(bone);
-    this.roosts = [...createCreatureRoosts(frame, random), ...createFixedRoosts(fixedRoosts)].filter((roost) => snapRoosts([roost], physics) === 1 && roost.normal.y > 0.55);
+    const sits = (roost: Roost): boolean => snapRoosts([roost], physics) === 1 && roost.normal.y > 0.55;
+    this.roosts = createFixedRoosts(fixedRoosts).filter(sits);
+    // Many places turn out to be a gap or the underside of something, so they are sought in several rounds.
+    for (let round = 0; round < 8 && this.roosts.length < ROOSTS; round++) for (const roost of createCreatureRoosts(frame, random)) {
+      if (this.roosts.length < ROOSTS && sits(roost) && !this.roosts.some((other) => other.frame === roost.frame && other.point.distanceTo(roost.point) < 0.8)) this.roosts.push(roost);
+    }
     // The body is open work: a strand that finds no stone where it was meant to hang is left out, and another takes its place.
     const found = createCreatureStrands(frame, Math.round(CREATURE_STRANDS * 1.4), random).filter((spec) => snapStrands([spec], physics) === 1), step = Math.max(1, found.length / CREATURE_STRANDS);
     for (let i = 0; i < found.length; i += step) this.specs.push(found[Math.floor(i)]!);

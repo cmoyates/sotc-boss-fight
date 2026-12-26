@@ -232,7 +232,8 @@ export class Birds {
     const off = [
       bus.on('creature/footstep', (e) => this.scatter(e.position, 0.16 * e.impact)),
       bus.on('creature/handImpact', (e) => this.scatter(e.position, 0.22 * e.impact)),
-      bus.on('creature/toll', (e) => this.scatter(e.position, 0.9 * e.strength)),
+      // The bell murmurs with every stride. Birds that live beside it only rise for a real toll.
+      bus.on('creature/toll', (e) => { if (e.strength > 0.3) this.scatter(e.position, 0.9 * e.strength); }),
       bus.on('creature/plateBreak', (e) => this.scatter(e.position, 0.5 + 0.03 * e.size)),
       bus.on('creature/collapse', (e) => this.scatter(e.position, 1.2)),
       bus.on('world/structureBreak', (e) => this.scatter(e.position, 0.6 + 0.03 * e.size)),
@@ -324,6 +325,7 @@ export class Birds {
     this.p[o] = this.rx; this.p[o + 1] = this.ry; this.p[o + 2] = this.rz;
 
     // Shaken off by acceleration, low-passed so that a single jittery step does not count.
+    // The Tenor's ordinary walk reaches 15 m/s2 at the shoulders and its birds are used to that; its shake reaches 20 to 40.
     let vx = 0, vy = 0, vz = 0;
     if (frame) {
       frame.velocityAt(this.worldPoint.set(this.rx, this.ry, this.rz), this.frameVelocity);
@@ -331,7 +333,7 @@ export class Birds {
       if (this.settled[i]) {
         const a = Math.hypot(vx - this.roostVelocity[o], vy - this.roostVelocity[o + 1], vz - this.roostVelocity[o + 2]) / dt;
         this.shake[i] += (a - this.shake[i]) * Math.min(1, dt / 0.16);
-        if (this.shake[i] > 7 + 4 * this.trait[i]) this.alarm(i, 0.05 + 0.4 * this.reaction(), this.rx, this.ry - 3, this.rz, 1);
+        if (this.shake[i] > 17 + 3 * this.trait[i]) this.alarm(i, 0.05 + 0.4 * this.reaction(), this.rx, this.ry - 3, this.rz, 1);
       }
       this.settled[i] = 1;
     }
@@ -509,7 +511,7 @@ export class Birds {
         this.settled[i] = 1;
         this.roostVelocity[last] = fx; this.roostVelocity[last + 1] = fy; this.roostVelocity[last + 2] = fz;
       }
-      const dangerous = this.shake[i] > 6 || this.lost[roost] === 1 || (player !== null && Math.hypot(player.x - this.rx, player.y - this.ry, player.z - this.rz) < 10);
+      const dangerous = this.shake[i] > 17 || this.lost[roost] === 1 || (player !== null && Math.hypot(player.x - this.rx, player.y - this.ry, player.z - this.rz) < 10);
       if (dangerous) { this.disturbedUntil[roost] = this.time + 10; this.abortLanding(i, random.range(5, 12)); tx = v[o]; ty = 2; tz = v[o + 2]; }
       else if (mode === M.approach) {
         // Come in from downwind and from the open side, a little high.
