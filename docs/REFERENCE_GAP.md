@@ -1,233 +1,190 @@
 # What separates the game from its reference
 
-`progress/reference/` holds six views of the game beside a path-traced picture of the same scene: same geometry, same poses, same
-camera, sun, exposure, AgX and grade. The left half of each `<view>-sheet.jpg` is the game, the right half the reference, and the lower
-row shows the same three places in both. This list says what differs, worst first, why, and what to do about it.
+`progress/reference/` holds six views of the game beside a path-traced picture of the same scene and camera, with the same exposure,
+AgX and grade. The left half of each `<view>-sheet.jpg` is the game, the right half the reference; the lower row shows the same three
+places in both. The game frames are from the build in which the sun casts shadows (85af585). This list is ordered by how much each
+remaining gap matters.
 
-Costs are **estimates** for 2560x1440 on an M3 Max, to be measured before and after; only facts marked *measured* were checked in the
-running game. "Reference" means the target, not the truth: where it is wrong or the game is better, the last sections say so.
+*Measured* marks what was checked in numbers. Costs are **estimates** for 2560x1440 on an M3 Max: measure before and after. The frame
+was about 12 ms when nothing cast a shadow, so measure that first. The reference is a target, not the truth; the last two sections say where it is wrong or
+the game is better.
 
-## 1. The creature casts no shadow (a bug, not a missing feature)
+## 1. Shade is black, and hollows glow
 
-*See `shadow-fix.jpg`: left the game today, right the same frame with one line added. Then all sheets, above all lake, under and eye.*
+*lake (shore), eye (sand, and under the bell), under (grass), spawn (sill).* This is now the largest difference in every view.
 
-**Seen.** A 65 m creature stands between the sun and the player, and the ground at the player's feet is in full sun. No shadow on the
-meadow, none on the lake, none under the bell, no dark side to the air behind its legs.
+**Seen.** With shadows back, whole foregrounds go nearly black. In the reference the same shade is soft, blue-grey and readable. The opposite happens under the bell:
+the reference is black there, the game is lit.
 
-**Cause.** `Shadows.fit()` in `src/render/shadows.ts` calls `camera.matrixWorld.lookAt(...)`, which writes only the rotation and keeps
-last frame's position. The next line uses the *transpose* as the inverse, which holds only without a position. From the second frame on
-the four shadow cameras therefore fly away. *Measured* in the lake view: they stand up to about 33 km from the scene, and 0 of the
-creature's casters are drawn into any cascade. Only casters with `frustumCulled = false` are still submitted, into cascades that
-no longer cover the picture.
+*Measured* on the finished pictures, as linear light: the shaded shore is 4.9 times darker than in the reference, the shaded sand in the eye view 9 times,
+shaded grass 1.7 times. Under the bell the game is about 16 times *brighter*.
 
-**Do.** Clear the position before the fit:
+**Cause.** `ambientLight()` in `src/render/glsl.ts` takes one blurred sample of the sky in one direction. For level ground that is the zenith, the darkest part of the dome; the bright
+horizon never counts. Below, it always adds `uGroundBounce`, even where no light reaches the ground. *Measured* on the exported afternoon dome, against the cosine-weighted
+light of the whole sky:
 
-```ts
-camera.matrixWorld.identity().lookAt(SUN_DIRECTION, new Vector3(), new Vector3(0, 1, 0));
-```
-
-*Measured* with the same change made from outside: 184 (lake), 192 (under) and 166 (eye) creature casters drawn, and the edges of the
-shadows fall where the path tracer puts them. The shaft of light between the legs, the volumetric shadow and the shading of the sun's
-glitter on the water all come back by themselves: that code was right and was being fed nothing. Check with `tools/reference/shadows.ts`.
-
-**Then.** (a) The 12 ms frame was measured without this work, so measure again; if it hurts, use the coarse `#c` meshes from cascade 1 on.
-(b) Tune exposure, ambient light and haze only after this fix. They were tuned against a picture without shadows, and every value below
-depends on it.
-
-## 2. Shade is black and blue; nothing bounces
-
-*under, lake, eye (right side of `shadow-fix.jpg` against the reference), spawn.*
-
-**Seen.** Once the shadows are back, shaded ground in the game goes nearly black, while in the reference it stays readable and soft. Lit
-grass should send green-gold light up the legs, lit sand should warm the underside of the bell.
-
-**Cause.** `ambientLight()` in `src/render/glsl.ts` mixes one blurred sky sample with a constant `uGroundBounce`, by the normal's
-height alone. It knows neither what is around a point nor whether the ground there is lit. Screen-space occlusion then darkens it.
+| Surface | Sky really gives | `ambientLight()` gives |
+|---|---|---|
+| Ground, facing up | 0.32, 0.42, 0.56 | 0.10, 0.18, 0.30 |
+| Wall facing the sun's side | 0.44, 0.47, 0.48 | 1.41, 1.32, 1.16 |
+| Wall facing away | 0.35, 0.39, 0.41 | 0.43, 0.51, 0.60 |
+| Underside, bounce included | bounce only | 0.46, 0.35, 0.22 |
 
 **Do.**
-1. *Now, about 0.1 ms:* scale `uGroundBounce` by the ground's own albedo and by how much of it is in the sun. Render a 128x128 top-down
-   map over 256 m around the camera with `splat colour x sunShadowHard x cloudShadow`, four texels per frame in both directions, blur it
-   with mipmaps, and sample it at `world.xz + n.xz * 6.0`, lod 2 to 4, faded out over 40 m of height.
-2. *Then, 0.6 to 1 ms:* a probe volume that follows the camera, 32x12x32 at 8 m, L1 spherical harmonics in three RGBA16F 3D textures
-   (WebGL2 has them). Light each probe from a baked list of 32 rays against the coarse meshes and the height map, 512 probes a frame.
-   Attach a second, smaller volume (16x24x16) to the creature's chest, so its ribs and arcades do not swim while it walks.
-3. Lift the multi-bounce term: replace `1 - 0.85 * (1 - ao)` by the coloured fit of Jimenez et al. (`max(ao, ((ao * a + b) * ao + c) * ao)`
-   with a, b, c from the albedo). Pale limestone and gold grass must not go grey in creases. Free.
+1. *Free at run time, first of all:* project the dome on nine spherical harmonics (L2) and use them as irradiance. One 9x1 RGBA16F pass over a small mip of the dome (96x16), sun disc left
+   out, whenever the sky has finished repainting; blend A and B like the sky. `ambientLight(n)` becomes nine multiply-adds. Ground gets about 2.3 times more light, sunward walls 3 times less.
+2. *About 0.1 ms:* let the bounce follow the light. Render a 128x128 map from above, 256 m around the camera: ground albedo x `sunShadowHard` x `cloudShadow`, an eighth of the rows per frame, with mipmaps.
+   Replace the constant by a sample at `world.xz + n.xz * 6.0`, lod 2 to 4, fading out over 40 m of height. Undersides over shaded ground then go dark, and lit grass sends light up the legs.
+3. *About 0.2 ms:* large occlusion. Screen-space occlusion reaches a few metres and cannot see that a bell stands over the sand. Keep 24 spheres or capsules on the bones and darken the ambient light by their
+   solid angle (the four or five nearest, chosen per 16 px tile).
+4. *Later, 0.6 to 1 ms:* a probe volume round the camera, 32x12x32 at 8 m, L1 in three RGBA16F 3D textures, 512 probes a frame. Steps 1 to 3 give most of the picture; decide after them.
+5. Tune exposure only after step 1. It has already risen by 5 to 58 % to make up for the dark shade (*measured*), which bleaches what is lit.
 
-## 3. Grass is a fence of identical blades
+## 2. Grass is a fence of identical blades
 
 *meadow, under (third detail), shoulder.*
 
-**Seen.** In the game the near grass is a wall of thick, straight, evenly lit straps with hard edges, starting at the lens. The
-reference has thin blades in tufts, bent by their own weight, a few seed stalks above them, dark at the root, glowing at the tip.
+**Seen.** A wall of thick, straight, stiff straps with hard edges starts right at the lens; in shade it becomes black bars. The reference has thin blades in tufts, bent by their own weight, with a few seed stalks
+above them, dark at the root and glowing at the tip. The player's legs stay visible.
 
-**Cause.** `src/world/grass.ts` places 2,300 single blades on a 4 m patch, on average 7.2 mm wide at level 0, nearly the same height
-everywhere, all with one normal bent 42 % towards the sky and one flat colour. The next level is 18 mm wide from 16 m, the last 85 mm.
-
-**Do.**
-1. *Shape, free:* gather the blades in tufts. Hash a tuft centre for every 9 blades, pull roots to within 4 cm of it, lean each blade
-   away from the centre by `0.3 + 0.5 * r`, and give the tuft one height factor from 0.45 to 1.25. Narrow level 0 to 3.5 mm, taper it from
-   half its length, and double `theta` for the tallest third, so that tips hang.
-2. *Light, 0.1 ms:* albedo `mix(root, tip, t * t)` with the root at 0.35 of the tip; occlusion `mix(0.25, 1.0, t)` times the local
-   cover; transmission only above `t = 0.4`. One blade in eight dead and straw-coloured.
-3. *Stalks, 0.2 ms:* 3 % of the blades 1.5 times as tall, 1.5 mm wide, with a seed head: an alpha-tested card of 20 mm x 120 mm from a scan.
-4. *Middle distance, 0.3 ms:* beyond 20 m draw cards of tufts baked from the near blades (colour, normal, thickness; 8 variants), alpha
-   to coverage or dithered into the temporal filter. That ends the 85 mm blades.
-5. Keep the bottom tenth of the frame clear: the reference shows the player's legs, the game hides the figure behind blades at the lens.
-
-## 4. Moss is a painted relief, not a plant
-
-*spawn (second and third detail), shoulder, under.*
-
-**Seen.** On the altar stone and the sill the game's moss is yellow-green ridged plaster with a drawn edge. In the reference it is dark, deep and
-soft, thickest in hollows, and thins to single cushions at its edge. Turf on the spawn floor is a flat print in the game.
-
-**Cause.** In `SCULPT_SURFACE` (`src/render/materials.ts`) moss is a colour with a stronger normal and a sheen. It adds no volume, and its
-albedo (up to 0.205, 0.195, 0.060) is about twice that of the reference.
+**Cause.** `src/world/grass.ts`: 2,300 single blades on a 4 m patch, 7.2 mm wide on average, nearly equal in height, each with one flat colour. From 16 m they are 18 mm wide, from 48 m 85 mm.
 
 **Do.**
-1. *Free:* lower the albedo to 0.03–0.09 green, set `s.matte = 0.9`, and make occlusion depend on the moss's own height, not the stone's.
-2. *0.4 to 0.8 ms within 15 m:* shells. Draw mossy parts again 6 times, pushed out by 4 mm each, discarding where a tiled "sprig height" texture
-   is lower than the shell; keep index ranges with `moss > 0.4` so only mossy triangles are drawn. Beyond 15 m the fixed surface is enough.
-3. Scatter 3 cm cushions along the border of the mask with the existing `scatterMoss()`; the edge is where the eye catches the paint.
-4. Tufts on the ledges are too thick and too few: half the width, three times the count, the same rules as section 3.
+1. *Shape, free:* gather the blades in tufts. Hash one centre for every 9 blades, pull the roots to within 4 cm, lean each blade away from the centre by `0.3 + 0.5 * r`, give each tuft one
+   height factor from 0.45 to 1.25. Level 0 is 3.5 mm wide and tapers from half its length. Double `theta` for the tallest third, so that tips hang.
+2. *Light, 0.1 ms:* `albedo = mix(root, tip, t * t)` with the root at 0.35 of the tip; occlusion `mix(0.25, 1.0, t)`; transmission only above `t = 0.4`; one blade in eight dead and straw-coloured.
+3. *Stalks, 0.2 ms:* 3 % of the blades, 1.5 times as tall, 1.5 mm wide, with a seed head on an alpha-tested card of 20 x 120 mm.
+4. *Middle distance, 0.3 ms:* from 20 m draw cards of whole tufts baked from the near blades (colour, normal, thickness; 8 variants), dithered into the temporal filter. That ends the 85 mm blades.
+5. Lower the grass that stands between the camera and the player's knees further than `allowed` does today: nothing within 1.5 m of the lens may be taller than the bottom tenth of the frame.
 
-## 5. Bronze looks like crumpled foil
-
-*shoulder (third detail), eye, under.*
-
-**Seen.** In the game: glittering gold creases at the shoulder, streaky black and cyan noise on the bell. In the reference: large quiet areas of verdigris,
-dark run-off under every ledge, bare brown metal only where hands, wind or stone have rubbed it, soft broad highlights.
-
-**Cause.** `id == 8` decides patina by fine noise (`fine.y`, weight 0.55), so it flips between metal and copper salt every few centimetres, and roughness
-goes down to 0.36 on a strongly perturbed normal: every crease becomes a mirror. Specular light is not filtered against that normal.
-
-**Do (all together under 0.2 ms).**
-1. Drive patina with the large masks: 70 % broad noise, cavity and height on the part, 15 % fine noise, only to roughen the border.
-2. Three layers instead of two: brown oxide (roughness 0.55), bare metal on edges (0.38), chalky verdigris (0.9, dielectric).
-3. Run-off: sample a noise stretched 1:14 along local down, multiplied by the cavity 0.4 m above. That needs one more baked channel per vertex, "ledge above".
-4. Specular antialiasing: `a = sqrt(a * a + min(2.0 * variance, 0.18))` with the variance from `dFdx`/`dFdy` of the final normal (Tokuyoshi and Kaplanyan).
-   Use it in `shade()` for every material; it also calms the sparkle on wet rock.
-5. For the bell: bake a 2K curvature and thickness map. It fills half the screen at the end of the game and has only vertex attributes.
-
-## 6. The lake is paint in the sun and has no shore
+## 3. The lake: a perfect mirror without air, and no shore
 
 *lake, eye.*
 
-**Seen.** The sunlit shallows are neon turquoise with a razor edge, the sun lays a white column over them (gone in shadow after fix 1), and dry
-ground meets water without a wet strip. In the reference the shallows show their sand and stones, deep water is dark, and a dark wet band with a
-bright film leads into it.
+**Seen.** The mirrored cliff is crisp, dark and brown while the cliff itself stands in pale haze. The sunlit patch is pale turquoise with a cut edge. Black ground meets water without a wet strip. In the reference the image in the
+water is softer and as pale as what it mirrors, the lit patch shows sand and stones, and a wet band with a bright film leads into the lake.
 
-**Cause.** `src/world/water.ts` absorbs along `thickness`, the *unrefracted* path. At a grazing angle that is many times too long, so red is gone within
-centimetres of depth. Sun and scatter are then added on top.
+*Measured:* the cliff is equally bright in both pictures (ratio 0.96), but its mirror image is 2.1 times too dark in the game.
 
-**Do (0.1 to 0.2 ms).**
-1. Use the refracted path: `float c = sqrt(1.0 - (1.0 - view.y * view.y) / 1.77); float path = depth / c + depth;` and
-   `absorb = exp(-path * vec3(0.85, 0.30, 0.33))`. `c` never falls below 0.66, so a path never exceeds 2.5 times the depth. Drop the `thickness * 0.35` term.
-2. Shore: the terrain already knows `wet`. Add a band from 0 to 9 cm above the water with roughness 0.12, normal strength 0.25 and albedo x 0.36, then a second one up
-   to 35 cm, damp only (roughness 0.78, no mirror). Move the line with the ripple height so that it breathes.
-3. Lay the river stones of the bed on the last 1.5 m of the shore as real instances (`pebbles.ts`), half in the water.
-4. Widen the sun's glitter with distance: roughness `0.055 + 0.10 * saturate(eye / 80.0)`, and drop the clamp at 9.
-5. Reflections leave out grass and pebbles. Beyond 20 m draw the level 2 grass in the reflection at half density; a bare mirrored bank gives it away.
+**Cause.** `renderReflection()` in `src/render/pipeline.ts` draws the scene without the volume and without the distance haze of `COMPOSITE`; the main pass adds only the air between eye and water. In `src/world/water.ts` light is
+absorbed along `thickness`, the *unrefracted* path, which is far too long at a grazing angle.
 
-## 7. Cliffs and mountains look folded, not broken
+**Do (0.2 to 0.4 ms).**
+1. Haze in the reflection: when `uSkyMirror`'s pass is done, blend every mirrored fragment towards `hazeColor(dir)` by its own optical depth, `opticalDepth(waterPoint, world)`. It is the closed formula that `COMPOSITE` already uses; no ray march.
+2. Soften with distance: give the reflection mipmaps and read it at `lod = log2(1.0 + slope variance x distance from water to object)`. Contact stays sharp, far cliffs run down in streaks. Stretch the blur 4:1 vertically.
+3. Refracted path: `float c = sqrt(1.0 - (1.0 - view.y * view.y) / 1.77); float path = depth / c + depth;` with `absorb = exp(-path * vec3(0.85, 0.30, 0.33))`. `c` is never below 0.66. Drop the `thickness * 0.38` term.
+4. Shore: from 0 to 9 cm above the water, roughness 0.12, normal strength 0.25, albedo x 0.36. From there to 35 cm damp only: roughness 0.78, no mirror. Move the line with the ripple height.
+5. Lay river stones over the last 1.5 m, half of them in the water (`pebbles.ts`).
 
-*shoulder (second detail), lake, meadow (first detail).*
+## 4. Bronze looks like crumpled foil
 
-**Seen.** The game's rock is smooth clay with wavy contour lines at every distance. The reference has blocks, vertical joints, ledges and scree.
+*eye (third detail), under (greaves), eye-game-storm.* The bell fills half the screen at the end of the game.
 
-**Cause.** `addBeds()` in `src/world/terrain.ts` puts one synthesised bed pattern on at up to five sizes, all level and all through the normal. The outline stays that of a
-smooth height field, and there are hardly any vertical joints.
+**Seen.** Noise in black, cyan and gold at one small scale everywhere, and a bright frayed line like fur along the lip. The reference has large quiet areas of verdigris, dark run-off below each ledge, and bare brown metal only where something has rubbed.
 
-**Do.**
-1. *0.3 ms:* replace the synthesised tile by the two scanned cliffs (`marble_cliff_03`, `marble_cliff_05`), colour and height, at 97, 31 and 7.5 m, two upright planes, blended
-   by height. The reference uses these sizes, and 340 m for what is far away.
-2. *Offline, free at run time:* push the far height field itself: 26 m deep at 340 m and 3.5 m at 97 m, along the slope, baked at load by `carveFarRelief()`. Ridges need broken outlines.
-3. Within 60 m add real pieces: 40 to 60 instances of 3 or 4 scanned boulders at the foot of each wall, sunk in and covered with scree.
-4. Mountain shadows beyond 760 m: bake a horizon map (sun height at which each texel comes into light, one channel, 2048 over the far terrain). The sun does not move, so it is
-   one texture read. Use it wherever `selectCascade()` returns -1; that case is "lit" today.
+**Cause.** `id == 8` in `src/render/materials.ts` picks patina with `fine.y` at weight 0.55 plus the relief of the flakes at 0.75, over a transition only 0.24 wide: it flips every few centimetres. The fur is the grazing highlight on normals that change
+faster than a pixel; nothing filters it.
 
-## 8. Cloth: plastic hood, neon ribbons
+**Do (under 0.2 ms).**
+1. Large masks first: `broad` 0.45, cavity 0.35, height on the part 0.20; flakes and fine noise together 0.20, only to roughen the border. Widen the transition to 0.4.
+2. Three layers: brown oxide (roughness 0.55) between bare metal (0.38, edges only) and chalky verdigris (0.9, not metallic).
+3. Run-off: noise stretched 1:14 along the part's own "down", times a baked channel "ledge above".
+4. Specular antialiasing in `shade()`, for every material: `a = sqrt(a * a + min(2.0 * v, 0.18))` with `v = 0.25 * (dot(dFdx(n), dFdx(n)) + dot(dFdy(n), dFdy(n)))`. This also calms the glitter on wet rock and the storm's rims.
+5. A 2K map of curvature, cavity and thickness for the bell alone.
 
-*spawn (first detail), eye (second detail).*
+## 5. Moss and turf on the ground are a print
 
-**Seen.** The hood is a smooth, glowing balloon; the trailing ribbons turn a flat salmon pink. The reference has a woven, creased mantle whose folds hold shadow. Ribbon
-and hood are the same vermilion everywhere.
+*spawn (third detail).* The altar is already close: its new moss is right in colour and depth.
 
-**Cause.** `src/world/playerVisual.ts`: translucency 0.42 over the whole cloth, and transmission is added without knowing how thick it is or what is behind it. Much of the pink is
-gap 1: the ribbon was backlit straight through a tower. The hood has few vertices and no fold map.
+**Seen.** On the terrace a bright yellow-green carpet with ridges and a drawn edge covers the ground. The reference has low grass and clover in patches, with soil between.
 
-**Do (0.1 ms).**
-1. After fix 1, halve the translucency; let it fall to 0 on the body where the mantle lies double, by a painted vertex value.
-2. Bake folds from a cloth simulation in the reference scene into one 1K normal and occlusion map for hood and mantle. Weave: 1.1 mm period at normal strength 0.25, faded by 6 m.
-3. Raise sheen only at grazing angles and tint it towards the base colour, not white.
-4. Give the ribbons a lengthwise fold: move the middle vertex row by 8 % of the width. A flat strip can only be flat.
-5. The legs: tunic, trousers and wrappings smear their texture. New UVs and one 1K set.
+*Measured:* the lit turf is twice as bright as in the reference.
 
-## 9. The ground is a photograph of ground
-
-*spawn (third detail), eye, lake.*
-
-**Seen.** Soil and sand are flat with stones drawn on. The reference has loose stones that throw shadows, height in the turf, litter at the foot of walls.
-
-**Cause.** `groundDetail.ts` synthesises one soil tile. Its parallax-free pebbles have no shadow side at this low sun. `pebbles.ts` has real stones, but sparsely.
+**Cause.** The ground's moss is colour and normal only, and its albedo reaches 0.205, 0.195, 0.060.
 
 **Do.**
-1. *0.3 ms:* use the scanned sets in the splat (`grass_path_2`, `rocky_trail`, `dry_ground_rocks`, `mud_cracked_dry_03`, `damp_sand`), blended by height, tiles of 2.1 to 2.9 m.
-2. *0.2 ms within 12 m:* four-step shadow in the height texture along the sun. At an elevation of 17 degrees this does more than parallax.
-3. Twice as many pebbles, in groups, with sizes by a power law (many small, few large), in cascade 0 as casters.
+1. *Free:* bring the lit albedo to 0.03–0.09, set `s.matte = 0.9`, break the mask with the height of the soil.
+2. *0.2 ms:* plant it. Let level 0 of the grass grow there at 3 to 8 cm with doubled density, and put clover cards on every fourth tuft.
+3. *0.4 to 0.8 ms within 15 m, only if 1 and 2 are not enough:* six shells of 4 mm on triangles with `moss > 0.4`, on the altar and the ledges.
 
-## 10. Stone near the camera is soft
+## 6. Cliffs and mountains look folded, not broken
 
-*under, shoulder, eye.*
+*lake, shoulder (second detail), meadow (first detail).*
 
-**Seen.** At arm's length the limestone looks like modelling clay. In the reference it has pores, chips, rain streaks and lichen.
+**Seen.** At every distance the rock has the same level, wavy lines. The reference has blocks, vertical joints, ledges and scree, and a broken outline.
 
-**Cause.** The scale of the sculpted detail ends at a few centimetres, and `uDetail` is generic noise.
+**Cause.** `addBeds()` in `src/world/terrain.ts` lays one bedded pattern over the walls at up to five sizes, all level, all through the normal. The scans replace it only near the camera.
 
-**Do (0.3 ms).** Two scanned stone sets (one worn, one broken) as a texture array, projected on the two strongest axes in the part's own space: colour variation, height and normal. Mix by
-the baked cavity and edge channels. Below 3 m add a second octave at 0.35 m. Rain streaks as in section 5.3.
+**Do.**
+1. *0.2 ms:* carry the scanned cliffs further: `marble_cliff_03` and `marble_cliff_05` at 97 and 31 m tiles up to 1,200 m (the reference uses 340, 97, 31 and 7.5 m), and halve `addBeds` there.
+2. *At load, free per frame:* move the far height field itself in `carveFarRelief()`: 26 m deep at the 340 m tile, 3.5 m at 97 m, along the slope. Only that breaks the outline.
+3. Shadow beyond the last cascade (760 m): a horizon map of the far terrain, one channel, 2048 x 2048, holding the sun height at which each texel comes into the light. One read wherever `selectCascade()` returns -1, which means "lit" today. Bake a second one for the moon.
+4. 40 to 60 scanned boulders in 3 or 4 shapes at the foot of each near wall, sunk into scree.
 
-## 11. The moon is a disc
+## 7. The iris drowns in the fog
 
-*eye, spawn.*
+*eye-game-storm.jpg.*
 
-**Seen.** The game's lids are smooth; the reference has craters, folds that open with the lid, a wet lid edge, and a shadow of the lid on the ball.
+**Seen.** At the climax the gold iris is pale grey-yellow; the fog between lies over it. With the volume switched off it stands out at once (*measured* by picture).
 
-**Do (under 0.05 ms; it covers few pixels).** In `moonShading()` (`src/render/sky.ts`) derive a sphere normal from the disc, add a 512 px crater height map, shade it with the sun, and
-darken the ball under the upper lid over the first 20 % of the opening. Keep the game's iris: it is as good.
+**Cause.** Since the light comes from the eye, the forward lobe `henyey(mu, 0.76 - 0.16 * uDread)` in `VOLUME` peaks exactly on the disc.
 
-## 12. Birds
+**Do (free).** Keep the glow *around* the eye and take it off the ball: scale the sun term by `mix(1.0, 0.35, uDread * smoothstep(cos(6.8 deg), cos(5.6 deg), mu))` for rays that reach the sky. Raise the iris's saturation by a third under dread.
+Then give the ball a normal of its own and darken it under the upper lid over the first 20 % of the opening.
 
-*meadow, shoulder.* Against the sky the reference's birds are dark. The game's glow gold, and near ones look like wax. Lower their translucency to 0.15 and
-let cascades 0 and 1 shade them. Free.
+## 8. Ground has no small shadows
+
+*eye, lake, spawn.*
+
+**Seen.** Sand and soil are flat with dark cracks drawn on. The reference has loose stones, each with its own long shadow.
+
+**Do.** (a) *0.2 ms within 12 m:* four steps through the height texture along the sun; at 17 degrees that does more than parallax. (b) Twice as many pebbles, in groups, many small and few large, as casters in cascade 0.
+(c) Sand on the lake terrace is far darker than the scan: use `damp_sand` at its own albedo (0.31, 0.245, 0.16) when dry. (d) Litter and stones at the foot of walls.
+
+## 9. Stone at arm's length
+
+*shoulder (third detail), under.* Much better with the scans. What is left: seams where the two projections meet, streaks that run level instead of down, and no pores below 2 cm.
+
+**Do (0.1 ms).** Blend the projections by height, not by normal alone; turn the streak noise into the part's own "down"; a second octave of the scan at 0.35 m under 3 m distance.
+
+## 10. Ledge grass
+
+*shoulder, eye.* Blades on the creature are three times too wide and too few. Half the width, three times the count, and the rules of section 2. The dark blades in front of the chest in the shoulder view look like leaves of an agave.
+
+## 11. Cloth
+
+*spawn, eye.* The new wardrobe is better than the reference in cut, folds and legs. Two things remain: in the eye view the mantle shines like satin (lower `s.sheen` from 0.84 to about 0.4 and tint it with the dye), and seen from behind the hood's gathers read as a turban;
+let them end 6 cm from the crown.
 
 ## Where the game is already as good or better: do not touch
 
-- **Sky and clouds.** Same dome in both; the game's blue is deeper. The reference bleaches it a little.
-- **Warmth of the air.** The game's golden haze near the sun carries the mood. The reference is cooler and greyer, most of all in spawn, shoulder and eye. Do not copy its colour.
-- **Depth of the mountains.** The game separates its ranges by hue better than the reference.
-- **The iris of the open eye**, and the way the pylons frame it.
-- **Vermilion.** The player is easier to find in the game's meadow. Keep that when the cloth gets its folds.
-- **The creature at a distance.** Its masonry reads at 150 m as well as in the reference.
+- **The ending in the storm** (`eye-game-storm.jpg`): light, colour and staging beat the reference, which shows the same place in the old golden light.
+- **Shadows, shafts and the dark side of the creature** at the lake, under it and by the bell now fall where the path tracer puts them.
+- **The Ringer's wardrobe** and the two ribbons.
+- **Sky and clouds.** Same dome; the game's blue is deeper.
+- **Warm air towards the sun, and the hues of the ranges.** The reference is cooler and greyer. Do not copy its haze.
+- **The altar stone** with its new joints.
 
 ## Where the reference is not to be trusted
 
-- Meadow and eye are finished renders (2560x1440). **Spawn, under, shoulder and lake are 1280x720 previews** with 32 to 40 samples, denoised and enlarged: judge light, colour and mass
-  by them, not fine texture.
-- Under and shoulder are older than the last changes to bronze and haze; meadow has an older haze as well. The eye has the final bronze.
-- The spawn haze hides the creature at 170 m more than it should. The game is right there.
-- The open eye stands 900 m away instead of behind the air, or its pupil would be as bright as the sky.
-- The game frames in the sheets show gap 1. Whoever changes shadows, grass or haze should take new ones.
+- Meadow and eye are finished renders (2560x1440). **Spawn, under, shoulder and lake are 1280x720 previews** of 32 to 40 samples, denoised and enlarged: judge light, colour and mass by them, not fine texture.
+- The references were built from the game before weather, wardrobe and new stonework. Where shapes differ (altar, clothes, ribbons), the game is newer.
+- **Shoulder** can only be compared loosely: the head stands 3 m elsewhere and an arm fills the right of the game frame. Meadow differs by up to 5 m at the hand, spawn by 2 m; lake, under and eye match within 0.7 m (*measured*).
+- The eye sheet holds the weather at the open afternoon, for a fair comparison of surfaces. There is **no reference for the storm**.
+- Under and shoulder are older than the last changes to bronze and haze, meadow has an older haze. In spawn the haze hides the creature too much; the game is right.
+- The open eye stands 900 m away instead of behind all the air, or its pupil would be as bright as the sky.
 
 ## Order of work
 
-1. Gap 1, then measure the frame time and tune exposure and ambient light again.
-2. Gap 2.1 and 2.3, 5.1, 5.4, 4.1, 6.1, 8.1, 12: changes of numbers and formulas, about 0.5 ms in all.
-3. Grass (3), then the shore (6.2, 6.3), then scanned rock and ground (7.1, 9.1, 10): they share texture arrays.
-4. Moss shells (4.2), probes (2.2) and the bell's own maps (5.5), as far as the frame time allows.
+1. Frame time with shadows on. Then 1.1, and exposure again: the picture changes everywhere.
+2. Formulas only, together about 0.3 ms: 1.2, 3.1, 3.3, 4.1, 4.4, 5.1, 7, 11.
+3. Grass (2), with ledge grass (10) and the planted turf (5.2).
+4. Shore and ground (3.4, 3.5, 8), rock (6), large occlusion (1.3).
+5. If time is left in the frame: probes (1.4), moss shells (5.3).
 
 ## Making the pictures again
 
-`tools/reference/export.ts` takes a view out of the running game, `prepare.ts` refines it, `blender/run.js` builds and renders it, `develop.ts` applies the game's own bloom, exposure, AgX and
-grade, and `sheet.ts` lays both side by side. Each file begins with its own usage. A full view needs about 20 GB of memory: run one at a time and nothing else beside it.
+- New game frames beside the same references: `tools/reference/frame.ts` for each view, then `develop.ts` and `sheet.ts`. A minute or two for all six.
+- A new reference: `export.ts` takes the view out of the running game, `prepare.ts` refines it, `blender/run.js` builds and renders it. One finished render needs about 20 GB of memory: one at a time, nothing else beside it.
+
+Each file begins with its own usage. The scanned materials are listed in [CREDITS.md](CREDITS.md).

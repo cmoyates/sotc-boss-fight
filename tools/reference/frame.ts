@@ -16,7 +16,10 @@ const AFTERNOON = { cloud: 0, haze: 1, rain: 0, fall: 1, squall: 0, wetness: 0, 
 export default async (context: CaptureContext) => {
   const { page, frames, out, shot } = context, view = viewByName(process.env.VIEW ?? 'spawn'), folder = resolve(out, view.name), own = process.env.WEATHER === 'own';
   if (!own) await page.evaluate((state) => { (window as any).__toll.game.encounter.weather.held = state; }, AFTERNOON);
-  await poseView(context, view); await frames(30); await shot(resolve(folder, own ? 'game-own.png' : 'game.png')); if (own) return;
+  await poseView(context, view);
+  // The sky repaints itself a strip at a time, and posing skips drawing: a storm needs some 700 drawn frames to arrive in it.
+  if (own) for (let i = 0; i < 9; i++) await frames(100);
+  await frames(30); await shot(resolve(folder, own ? 'game-own.png' : 'game.png')); if (own) return;
 
   const scene = await Bun.file(resolve(folder, 'scene.json')).json() as { camera: { matrix: number[] }; objects: { group: string; name: string; matrices: number[][] }[] };
   const now = await page.evaluate(() => {
