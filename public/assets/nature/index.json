@@ -1,0 +1,545 @@
+{
+  "units": "metres XYZ, Y up",
+  "ramp": "uphill +X",
+  "files": {
+    "rocks.tmsh.gz": {
+      "parts": {
+        "boulder_a": {
+          "min": [
+            -0.8528,
+            -0.3209,
+            -0.801
+          ],
+          "max": [
+            0.9863,
+            0.9743,
+            0.803
+          ],
+          "dimensions": [
+            1.839,
+            1.2953,
+            1.604
+          ],
+          "triangles": 26600,
+          "collisionTriangles": 2700
+        },
+        "boulder_b": {
+          "min": [
+            -1.3178,
+            -0.4861,
+            -1.0323
+          ],
+          "max": [
+            1.3507,
+            2.3875,
+            1.014
+          ],
+          "dimensions": [
+            2.6685,
+            2.8736,
+            2.0463
+          ],
+          "triangles": 28740,
+          "collisionTriangles": 2848
+        },
+        "boulder_c": {
+          "min": [
+            -1.8478,
+            -0.6219,
+            -1.7407
+          ],
+          "max": [
+            1.6917,
+            1.3298,
+            1.5742
+          ],
+          "dimensions": [
+            3.5395,
+            1.9517,
+            3.315
+          ],
+          "triangles": 22396,
+          "collisionTriangles": 2416
+        },
+        "boulder_d": {
+          "min": [
+            -2.1487,
+            -0.7782,
+            -1.2838
+          ],
+          "max": [
+            2.3525,
+            3.2925,
+            1.3075
+          ],
+          "dimensions": [
+            4.5011,
+            4.0707,
+            2.5913
+          ],
+          "triangles": 24244,
+          "collisionTriangles": 2460
+        },
+        "boulder_e": {
+          "min": [
+            -3.1621,
+            -0.9191,
+            -2.2731
+          ],
+          "max": [
+            2.7146,
+            2.9325,
+            2.7048
+          ],
+          "dimensions": [
+            5.8767,
+            3.8516,
+            4.9779
+          ],
+          "triangles": 34248,
+          "collisionTriangles": 3348
+        },
+        "slab_a": {
+          "min": [
+            -2.0475,
+            -0.8342,
+            -1.3636
+          ],
+          "max": [
+            4.5756,
+            1.1543,
+            1.7371
+          ],
+          "dimensions": [
+            6.623,
+            1.9886,
+            3.1007
+          ],
+          "triangles": 21722,
+          "collisionTriangles": 2096
+        },
+        "slab_b": {
+          "min": [
+            -2.8952,
+            -1.0809,
+            -1.8161
+          ],
+          "max": [
+            3.2051,
+            2.0771,
+            1.4471
+          ],
+          "dimensions": [
+            6.1003,
+            3.158,
+            3.2631
+          ],
+          "triangles": 15242,
+          "collisionTriangles": 1544
+        },
+        "slab_c": {
+          "min": [
+            -3.6532,
+            -1.4564,
+            -2.4059
+          ],
+          "max": [
+            6.1041,
+            2.0099,
+            2.41
+          ],
+          "dimensions": [
+            9.7574,
+            3.4663,
+            4.8159
+          ],
+          "triangles": 17010,
+          "collisionTriangles": 1728
+        },
+        "rock_small_a": {
+          "min": [
+            -0.1231,
+            -0.0447,
+            -0.0813
+          ],
+          "max": [
+            0.1145,
+            0.091,
+            0.0905
+          ],
+          "dimensions": [
+            0.2377,
+            0.1356,
+            0.1718
+          ],
+          "triangles": 804,
+          "collisionTriangles": 84
+        },
+        "rock_small_b": {
+          "min": [
+            -0.1844,
+            -0.0655,
+            -0.1266
+          ],
+          "max": [
+            0.1905,
+            0.2055,
+            0.1294
+          ],
+          "dimensions": [
+            0.3749,
+            0.271,
+            0.256
+          ],
+          "triangles": 1148,
+          "collisionTriangles": 120
+        },
+        "rock_small_c": {
+          "min": [
+            -0.239,
+            -0.0968,
+            -0.1882
+          ],
+          "max": [
+            0.3242,
+            0.1614,
+            0.2129
+          ],
+          "dimensions": [
+            0.5632,
+            0.2581,
+            0.4011
+          ],
+          "triangles": 872,
+          "collisionTriangles": 92
+        },
+        "rock_small_d": {
+          "min": [
+            -0.3506,
+            -0.1245,
+            -0.3473
+          ],
+          "max": [
+            0.328,
+            0.3728,
+            0.3001
+          ],
+          "dimensions": [
+            0.6787,
+            0.4973,
+            0.6474
+          ],
+          "triangles": 1244,
+          "collisionTriangles": 112
+        },
+        "outcrop_a": {
+          "min": [
+            -2.8082,
+            -0.966,
+            -2.69
+          ],
+          "max": [
+            2.9149,
+            12.083,
+            2.8645
+          ],
+          "dimensions": [
+            5.7232,
+            13.049,
+            5.5545
+          ],
+          "triangles": 29976,
+          "collisionTriangles": 2808
+        },
+        "scree_patch": {
+          "min": [
+            -1.8393,
+            -0.2223,
+            -1.992
+          ],
+          "max": [
+            1.8571,
+            0.2264,
+            1.7323
+          ],
+          "dimensions": [
+            3.6964,
+            0.4487,
+            3.7243
+          ],
+          "triangles": 38696,
+          "collisionTriangles": 4872
+        }
+      },
+      "collisionSuffix": "#c"
+    },
+    "trees.tmsh.gz": {
+      "parts": {
+        "tree_a": {
+          "min": [
+            -1.2005,
+            -0.3341,
+            -1.1162
+          ],
+          "max": [
+            4.3125,
+            5.8445,
+            4.7474
+          ],
+          "dimensions": [
+            5.513,
+            6.1787,
+            5.8636
+          ],
+          "triangles": 58180,
+          "collisionTriangles": 2272
+        },
+        "tree_b": {
+          "min": [
+            -1.6008,
+            -0.4356,
+            -1.6124
+          ],
+          "max": [
+            4.4489,
+            7.7771,
+            4.5784
+          ],
+          "dimensions": [
+            6.0497,
+            8.2127,
+            6.1908
+          ],
+          "triangles": 58180,
+          "collisionTriangles": 2272
+        },
+        "tree_c": {
+          "min": [
+            -1.8505,
+            -0.5206,
+            -1.9606
+          ],
+          "max": [
+            5.6542,
+            9.5682,
+            7.9296
+          ],
+          "dimensions": [
+            7.5047,
+            10.0888,
+            9.8902
+          ],
+          "triangles": 58180,
+          "collisionTriangles": 2272
+        },
+        "dead_tree": {
+          "min": [
+            -0.9303,
+            -0.3683,
+            -1.1913
+          ],
+          "max": [
+            3.3793,
+            5.9579,
+            3.8899
+          ],
+          "dimensions": [
+            4.3096,
+            6.3262,
+            5.0812
+          ],
+          "triangles": 58180,
+          "collisionTriangles": 2272
+        }
+      },
+      "collisionSuffix": "#c"
+    },
+    "small.tmsh.gz": {
+      "parts": {
+        "handbell": {
+          "min": [
+            -0.086,
+            0.0,
+            -0.086
+          ],
+          "max": [
+            0.086,
+            0.252,
+            0.086
+          ],
+          "dimensions": [
+            0.172,
+            0.252,
+            0.172
+          ],
+          "triangles": 25096,
+          "collisionTriangles": 2730
+        },
+        "rope_coil": {
+          "min": [
+            -0.3032,
+            -0.0032,
+            -0.2824
+          ],
+          "max": [
+            0.32,
+            0.0776,
+            0.2565
+          ],
+          "dimensions": [
+            0.6231,
+            0.0808,
+            0.5389
+          ],
+          "triangles": 38916,
+          "collisionTriangles": 3252
+        },
+        "broken_jar_a": {
+          "min": [
+            -0.168,
+            0.0,
+            -0.1685
+          ],
+          "max": [
+            0.1719,
+            0.4,
+            0.1709
+          ],
+          "dimensions": [
+            0.3398,
+            0.4,
+            0.3394
+          ],
+          "triangles": 35984,
+          "collisionTriangles": 2120
+        },
+        "broken_jar_b": {
+          "min": [
+            -0.1326,
+            0.0,
+            -0.1335
+          ],
+          "max": [
+            0.1358,
+            0.512,
+            0.135
+          ],
+          "dimensions": [
+            0.2684,
+            0.512,
+            0.2685
+          ],
+          "triangles": 35984,
+          "collisionTriangles": 2120
+        },
+        "prayer_stake": {
+          "min": [
+            -0.0709,
+            -0.23,
+            -0.142
+          ],
+          "max": [
+            0.1346,
+            2.0218,
+            0.142
+          ],
+          "dimensions": [
+            0.2055,
+            2.2518,
+            0.2839
+          ],
+          "triangles": 22880,
+          "collisionTriangles": 2410
+        },
+        "cairn_a": {
+          "min": [
+            -0.3838,
+            -0.0094,
+            -0.276
+          ],
+          "max": [
+            0.3994,
+            0.7243,
+            0.2323
+          ],
+          "dimensions": [
+            0.7832,
+            0.7336,
+            0.5083
+          ],
+          "triangles": 11232,
+          "collisionTriangles": 2160
+        }
+      },
+      "collisionSuffix": "#c"
+    },
+    "birds.json": {
+      "min": [
+        -0.7,
+        -0.063,
+        -0.32
+      ],
+      "max": [
+        0.7,
+        0.0923,
+        0.36
+      ],
+      "dimensions": [
+        1.4,
+        0.1553,
+        0.68
+      ],
+      "triangles": 176,
+      "forward": "-Z"
+    },
+    "foliage.json": {
+      "format": "x y z nx ny nz size phaseRadians",
+      "parts": {
+        "tree_a": 672,
+        "tree_b": 672,
+        "tree_c": 672,
+        "dead_tree": 0
+      }
+    },
+    "lichen.png": {
+      "pixels": [
+        1024,
+        1024
+      ],
+      "usage": "lichen, grain, cracks, blotches",
+      "tile": true
+    },
+    "stone_detail.png": {
+      "pixels": [
+        2048,
+        2048
+      ],
+      "usage": "normal X, normal Y, height, roughness",
+      "tile": true
+    },
+    "leafcluster.png": {
+      "pixels": [
+        1024,
+        1024
+      ],
+      "usage": "2x2 twig cards",
+      "tile": false
+    },
+    "seedheads.png": {
+      "pixels": [
+        1024,
+        1024
+      ],
+      "usage": "2x2 grass and flower cards",
+      "tile": false
+    },
+    "ribbon.png": {
+      "pixels": [
+        512,
+        128
+      ],
+      "usage": "cloth",
+      "tile": false
+    }
+  }
+}
