@@ -54,6 +54,8 @@ export async function measure({ starts = 30, seconds = 10, walking = false, shar
     if (under ? normal.y > -0.6 : normal.y < -0.45 || normal.y > 0.6) continue; if (point.y < (under ? 3 : 1.2)) continue;
     centre.copy(point).addScaledVector(normal, 0.55); const near = world.sphereContacts(centre, 0, 0.5); if (near.count && near.hits[0]!.distance < 0.4) continue;
     if (!world.closestSurface(centre, 0.7, hit) || hit.grip < 0.3) continue;
+    // a climber who starts with head or hips inside the rock says nothing about how the player gets about
+    if ([-0.95, 0, 0.65].some((up) => world.closestSurface(a.copy(centre).setY(centre.y + up), 0.5, hit) && hit.distance < 0.05)) continue;
     const mine = index++ % share[1] === share[0];
     yaw = Math.atan2(normal.x, normal.z); if (!mine) continue;
     player.teleport(centre.copy(point).addScaledVector(normal, 0.5).add(new Vector3(0, -0.95, 0)), yaw); player.facing.copy(normal).multiplyScalar(-1).setY(0).normalize(); animator.reset(); meter.cut(); player.stamina = 1;

@@ -27,7 +27,6 @@ for (const walking of [false, true]) {
       expect(climb.planted / climb.frames).toBeGreaterThan(2.1);
     });
     test('a limb is still or it swings: nothing creeps along the rock', () => { expect(result.creeps.length).toBeLessThan(10); });
-    // Two of the starts put the climber half inside a toe and the throat to begin with: that is most of what is left.
     test('the body goes round the rock, not through it', () => {
       const { climb, hang, vault } = result.rows as Record<'climb' | 'hang' | 'vault', ContactResult['rows'][string]>;
       for (const row of [climb, hang]) { expect(row.bodyBuried / row.frames).toBeLessThan(0.03); expect(row.kneeBuried / row.frames).toBeLessThan(0.05); }
