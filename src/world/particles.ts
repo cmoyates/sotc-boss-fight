@@ -28,7 +28,7 @@ void main() { float spin = aLook.y * 6.28 + (aLook.y - 0.5) * aLook.x * (aLook.z
   vWorld = aCentre.xyz + across * aCentre.w; vQuad = position.xy; vLook = aLook; vCentre = aCentre.xyz; vSize = aCentre.w; gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0)); }`;
 
 const PUFF_FRAGMENT = /* glsl */ `${FULL_FRAGMENT}
-in vec2 vQuad; in vec3 vWorld; flat in vec4 vLook; flat in vec3 vCentre; flat in float vSize; flat in float vLength; out vec4 outColor; uniform sampler2D uDepth; uniform sampler2D uDetail;
+in vec2 vQuad; in vec3 vWorld; flat in vec4 vLook; flat in vec3 vCentre; flat in float vSize; flat in float vLength; out vec4 outColor; uniform sampler2D uDepth; uniform sampler2D uDetail; uniform vec3 uPlayerPosition;
 void main() {
   vec2 screen = gl_FragCoord.xy / uResolution; float depth = textureLod(uDepth, screen, 0.0).r; vec4 p = uInverseViewProjection * vec4(screen * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); float scene = distance(p.xyz / p.w, uCameraPosition), eye = distance(vWorld, uCameraPosition); int kind = int(vLook.z + 0.5);
   float r = length(vQuad); float alpha; vec3 albedo; vec3 n; float softness = kind < 2 ? vSize * 0.55 : kind == 4 ? vSize * 0.4 : 0.02; float soft = saturate((scene - eye) / softness); if (soft <= 0.0) discard; float close = kind == 0 ? smoothstep(0.3 + vSize * 0.5, 2.5 + vSize * 2.6, eye) : kind == 1 ? smoothstep(0.4 + vSize * 0.5, 3.5 + vSize * 2.0, eye) : kind == 4 ? smoothstep(vSize, 1.0 + vSize * 4.0, eye) : 1.0;
@@ -56,6 +56,12 @@ void main() {
     float soaked = uWeather.z * smoothstep(0.02, 0.55, uWeather.y);
     alpha *= 1.0 - 0.76 * soaked;
     albedo = mix(albedo, vec3(0.51, 0.54, 0.56), soaked);
+  }
+  // A cloud between the lens and the Ringer thins out around them: a figure in the dust, not a wall of it.
+  if (kind != 2 && kind != 3) {
+    vec3 sight = uPlayerPosition + vec3(0.0, 0.95, 0.0) - uCameraPosition, from = vWorld - uCameraPosition; float reach = max(length(sight), 0.01); sight /= reach;
+    float along = dot(from, sight), beside = length(from - sight * along) * reach / max(along, 0.3);
+    alpha *= 1.0 - 0.84 * (1.0 - smoothstep(0.5, 2.6, beside)) * (1.0 - smoothstep(reach - 1.6, reach - 0.3, along)) * smoothstep(0.0, 0.5, along);
   }
   alpha *= soft * close; if (alpha < 0.004) discard;
   float shadow = sunShadowHard(vWorld) * cloudShadow(vWorld); vec3 d = normalize(vWorld - uCameraPosition); float mu = dot(d, uSunDirection); float phase = 0.55 + 1.5 * pow(saturate(mu * 0.5 + 0.5), 7.0);
