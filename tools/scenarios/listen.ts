@@ -2,31 +2,35 @@
  * Record the real-time game master as stereo Opus (no capture mode or offline clock).
  * Start Vite with TOLL_NO_HMR=1 bunx vite --host 127.0.0.1 --port 5273 --strictPort
  * then bun tools/scenarios/listen.ts 5273 opening progress/raw/opening.webm [seconds]
- * Scenes: opening (practice then sprint), climb, ruin, surrender, silence, leave, remain, pause.
+ * Scenes: opening (practice then sprint), hang (hold to exhaustion), pass, climb, ruin (plates, pillar, lake drops),
+ * surrender, silence, leave, remain, pause.
  * Stage jumps and teleports shorten travel. Watch the event log for actual draws, impacts and strikes.
  * Endings include the fall of the bell and stop just before reload. Allow 120 seconds for remain.
  */
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { BLOCK } from '../../src/world/destruction/shapes';
 
 const [port, scene, output, duration] = process.argv.slice(2);
-const stages: Record<string, string> = { opening: '', climb: '', ruin: '', surrender: '', silence: 'surrender', leave: 'silence', remain: 'silence', pause: '' };
-const seconds = Number(duration ?? (scene === 'remain' ? 120 : scene === 'leave' || scene === 'silence' ? 100 : 80));
-if (!Number.isInteger(Number(port)) || !Object.hasOwn(stages, scene) || !output || !(seconds > 0)) {
+const stages: Record<string, string> = { opening: '', hang: '', pass: '', climb: '', ruin: '', surrender: 'struggle', silence: 'surrender', leave: 'silence', remain: 'silence', pause: '' };
+const lengths: Record<string, number> = { remain: 120, leave: 100, silence: 105, surrender: 100, hang: 86, pause: 21 };
+const seconds = Number(duration ?? lengths[scene] ?? 80);
+if (!Number.isInteger(Number(port)) || !Object.hasOwn(stages, scene) || !output?.endsWith('.webm') || !Number.isFinite(seconds) || seconds <= 0) {
   throw new Error('Expected port, scene, output.webm and optional seconds');
 }
 const browser = await chromium.launch({ channel: 'chromium', headless: true,
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--mute-audio'] });
 try {
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  await page.exposeFunction('resumeListening', () => page.getByRole('button', { name: 'Resume' }).click());
   page.on('pageerror', error => console.error(error));
   page.on('console', message => { if (message.type() === 'error' || message.text().startsWith('listen')) console.log(message.text()); });
   const stage = stages[scene];
   await page.goto(`http://127.0.0.1:${Number(port)}/${stage ? '?stage=' + stage : ''}`);
   await page.waitForFunction(() => (window as any).__toll?.ready, null, { timeout: 180_000 });
   await page.keyboard.press('Shift');
-  const encoded = await page.evaluate(async ({ scene, seconds }) => {
+  const encoded = await page.evaluate(async ({ scene, seconds, block }) => {
     const { game } = (window as any).__toll;
     const { encounter, player, creature, rig, ruin, audio } = game;
     await audio.unlocking; // The key must have created the mixer, even if its banks are still loading.
@@ -48,8 +52,8 @@ try {
     recorder.start();
     const start = game.time, clock = context.currentTime;
     const log = (...args: unknown[]) => console.log('listen', (context.currentTime - clock).toFixed(2), ...args);
-    for (const name of ['game/stage', 'creature/toll', 'creature/voice', 'creature/stayDrawn', 'player/heave', 'world/structureBreak', 'world/bellStruck', 'creature/collapse']) {
-      game.events.on(name, (event: any) => log(name, event.name ?? event.kind ?? event.stage ?? event.strength ?? event.size ?? ''));
+    for (const name of ['game/stage', 'creature/toll', 'creature/voice', 'creature/stayDrawn', 'player/heave', 'player/gripLost', 'world/structureBreak', 'world/bellStruck', 'creature/collapse']) {
+      game.events.on(name, (event: any) => log(name, event.name ?? event.kind ?? event.stage ?? event.strength ?? event.size ?? event.cause ?? ''));
     }
     let dry = 0, wet = 0, grass = 0, nextReport = 0, lastMode = '', lastSection = '';
     game.events.on('world/debrisImpact', (event: any) => { if (event.water) wet++; else dry++; });
@@ -61,8 +65,13 @@ try {
       game.placePlayer(point, Math.atan2(dx, dz), 0.12);
     };
     if (['climb', 'ruin', 'surrender', 'silence'].includes(scene)) place(bone('pelvis'), 0, 30);
+    if (scene === 'pass') {
+      const forward = creature.debug.gait.forward;
+      place(bone('pelvis'), 42 * forward.x + 25 * forward.z, 42 * forward.z - 25 * forward.x);
+    }
     if (scene === 'remain') place(bone('pelvis'), 0, 20);
     let jumped = false, toppled = false, released = 0, nextStrike = Infinity;
+    let drops = 0;
     game.autopilot = (input: any) => {
       const elapsed = game.time - start, { view } = player;
       const section = audio.music.director.section;
@@ -78,8 +87,12 @@ try {
           return;
         }
       } else if (scene === 'climb' && elapsed < 8) return;
-      if (scene === 'opening' || scene === 'climb') {
-        const practice = scene === 'opening', held = view.mode === 'climb' || view.mode === 'hang';
+      if (scene === 'opening' || scene === 'hang' || scene === 'climb') {
+        const practice = scene !== 'climb', held = view.mode === 'climb' || view.mode === 'hang';
+        if (scene === 'hang' && (held || view.stamina < 0.25)) {
+          input.grip = held; input.moveX = input.moveY = 0;
+          return;
+        }
         const stay = practice ? encounter.practice.stay : encounter.stays.find((item: any) => item.name === 'knee');
         const goal = practice ? stay.localPosition : held ? stay.localPosition.clone().applyMatrix4(stay.frame.matrix) : bone('footR');
         const dx = goal.x - view.position.x, dz = goal.z - view.position.z, flat = Math.hypot(dx, dz) || 1;
@@ -90,7 +103,12 @@ try {
         input.sprint = !practice && flat > 12;
         input.jump = !practice && flat < 7.5 && view.mode === 'ground' && Math.floor(elapsed * 2) % 2 === 0;
       }
-      if (!jumped && elapsed > 4 && (scene === 'ruin' || scene === 'surrender' || (scene === 'silence' && encounter.tongueOffered))) {
+      // Separate the shoulder and crown. Jumping straight to surrender stacks three draws on one sample.
+      if (scene === 'surrender' && elapsed > 4 && !creature.view.drawn.shoulder) {
+        encounter.stays.find((stay: any) => stay.name === 'shoulder').progress = 1;
+        creature.setDrawn('shoulder');
+      }
+      if (!jumped && elapsed > 4 && (scene === 'ruin' || (scene === 'surrender' && elapsed > 18) || (scene === 'silence' && encounter.tongueOffered))) {
         jumped = true;
         if (scene === 'silence') place(bone('bell'), 5, 8);
         encounter.jump(scene === 'ruin' ? 'struggle' : scene);
@@ -101,6 +119,17 @@ try {
         place(pillar.foot.clone(), -18, 20);
         ruin.topple(pillar, pillar.foot.clone().add({ x: -10, y: 0, z: -14 }));
       }
+      if (scene === 'ruin' && drops < 3 && elapsed > 33 + 4 * drops) {
+        // Drop real bodies into the lake, well clear of the pillar's tail.
+        const { physics } = game.stage;
+        let shore = 200;
+        while (shore > 0 && physics.waterHeight(0, shore) <= physics.terrainHeight(0, shore)) shore--;
+        const point = view.position.clone().set(0, physics.waterHeight(0, shore - 10) + 9, shore - 10);
+        if (!Number.isFinite(point.y)) throw new Error('No lake at the drop site');
+        if (!drops) place(point.clone(), 0, 14);
+        const size = [0.45, 0.9, 1.8][drops++];
+        ruin.destruction.bodies.spawn(block, point, game.camera.quaternion.clone().identity(), size, size, size);
+      }
       if (scene === 'remain' && encounter.stage === 'choice' && creature.bellFallen && !jumped) {
         jumped = true;
         place(bone('bell'), 5, 7.5);
@@ -108,14 +137,14 @@ try {
       }
       if (elapsed >= nextStrike) { input.interact = true; nextStrike += 7; }
       if (scene === 'pause' && elapsed > 11 && !jumped) {
-        jumped = true; game.setPaused(true); setTimeout(() => game.setPaused(false), 4000);
+        jumped = true; game.setPaused(true); setTimeout(() => (window as any).resumeListening(), 4000);
       }
       if (recorder.state === 'recording' && ((encounter.stage === 'leave' && encounter.stageTime > 42) ||
         (encounter.strikes >= 4 && encounter.sinceStrike > 42))) recorder.stop();
     };
     setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, seconds * 1000);
     return result;
-  }, { scene, seconds });
+  }, { scene, seconds, block: BLOCK });
   mkdirSync(dirname(output), { recursive: true });
   console.log(output, await Bun.write(output, Buffer.from(encoded, 'base64')), 'bytes');
 } finally {
