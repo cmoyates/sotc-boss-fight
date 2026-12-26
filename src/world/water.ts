@@ -1,4 +1,4 @@
-import { GLSL3, Mesh, NoBlending, PlaneGeometry, RawShaderMaterial, type IUniform } from 'three';
+import { Box3, GLSL3, Mesh, NoBlending, PlaneGeometry, RawShaderMaterial, Vector3, type IUniform } from 'three';
 import { FULL_FRAGMENT, HEADER, COMMON, WIND } from '../render/glsl';
 import { RAIN_RINGS } from '../render/wetness';
 import { globals } from '../render/globals';
@@ -60,6 +60,8 @@ void main() {
   color = mix(color, vec3(0.62, 0.62, 0.58) * (uSunColor * 0.20 * shadow + ambientLight(vec3(0, 1, 0)) * 0.85), foam);
   outColor = vec4(color, 1.0 - saturate(luminance(specular) / max(luminance(color), 1e-4))); outNormalVelocity = vec4(octEncode(n), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
 }`;
+
+export const LAKE_BOUNDS = new Box3(new Vector3(LAKE_AREA.x - LAKE_AREA.half, -0.3, LAKE_AREA.z - LAKE_AREA.half), new Vector3(LAKE_AREA.x + LAKE_AREA.half, 0.3, LAKE_AREA.z + LAKE_AREA.half));
 
 export function createWater(frameUniforms: Record<string, IUniform>, uRipple: IUniform): Mesh {
   const geometry = new PlaneGeometry(LAKE_AREA.half * 2, LAKE_AREA.half * 2, 270, 270);

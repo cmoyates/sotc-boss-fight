@@ -1,6 +1,6 @@
 import { DoubleSide, Mesh, Object3D, type Vector3 } from 'three';
 import { createMaterial, trackMotion } from '../render/materials';
-import { NEAR_LAYER, type Shadows } from '../render/shadows';
+import { CLOSE_LAYER, type Shadows } from '../render/shadows';
 import { HareView } from './hareView';
 import { DEFORM_PASS, MovingInstances } from './movingInstances';
 import { BirdMode, type Birds } from './wildlife/birds';
@@ -148,7 +148,7 @@ export class WildlifeView {
       return { instances, mesh, material };
     };
     const bird = make('birds', birdGeometry(), ['aBody', 'aFacing', 'aBeat', 'aHead'], birds.count, BIRD_DEFORM, BIRD_SURFACE); this.birdInstances = bird.instances; this.birdMesh = bird.mesh;
-    this.birdShadow = shadows.addCaster(bird.mesh, bird.mesh.geometry, bird.material.shadow, NEAR_LAYER); this.birdShadow.frustumCulled = false;
+    this.birdShadow = shadows.addCaster(bird.mesh, bird.mesh.geometry, bird.material.shadow, CLOSE_LAYER); this.birdShadow.frustumCulled = false;
     const insect = make('insects', insectGeometry(), ['aBody', 'aTurn', 'aKind'], INSECTS + DRAGONFLIES, INSECT_DEFORM, INSECT_SURFACE); this.insectInstances = insect.instances; this.insectMesh = insect.mesh;
     const fish = make('fish', fishGeometry(), ['aBody', 'aSwim'], FISH, FISH_DEFORM, FISH_SURFACE); this.fishInstances = fish.instances; this.fishMesh = fish.mesh;
     this.hares = new HareView(critters, shadows); this.object.add(this.hares.object);

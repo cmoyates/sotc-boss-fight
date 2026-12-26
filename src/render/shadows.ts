@@ -7,8 +7,8 @@ import { globals } from './globals';
 const TILE = 2048;
 /** Far edge of each cascade in metres. */
 const SPLITS = [13, 52, 190, 760];
-/** Casters on this layer only appear in the two near cascades; FAR_LAYER only in the two far ones. */
-export const NEAR_LAYER = 1, FAR_LAYER = 2;
+/** Casters on NEAR_LAYER only appear in the two near cascades, on FAR_LAYER only in the two far ones, on CLOSE_LAYER only in the nearest, on MIDDLE_LAYER only in the second. */
+export const NEAR_LAYER = 1, FAR_LAYER = 2, CLOSE_LAYER = 3, MIDDLE_LAYER = 4;
 
 const bias = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 const corner = new Vector3(), centre = new Vector3(), forward = new Vector3();
@@ -26,13 +26,13 @@ export class Shadows {
     this.target.depthTexture = depth;
     this.target.scissorTest = true;
     this.scene.matrixWorldAutoUpdate = false;
-    this.cameras.forEach((camera, i) => { camera.matrixAutoUpdate = false; camera.layers.set(0); camera.layers.enable(i < 2 ? NEAR_LAYER : FAR_LAYER); });
+    this.cameras.forEach((camera, i) => { camera.matrixAutoUpdate = false; camera.layers.set(0); camera.layers.enable(i < 2 ? NEAR_LAYER : FAR_LAYER); if (i < 2) camera.layers.enable(i === 0 ? CLOSE_LAYER : MIDDLE_LAYER); });
   }
 
   /** Mirrors a visible mesh into the shadow scene. The world matrix is shared by reference. */
-  addCaster(source: Object3D, geometry: BufferGeometry, material: Material, layer = 0): Mesh {
+  addCaster(source: Object3D, geometry: BufferGeometry, material: Material, ...layers: number[]): Mesh {
     const proxy = new Mesh(geometry, material);
-    proxy.matrixAutoUpdate = false; proxy.matrixWorld = source.matrixWorld; proxy.layers.set(layer);
+    proxy.matrixAutoUpdate = false; proxy.matrixWorld = source.matrixWorld; proxy.layers.set(layers[0] ?? 0); for (const layer of layers) proxy.layers.enable(layer);
     this.scene.add(proxy);
     return proxy;
   }

@@ -6,7 +6,8 @@ import { BONE_BY_NAME, EYES, STAYS, type StaySpec } from '../creature/anatomy';
 import type { Creature } from '../creature';
 import { Collider, type World } from '../physics/world';
 import { createMaterial, createSculptMaterial, SCULPT_SURFACE, trackMotion, type GameMaterial } from '../render/materials';
-import { FAR_LAYER, NEAR_LAYER, type Shadows } from '../render/shadows';
+import { CLOSE_LAYER, FAR_LAYER, MIDDLE_LAYER, type Shadows } from '../render/shadows';
+import { DETAIL_REACH, edgeLength } from './props';
 
 /** A part that has just left the body, drawn in world space from now on. */
 export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate'; name: string; bone: string | null }
@@ -28,9 +29,9 @@ bool cutAway(vec3 world, float amount, float width) {
 const TUFT_DEFORM = /* glsl */ `
 void deform(inout vec3 p, inout vec3 n, float windTime) {
   float t = p.y, side = p.x, blade = p.z; vec3 up = normalize(aNormal); vec2 r = hash22(vec2(aRoot.w * 913.1, blade * 7.7)), q = hash22(vec2(aRoot.w * 371.3 + 3.0, blade * 3.1)); mat3 basis = mat3(modelMatrix); vec3 worldRoot = (modelMatrix * vec4(aRoot.xyz, 1.0)).xyz; float away = distance(worldRoot, uCameraPosition);
-  float keep = 1.0 - smoothstep(24.0, 78.0, away); if (r.x > keep) { p = aRoot.xyz; n = up; return; } float height = (0.13 + 0.34 * r.y * r.y) * aHeight; float g = windAt(worldRoot.xz + worldRoot.y * 0.6) * 1.35 + 0.1;
+  float keep = 1.0 - smoothstep(24.0, 78.0, away); float blades = mix(8.0, 3.0, smoothstep(9.0, 34.0, away)); if (aRoot.w > keep || blade >= blades) { p = aRoot.xyz; n = up; return; } float height = (0.13 + 0.34 * r.y * r.y) * aHeight; float g = windAt(worldRoot.xz + worldRoot.y * 0.6) * 1.35 + 0.1;
   vec3 windLocal = transpose(basis) * vec3(WIND_DIR.x, 0.0, WIND_DIR.y), gravity = transpose(basis) * vec3(0.0, -1.0, 0.0); vec3 random = normalize(vec3(q.x - 0.5, 0.25, q.y - 0.5)); vec3 grow = normalize(up + random * 0.62); float flutter = sin(windTime * (6.0 + 5.0 * q.x) + aRoot.w * 60.0) * 0.12 * g;
-  vec3 bend = windLocal * (0.50 * g + flutter) + gravity * 0.34; vec3 root = aRoot.xyz + (random - up * dot(random, up)) * 0.10; vec3 centre = root + (grow * t + bend * t * t) * height; vec3 tangent = normalize(grow + bend * 2.0 * t); vec3 eyeLocal = transpose(basis) * normalize(uCameraPosition - worldRoot); vec3 across = normalize(cross(tangent, eyeLocal)); float width = (0.0042 + 0.0042 * r.y) * (1.0 + away * 0.05) * (1.0 - t * 0.9);
+  vec3 bend = windLocal * (0.50 * g + flutter) + gravity * 0.34; vec3 root = aRoot.xyz + (random - up * dot(random, up)) * 0.10; vec3 centre = root + (grow * t + bend * t * t) * height; vec3 tangent = normalize(grow + bend * 2.0 * t); vec3 eyeLocal = transpose(basis) * normalize(uCameraPosition - worldRoot); vec3 across = normalize(cross(tangent, eyeLocal)); float width = (0.0042 + 0.0042 * r.y) * (1.0 + away * 0.05) * sqrt(8.0 / blades) * (1.0 - t * 0.9);
   p = centre + across * side * width; n = normalize(mix(up, normalize(cross(across, tangent)) * sign(dot(cross(across, tangent), eyeLocal)), 0.45)); vec3 c = mix(vec3(0.085, 0.105, 0.032), vec3(0.225, 0.200, 0.112), saturate(q.x * 0.8 + 0.25 * r.x)); vColor = c * mix(0.6, 1.3, t); vUv = vec2(side, t); vSurface = vec4(mix(0.35, 1.0, t), 0.5, 0.0, 0.0);
 }`;
 const TUFT_SURFACE = /* glsl */ `${WINDOW}void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, 1.0, 1.5)) discard; s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.92, 0.95, 0.60); s.sheen = 0.3; s.wrap = 0.35; }`;
@@ -65,7 +66,10 @@ function scatterMoss(geometry: BufferGeometry, perSquareMetre: number, limit: nu
       if (roots.length >= limit * 4) break;
     }
   }
-  return { roots: new Float32Array(roots), normals: new Float32Array(normals), heights: new Float32Array(heights) };
+  const order = heights.map((_, i) => i).sort((a, b) => roots[a * 4 + 3]! - roots[b * 4 + 3]!);
+  const sorted = { roots: new Float32Array(roots.length), normals: new Float32Array(normals.length), heights: new Float32Array(heights.length) };
+  order.forEach((from, to) => { for (let k = 0; k < 4; k++) sorted.roots[to * 4 + k] = roots[from * 4 + k]!; for (let k = 0; k < 3; k++) sorted.normals[to * 3 + k] = normals[from * 3 + k]!; sorted.heights[to] = heights[from]!; });
+  return sorted;
 }
 
 const EYE_SURFACE = /* glsl */ `
@@ -85,6 +89,16 @@ export class CreatureVisual {
   readonly plates = new Map<string, { mesh: Mesh; collider: Collider; bone: string }>();
   private readonly tufts: { mesh: Mesh<InstancedBufferGeometry>; owner: Object3D }[] = [];
   lamp = 1;
+  private readonly levels: { mesh: Mesh; full: BufferGeometry; coarse: BufferGeometry; reach: number }[] = [];
+  private readonly eye = new Vector3();
+  /** Between frames every part has its full geometry; only while drawing do far and mirrored parts use the coarse one. */
+  showDetail(mirrored: boolean): void {
+    for (const { mesh, full, coarse, reach } of this.levels) {
+      if (!full.boundingSphere) full.computeBoundingSphere();
+      mesh.geometry = mirrored || this.sphere.copy(full.boundingSphere!).applyMatrix4(mesh.matrixWorld).distanceToPoint(this.eye) > reach ? coarse : full;
+    }
+  }
+  restoreDetail(): void { for (const { mesh, full } of this.levels) mesh.geometry = full; }
 
   constructor(private readonly creature: Creature, private readonly world: World, private readonly shadows: Shadows) {
     this.headMaterial = createMaterial({ name: 'tenor-head', sculpted: true, surface: `uniform vec3 uLampAt[2]; uniform float uLampGlow; ${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
@@ -126,7 +140,8 @@ export class CreatureVisual {
 
   private dress(mesh: Mesh, coarse: BufferGeometry, material: GameMaterial): void {
     mesh.material = material.color; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 0; trackMotion(mesh);
-    this.shadows.addCaster(mesh, mesh.geometry, material.shadow, NEAR_LAYER); this.shadows.addCaster(mesh, coarse, material.shadow, FAR_LAYER);
+    this.shadows.addCaster(mesh, mesh.geometry, material.shadow, CLOSE_LAYER); this.shadows.addCaster(mesh, coarse, material.shadow, MIDDLE_LAYER, FAR_LAYER);
+    if (coarse !== mesh.geometry) this.levels.push({ mesh, full: mesh.geometry, coarse, reach: edgeLength(mesh.geometry) * DETAIL_REACH });
   }
 
   private tuftMaterial: GameMaterial | null = null;
@@ -184,7 +199,7 @@ export class CreatureVisual {
 
   private readonly sphere = new Sphere();
   update(eye: Vector3, blocking: ReadonlyArray<string>, dt: number): void {
-    this.updateFades(blocking, dt);
+    this.updateFades(blocking, dt); this.eye.copy(eye);
     const { eyes, view } = this.creature;
     this.eyes.forEach((parts, i) => {
       (parts.uniforms.uGaze!.value as Vector3).copy(eyes.targets[i]!); parts.uniforms.uAperture!.value = eyes.aperture; parts.uniforms.uLamp!.value = this.lamp * (0.12 + 0.88 * Math.min(1, eyes.openness * 1.6));
@@ -201,7 +216,10 @@ export class CreatureVisual {
     for (const { mesh, owner } of this.tufts) {
       this.sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(owner.matrixWorld);
       const ghostly = [...this.fades.values()].some((fade) => fade.amount > 0.25 && fade.solid.some(([solid]) => solid === owner));
-      mesh.visible = !ghostly && this.sphere.center.distanceTo(eye) - this.sphere.radius < 72;
+      // Tufts are sorted by how long they last: past the nearest one that the shader would drop, none need to be sent.
+      const near = this.sphere.center.distanceTo(eye) - this.sphere.radius, gone = Math.min(1, Math.max(0, (near - 24) / 54)), keep = 1 - gone * gone * (3 - 2 * gone);
+      const few = Math.min(1, Math.max(0, (near - 9) / 25)); mesh.geometry.setDrawRange(0, Math.ceil(8 - 5 * few * few * (3 - 2 * few)) * 15);
+      mesh.geometry.instanceCount = Math.ceil((mesh.geometry.attributes.aRoot!.count + 1) * Math.min(1, keep + 0.02)); mesh.visible = !ghostly && near < 74;
     }
   }
   /** World pose of a stay socket, for the player's draw mode. */

@@ -13,7 +13,7 @@ import { Grass } from './grass';
 import { Pebbles } from './pebbles';
 import { Props, type PropPlacement } from './props';
 import { TerrainView, type TerrainFields } from './terrain';
-import { createWater } from './water';
+import { createWater, LAKE_BOUNDS } from './water';
 import type { Mesh } from 'three';
 
 export interface StageData { fields: TerrainFields; source: TerrainSource; placements: PropPlacement[] }
@@ -28,6 +28,8 @@ export class Stage {
   readonly disturbance: Disturbance;
   readonly props = new Props();
   readonly scans: Scans;
+  /** Called with true before the lake's mirror image is drawn and with false before the picture itself, so that things can show the right detail. */
+  readonly onDetail: ((mirrored: boolean) => void)[] = [];
   private readonly frustum = new Frustum();
   private readonly matrix = new Matrix4();
 
@@ -46,8 +48,9 @@ export class Stage {
     this.pipeline.scene.add(this.grass.object, this.pebbles.mesh, this.props.object);
     this.disturbance = new Disturbance(renderer, this.terrain.uniforms);
     this.pipeline.waterScene.add(createWater(this.pipeline.frameUniforms, this.disturbance.uRipple));
-    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = false; };
-    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = true; };
+    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = false; this.props.showMirrored(true); for (const show of this.onDetail) show(true); };
+    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = true; this.props.showMirrored(false); for (const show of this.onDetail) show(false); };
+    this.pipeline.reflectionBounds = LAKE_BOUNDS;
   }
 
   async load(): Promise<void> {
@@ -69,6 +72,7 @@ export class Stage {
     this.pebbles.update(camera);
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.props.update(camera, this.frustum);
+    for (const show of this.onDetail) show(false);
     this.pipeline.render(camera, dt);
     this.pipeline.scene.traverse((object) => { if (object.userData.previousMatrix) rememberMotion(object as Mesh); });
   }

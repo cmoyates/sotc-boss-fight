@@ -1,5 +1,5 @@
 import {
-  DepthFormat, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, PerspectiveCamera, Plane, RGFormat, RGBAFormat, Scene,
+  Box3, DepthFormat, DepthTexture, FloatType, Frustum, HalfFloatType, LinearFilter, Matrix4, NearestFilter, PerspectiveCamera, Plane, RGFormat, RGBAFormat, Scene,
   UnsignedByteType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { COMMON, FULL_FRAGMENT, HEADER } from './glsl';
@@ -279,7 +279,7 @@ export class Pipeline {
     this.shadows.render(r, camera);
 
     // Planar reflection for the lake.
-    if (this.settings.reflections) this.renderReflection(camera);
+    if (this.settings.reflections && this.reflectionSeen(camera)) this.renderReflection(camera);
 
     const jitterX = (halton((this.frame % 16) + 1, 2) - 0.5) * 2 / this.width, jitterY = (halton((this.frame % 16) + 1, 3) - 0.5) * 2 / this.height;
     camera.projectionMatrix.elements[8]! += jitterX; camera.projectionMatrix.elements[9]! += jitterY;
@@ -338,6 +338,13 @@ export class Pipeline {
   beforeReflection: (() => void) | null = null;
   afterReflection: (() => void) | null = null;
   reflectionPlane = 0;
+  /** Bounds of everything that mirrors. Without them the mirror image is always drawn. */
+  reflectionBounds: Box3 | null = null;
+  private readonly viewFrustum = new Frustum();
+  private reflectionSeen(camera: PerspectiveCamera): boolean {
+    if (!this.reflectionBounds) return true;
+    this.viewFrustum.setFromProjectionMatrix(this.unjittered, camera.coordinateSystem); return this.viewFrustum.intersectsBox(this.reflectionBounds);
+  }
 
   private renderReflection(camera: PerspectiveCamera): void {
     const mirror = this.mirrorCamera, plane = this.reflectionPlane;
