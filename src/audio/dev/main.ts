@@ -74,7 +74,7 @@ function setSlider(label: string, value: number) {
   input.dispatchEvent(new Event('input'));
 }
 for (const [key, low, high] of SLIDERS) addSlider(stateBox, key, low, high, game.dials[key] as number, (value) => { (game.dials[key] as number) = value; });
-for (const key of ['onCreature', 'walking', 'playerWalking', 'paused'] as const) {
+for (const key of ['onCreature', 'walking', 'playerWalking', 'pillar', 'paused'] as const) {
   const row = element('label', stateBox, '', 'check');
   const input = element('input', row);
   input.type = 'checkbox';
@@ -126,7 +126,7 @@ function frame(dt: number) {
   monitor.textContent = [
     `music     ${part}  intensity ${intensity.toFixed(2)}  bar ${bar}${placeholders ? '  (placeholder tones)' : ''}`,
     ...Object.entries(levels).map(([id, level]) => `  ${id.padEnd(12)}${'#'.repeat(Math.round((level as number) * 30))}`),
-    `contact   ${mixer.contact.toFixed(2)}   inside chest ${mixer.insideChest.toFixed(2)}   life ${mixer.life.toFixed(2)}   duck ${mixer.duck.value(mixer.context.currentTime).toFixed(1)} dB`,
+    `contact   ${mixer.contact.toFixed(2)}   inside chest ${mixer.insideChest.toFixed(2)}   life ${mixer.life.toFixed(2)}   duck music ${mixer.ducking.value('music', mixer.context.currentTime).toFixed(1)} wind ${mixer.ducking.value('world', mixer.context.currentTime).toFixed(1)} dB`,
     `voices    ${mixer.activeVoices}`,
     ...mixer.activeSounds().map((name) => `  ${name}`),
   ].join('\n');

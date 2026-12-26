@@ -25,10 +25,14 @@ export function distanceGain(distance: number, reference: number, rolloff: numbe
   return inverse * edge * edge * (3 - 2 * edge);
 }
 
+/** What is left of a sound behind something solid: half the level, and nothing much above 900 Hz. */
+export const OCCLUDED_LEVEL = 0.5;
+const OCCLUDED_CUTOFF = 900;
+
 /** Lowpass cutoff (Hz) for air absorption: open nearby, about 5 kHz at 150 m, 1.4 kHz at half a kilometre. */
 export function airCutoff(distance: number, occlusion = 0): number {
   const air = 19000 / (1 + (Math.max(0, distance) / 70) ** 1.32);
-  return Math.max(160, air * (1 - 0.86 * clamp01(occlusion)));
+  return Math.max(160, air * Math.min(1, OCCLUDED_CUTOFF / air) ** clamp01(occlusion));
 }
 
 /** The further away, the more of what you hear is the valley answering. */
@@ -38,19 +42,4 @@ export const reverbSend = (distance: number, base: number) => base * (0.35 + 0.6
 export function crossfade(amount: number): [number, number] {
   const angle = (clamp01(amount) * Math.PI) / 2;
   return [Math.cos(angle), Math.sin(angle)];
-}
-
-interface Point { x: number; y: number; z: number }
-
-/** 0..1: how much a body of `radius` around `centre` stands between two points. Zero when either end touches the body. */
-export function bodyOcclusion(from: Point, to: Point, centre: Point, radius: number): number {
-  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
-  const lengthSquared = dx * dx + dy * dy + dz * dz;
-  if (lengthSquared < 1) return 0;
-  const along = ((centre.x - from.x) * dx + (centre.y - from.y) * dy + (centre.z - from.z) * dz) / lengthSquared;
-  if (along <= 0 || along >= 1) return 0;
-  const length = Math.sqrt(lengthSquared);
-  if (along * length < radius || (1 - along) * length < radius) return 0;
-  const miss = Math.hypot(from.x + dx * along - centre.x, from.y + dy * along - centre.y, from.z + dz * along - centre.z);
-  return ramp(miss, radius * 1.3, radius * 0.5);
 }
