@@ -260,11 +260,16 @@ def splat(h, road, flow, broad, mid, z, props):
     slope = np.hypot(*np.gradient(h, 0.5))
     curvature = laplace(blur(h, 3)) * 4
     rock = ramp(0.46, 0.87, slope + 0.082 * mid - 0.42 * curvature)
-    half_width = 4.1 + 3 * ramp(167, 174, z) * ramp(210, 204, z)
+    # A broken verge narrows to the worn trail at the palm. Short-scale
+    # variation stops the soil/grass threshold from outlining the slabs.
+    wear = np.tanh(0.67 * mid + 0.83 * noise(len(h), 4.6, 611) + 0.36 * noise(len(h), 1.9, 613))
+    half_width = 4.0 + 3 * ramp(167, 174, z) * ramp(210, 204, z)
+    half_width *= 0.35 + 0.65 * ramp(220, 206, z)
+    verge = road + (1.18 * wear - 0.55 * slope) * ramp(0, 4, road)
     path = (
-        ramp(half_width + 1.5, half_width, road + 0.27 * mid)
+        ramp(half_width + 1.2, half_width - 0.4, verge)
         * ramp(-276, -254, z)
-        * ramp(224, 204, z)
+        * ramp(230, 205, z)
         * ramp(-0.4, 0.4, h)
     )
     sand = ramp(1.28, 0.22, h + 0.18 * mid)
@@ -273,7 +278,7 @@ def splat(h, road, flow, broad, mid, z, props):
     # Clear ground footprints in local coordinates, including long spans.
     footprints = {
         "giant_step": (7, 2),
-        "dead_hand": (9, 10),
+        "dead_hand": (5.4, 5.8),
         "dead_ribs": (13, 18),
         "arch_giant": (13, 3),
         "arcade": (10, 3),
@@ -290,7 +295,9 @@ def splat(h, road, flow, broad, mid, z, props):
         x, _, pz = prop["position"]
         part = prop["part"]
         w, d = footprints.get(part, (10, 10) if part.startswith("pylon") else (3, 3))
-        r = int(np.hypot(w, d)) + 3
+        if part.startswith("kneeler"):
+            w, d = 0.75, 1.05
+        r = 19 if part == "dead_hand" else int(np.hypot(w, d)) + 6
         i, j = round(768 + 2 * x), round(768 + 2 * pz)
         if max(abs(x), abs(pz)) > 360:
             continue
@@ -299,7 +306,15 @@ def splat(h, road, flow, broad, mid, z, props):
         yaw = 2 * np.arctan2(prop["quaternion"][1], prop["quaternion"][3])
         u = v * np.cos(yaw) - v[:, None] * np.sin(yaw)
         t = v * np.sin(yaw) + v[:, None] * np.cos(yaw)
-        grass[window] *= ramp(0, 1.6, np.maximum(abs(u) - w, abs(t) - d))
+        # Rounded contact patches in metres. The hand has a separate
+        # thumb, wrist and footpath worn from the fingers to the vigil.
+        edge = (np.hypot(u / w, t / d) - 1) * min(w, d)
+        if part == "dead_hand":
+            edge = np.minimum(edge, np.hypot(u + 5.4, t) - 1.6)
+            edge = np.minimum(edge, np.hypot(u, t + 5.5) - 2.1)
+            edge = np.minimum(edge, np.hypot(u - 0.7, (t - 8.1) * 0.32) - 0.88)
+        irregular = wear[window] - 0.38 * slope[window]
+        grass[window] *= ramp(-0.1, 2.6, edge + irregular * min(1.35, w * 0.42, d * 0.42))
     grass *= ramp(0.35, 0.02, np.maximum.reduce([rock, path, sand]))
     return np.rint(np.stack([grass, rock, path, sand], -1) * 255).astype("u1")
 
