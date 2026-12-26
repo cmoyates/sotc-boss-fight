@@ -44,7 +44,7 @@ const shot = async (path: string) => {
 };
 const record = async (
   path: string, seconds: number,
-  { fps = 30, onFrame }: { fps?: number; onFrame?: (frame: number, time: number) => Promise<void> | void } = {},
+  { fps = 30, onFrame }: { fps?: number; onFrame?: (frame: number, time: number) => unknown } = {},
 ) => {
   mkdirSync(dirname(resolve(path)), { recursive: true });
   const encoder = Bun.spawn(
@@ -53,7 +53,7 @@ const record = async (
     { stdin: 'pipe', stdout: 'inherit', stderr: 'inherit' });
   const total = Math.round(seconds * fps);
   for (let i = 0; i < total; i++) {
-    await onFrame?.(i, i / fps);
+    if ((await onFrame?.(i, i / fps)) === 'stop') break;
     await frames(2, 1 / fps / 2);
     encoder.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }));
     await encoder.stdin.flush();
