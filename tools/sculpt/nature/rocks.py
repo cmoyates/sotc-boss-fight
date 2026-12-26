@@ -175,9 +175,9 @@ def parts():
 
 if __name__ == "__main__":
     import gzip, json, struct
-    from mesh import OUT
+    from mesh import asset
 
-    path = OUT / "rocks.tmsh.gz"
+    path = asset("rocks.tmsh.gz")
     kit.bake(path, list(parts()))
     # Surface nets can pinch a few faces to zero area in the quantised file.
     # Keep offsets stable and shorten only the affected index views.

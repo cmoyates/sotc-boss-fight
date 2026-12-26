@@ -141,7 +141,8 @@ export interface GameEvents {
   'player/slide': { position: Vector3; material: SurfaceMaterial; active: boolean };
   'player/hurt': { position: Vector3; severity: number };
   'player/heave': { position: Vector3; progress: number };
-  'player/splash': { position: Vector3; strength: number };
+  'player/practiceDrawn': { position: Vector3 };
+  'player/splash': { position: Vector3; strength: number; footstep?: boolean };
   /** impact: 0..1.5, 1 = ordinary full step. */
   'creature/footstep': { position: Vector3; foot: 'L' | 'R'; impact: number; material: SurfaceMaterial };
   'creature/footLift': { position: Vector3; foot: 'L' | 'R' };
@@ -160,6 +161,7 @@ export interface GameEvents {
   'world/birdsScatter': { position: Vector3 };
   'world/bellStruck': { position: Vector3 };
   'game/stage': { stage: GameStage };
+  'game/title': { eyeOpen: boolean };
 }
 
 export type GameStage =
@@ -182,6 +184,10 @@ export interface AudioState {
   player: PlayerView;
   creature: CreatureView;
   stage: GameStage;
+  /** Elapsed encounter time in this stage, including time before audio was unlocked. */
+  stageTime?: number;
+  /** The last fade to black. The bell can still be heard after this reaches one. */
+  endingFade?: number;
   /** 0..1 overall wind strength, 0 after the end. */
   wind: number;
   /** 0..1 how much of the listener's surroundings is tall grass / water / stone. */

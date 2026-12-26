@@ -56,7 +56,14 @@ export class Encounter {
     this.tongue = { name: 'tongue', frame: view.frame('tongue'), localPosition: new Vector3(0, -7.6, 0.75), localDirection: new Vector3(0, -0.55, 0.83).normalize(), length: 2.4, progress: 0 };
     player.setStays(this.available());
     player.onDraw = (name) => {
-      if (name === 'practice') { if (this.practice!.stay.progress >= 1) { this.practice!.drawn(this.ruin); player.setStays(this.available()); } return; }
+      if (name === 'practice') {
+        if (this.practice!.stay.progress >= 1) {
+          this.practice!.drawn(this.ruin);
+          events.emit('player/practiceDrawn', { position: this.practice!.stay.localPosition });
+          player.setStays(this.available());
+        }
+        return;
+      }
       const stay = name === 'tongue' ? this.tongue : this.stays.find((s) => s.name === name)!;
       if (stay.progress >= 1) { this.creature.setDrawn(name as StayName); player.setStays(this.available()); } else this.creature.pullStay(name as StayName, stay.progress);
     };
@@ -125,7 +132,11 @@ export class Encounter {
   }
   /** In the dark, the name. Then it is over, and the valley remembers how. */
   private title(time: number, from: number, until: number, eyeOpen: boolean): void {
-    if (time > from && !this.titled) { this.titled = true; this.onTitle?.(eyeOpen); }
+    if (time > from && !this.titled) {
+      this.titled = true;
+      this.events.emit('game/title', { eyeOpen });
+      this.onTitle?.(eyeOpen);
+    }
     if (time > until) this.finished = true;
   }
   private titled = false;

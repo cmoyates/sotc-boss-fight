@@ -65,6 +65,7 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     const position = stay ? new Vector3().fromArray(stay.pos).sub(new Vector3().fromArray(joint.spec.head))
       .applyMatrix4(joint.frame.matrix) : joint.position.clone();
     view.distress = clamp(view.distress + 0.32);
+    if (brain.guarding) brain.cornered();
     events.emit('creature/stayDrawn', { name, position });
     events.emit('creature/voice', { position: view.headPosition.clone(), kind: 'pain' });
     if (name === 'knee' || name === 'shoulder') {

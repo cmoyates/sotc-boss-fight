@@ -28,8 +28,11 @@ const PUFF_FRAGMENT = /* glsl */ `${FULL_FRAGMENT}
 in vec2 vQuad; in vec3 vWorld; flat in vec4 vLook; flat in vec3 vCentre; flat in float vSize; out vec4 outColor; uniform sampler2D uDepth; uniform sampler2D uDetail;
 void main() {
   vec2 screen = gl_FragCoord.xy / uResolution; float depth = textureLod(uDepth, screen, 0.0).r; vec4 p = uInverseViewProjection * vec4(screen * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); float scene = distance(p.xyz / p.w, uCameraPosition), eye = distance(vWorld, uCameraPosition); int kind = int(vLook.z + 0.5);
-  float r = length(vQuad); float alpha; vec3 albedo; vec3 n; float softness = kind < 2 ? vSize * 0.55 : 0.02; float soft = saturate((scene - eye) / softness); if (soft <= 0.0) discard; float close = kind < 2 ? smoothstep(0.4, 3.5, eye) : 1.0;
-  if (kind < 2) { vec2 uv = vQuad * 0.16 + vec2(vLook.y * 7.1, vLook.y * 3.3) + vLook.x * 0.05; float noise = texture(uDetail, uv).a * 0.62 + texture(uDetail, uv * 2.7 + 0.3).b * 0.38; float body = 1.0 - smoothstep(0.15, 1.0, r + (0.5 - noise) * 0.9); alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise)); if (kind == 1) alpha = smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7; }
+  float r = length(vQuad); float alpha; vec3 albedo; vec3 n; float softness = kind < 2 ? vSize * 0.55 : 0.02; float soft = saturate((scene - eye) / softness); if (soft <= 0.0) discard; float close = kind == 0 ? smoothstep(0.3 + vSize * 0.5, 2.5 + vSize * 2.6, eye) : kind == 1 ? smoothstep(0.4, 3.5, eye) : 1.0;
+  if (kind < 2) { vec2 uv = vQuad * 0.16 + vec2(vLook.y * 7.1, vLook.y * 3.3) + vLook.x * 0.05; float noise = texture(uDetail, uv).a * 0.62 + texture(uDetail, uv * 2.7 + 0.3).b * 0.38; float body = 1.0 - smoothstep(0.15, 1.0, r + (0.5 - noise) * 0.9);
+    // Dust frays as it ages: its thin places open first, until only wisps are left.
+    if (kind == 0) { float billow = saturate((noise - 0.5) * 2.6 + 0.62 - 0.55 * r), torn = vLook.x * vLook.x * 0.6; body = smoothstep(torn, torn + 0.5, billow) * (1.0 - smoothstep(0.55, 1.0, r)); }
+    alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, kind == 0 ? 0.8 : 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise) + (kind == 0 ? (noise - 0.5) * 2.4 * uSunDirection : vec3(0))); if (kind == 1) alpha = smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7; }
   else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = kind == 2 ? vec3(0.42, 0.37, 0.29) : vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
   alpha *= soft * close; if (alpha < 0.004) discard;
   float shadow = sunShadowHard(vWorld) * cloudShadow(vWorld); vec3 d = normalize(vWorld - uCameraPosition); float mu = dot(d, uSunDirection); float phase = 0.55 + 1.5 * pow(saturate(mu * 0.5 + 0.5), 7.0);
@@ -73,7 +76,8 @@ export class Particles {
         this.emit('spray', x, y, z, (ox / length) * speed * 0.7, (6 + 9 * this.random()) * power, (oz / length) * speed * 0.7, 0.5 + this.random(), 2.2, 1.1 + this.random() * 0.9, 0.95);
         if (i % 3 === 0) this.emit('spray', x, y, z, (ox / length) * speed * 0.5, 2, (oz / length) * speed * 0.5, 1.6, 2.6, 2.2, 0.3);
       } else {
-        this.emit('dust', x, y, z, (ox / length) * speed, (0.6 + 2.2 * this.random()) * power, (oz / length) * speed, 1.0 + 1.4 * this.random(), 2.1 + 1.6 * this.random(), 3.2 + 3.4 * this.random(), 0.42);
+        const large = i % 3 === 0;
+        this.emit('dust', x, y, z, (ox / length) * speed, (large ? 1.2 + 2.6 * this.random() : 0.4 + 1.8 * this.random()) * power, (oz / length) * speed, large ? 1.3 + 1.2 * this.random() : 0.5 + 0.7 * this.random(), large ? 2.0 + 1.2 * this.random() : 1.1 + 0.9 * this.random(), large ? 4 + 3 * this.random() : 2.4 + 2.2 * this.random(), large ? 0.62 : 0.85);
         if (i % 2 === 0) this.emit(i % 4 ? 'chip' : 'grass', x, y, z, (ox / length) * speed * 0.6, (3 + 8 * this.random()) * power, (oz / length) * speed * 0.6, 0.05 + 0.13 * this.random(), 0, 1.4 + this.random() * 1.2, 1);
       }
     }

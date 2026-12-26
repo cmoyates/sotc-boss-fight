@@ -23,7 +23,7 @@ export default async ({ page, shot, out }: CaptureContext) => {
     const result = await page.evaluate(() => (window as any).__advance(15)); time = result.time;
     for (const line of result.log) console.log('   ', line);
     console.log(result.moment ? `** ${result.moment} | ${result.text}` : result.text);
-    if (result.moment || time - lastStill > stills) {
+    if (result.moment || time - lastStill > stills || result.stuck > 14) {
       lastStill = time;
       await page.evaluate(() => { const { game } = (window as any).__toll, { step } = game, { update } = game.rig; game.player.render(1, 0); game.stage.pipeline.cut(); game.step = () => {}; game.rig.update = () => {}; for (let i = 0; i < 14; i++) game.frame(1 / 60); game.step = step; game.rig.update = update; });
       await shot(`${out}-${String(index++).padStart(2, '0')}.png`);

@@ -6,6 +6,13 @@ import numpy as np
 from kit import spline, WOOD
 
 OUT = Path("public/assets/nature")
+# Made by these scripts but not loaded by the game, so kept out of what ships.
+SPARE = Path("art/nature")
+SPARE_FILES = {"birds.json", "small.tmsh.gz", "lichen.png", "ribbon.png", "seedheads.png", "stone_detail.png", "index.json"}
+
+
+def asset(name):
+    return (SPARE if name in SPARE_FILES else OUT) / name
 
 
 def unit(a):
@@ -126,6 +133,6 @@ def save(file, models):
             )
     header = json.dumps(dict(version=1, parts=parts)).encode()
     header += b" " * (-len(header) % 4)
-    (OUT / (file + ".tmsh.gz")).write_bytes(
+    (asset(file + ".tmsh.gz")).write_bytes(
         gzip.compress(b"TMSH" + struct.pack("<I", len(header)) + header + data, 6)
     )

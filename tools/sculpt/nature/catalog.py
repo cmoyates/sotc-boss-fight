@@ -1,11 +1,11 @@
 import gzip, json, struct
 import numpy as np
 from PIL import Image
-from mesh import OUT
+from mesh import OUT, asset
 
 
 def meshes(file):
-    raw = gzip.decompress((OUT / file).read_bytes())
+    raw = gzip.decompress((asset(file)).read_bytes())
     assert raw[:4] == b"TMSH"
     end = 8 + struct.unpack_from("<I", raw, 4)[0]
     for h in json.loads(raw[8:end])["parts"]:
@@ -56,12 +56,12 @@ def catalog():
             parts[name] = dict(**bounds(p), triangles=len(t))
             print(name, parts[name]["dimensions"], len(t))
         entries[file] = dict(parts=parts, collisionSuffix="#c")
-    bird = json.loads((OUT / "birds.json").read_text())
+    bird = json.loads((asset("birds.json")).read_text())
     v = np.array(bird["vertices"]).reshape(-1, 3)
     assert len(v) == len(bird["side"]) == len(bird["wing"]) and max(bird["indices"]) < len(v)
     assert len(bird["indices"]) < 600 and np.ptp(v[:, 0]) == 1.4
     entries["birds.json"] = dict(**bounds(v), triangles=len(bird["indices"]) // 3, forward="-Z")
-    leaves = json.loads((OUT / "foliage.json").read_text())
+    leaves = json.loads((asset("foliage.json")).read_text())
     for name, rows in leaves.items():
         if name != "dead_tree":
             assert 400 <= len(rows) <= 900 and np.shape(rows)[1] == 8
@@ -76,12 +76,12 @@ def catalog():
         ("seedheads", "2x2 grass and flower cards"),
         ("ribbon", "cloth"),
     ]:
-        img = Image.open(OUT / (name + ".png"))
+        img = Image.open(asset(name + ".png"))
         assert img.mode == "RGBA"
         entries[name + ".png"] = dict(
             pixels=img.size, usage=role, tile=name in ["lichen", "stone_detail"]
         )
-    (OUT / "index.json").write_text(
+    (asset("index.json")).write_text(
         json.dumps(dict(units="metres XYZ, Y up", ramp="uphill +X", files=entries), indent=2) + "\n"
     )
     assert sum(p.stat().st_size for p in OUT.iterdir()) < 35000000

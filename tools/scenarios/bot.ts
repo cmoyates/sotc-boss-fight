@@ -16,7 +16,7 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
   game.events.on('player/gripLost', (e: any) => { bot.thrown++; say(`grip lost: ${e.cause} on ${view.support?.frame?.id} during ${creature.view.mood}, stamina ${view.stamina.toFixed(2)} acceleration ${player.controller.frameAcceleration.length().toFixed(0)} braced ${player.controller.braced.toFixed(1)} grip ${player.controller.climbGrip.toFixed(2)}`); });
   game.events.on('creature/stayDrawn', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s drew ${e.name}`));
   game.events.on('game/stage', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s stage ${e.stage}`));
-  if (from) { const names = order.slice(0, order.indexOf(from)); encounter.practice.stay.progress = 1; for (const name of names) { encounter.stays.find((s: any) => s.name === name).progress = 1; creature.setDrawn(name); } }
+  if (from === 'tongue') { encounter.practice.stay.progress = 1; encounter.jump('surrender'); } else if (from) { const names = order.slice(0, order.indexOf(from)); encounter.practice.stay.progress = 1; for (const name of names) { encounter.stays.find((s: any) => s.name === name).progress = 1; creature.setDrawn(name); } }
   // No two people start alike: another spot, another first turn, quicker or slower to react.
   const reaction = 0.33 + 0.05 * ((seed * 7) % 5 - 2) * +(seed > 0);
   if (seed) { bot.side = seed % 2 ? 1 : -1; const at = player.view.position.clone(); at.x += Math.sin(seed * 2.4) * 3; at.z += Math.cos(seed * 2.4) * 3; at.y = game.stage.physics.terrainHeight(at.x, at.z); game.placePlayer(at, rig.yaw, 0); }
@@ -60,7 +60,7 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
       if (target.length() < 2) { input.grip = true; return; }
       const palm = creature.view.boneMatrix('handR'); foot.set(0, -4.9, 3.75).applyMatrix4(palm); before.set(-9, -4.9, 3.75).applyMatrix4(palm);
       const inHand = /^(hand|finger|thumb).*R$/.test(support?.id ?? ''), flat = Math.hypot(foot.x - p.x, foot.z - p.z);
-      if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { progress(away, dt); return; } }
+      if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { input.jump = bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(away, dt); return; } }
       if (inHand && flat < 1.6) return;
       walkTo(foot, 12); input.moveY = flat < 3 ? 0.5 : 1; input.jump = !inHand && bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
     }

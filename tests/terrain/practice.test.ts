@@ -64,7 +64,8 @@ test('a continuous hold from the palm climbs moss and engages the practice stay'
   }
   expect(climbed && mantled).toBeTrue();
   expect(sim.player.mode).toBe('draw');
-  sim.run(10, approach, yaw);
+  // Twelve pulls at the length of one breath each, after a step to the shaft.
+  sim.run(20, approach, yaw);
   expect(sim.player.stays[0].progress).toBe(1);
 });
 

@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 import json
 from kit import parallel
-from mesh import unit, OUT
+from mesh import unit, asset
 from catalog import meshes
 
 
@@ -15,14 +15,14 @@ def write(image, name):
 def textures():
     sheet = Image.new("RGB", (1280, 800), "#404742")
     for j, name in enumerate(["leafcluster", "seedheads", "ribbon"]):
-        img = Image.open(OUT / (name + ".png")).resize(
+        img = Image.open(asset(name + ".png")).resize(
             (640, 640 if j < 2 else 160), Image.Resampling.LANCZOS
         )
         sheet.paste(img, [(0, 0), (640, 0), (320, 640)][j], img)
     write(sheet, "botany")
     sheet = Image.new("RGB", (1400, 700))
     for i, file in enumerate(["lichen", "stone_detail"]):
-        rgba = np.asarray(Image.open(OUT / (file + ".png")), dtype="f") / 255
+        rgba = np.asarray(Image.open(asset(file + ".png")), dtype="f") / 255
         r, g, b, a = rgba.transpose(2, 0, 1)
         if i:
             intensity = 0.5 + (r - 0.5) * 1.7 + g - 0.5 + (b - 0.5) * 0.67
@@ -118,8 +118,8 @@ def draw(job):
     )
     image = raster(xy, t, rgb, size)
     if "tree" in name:
-        atlas = Image.open(OUT / "leafcluster.png")
-        for i, row in enumerate(json.loads((OUT / "foliage.json").read_text())[name]):
+        atlas = Image.open(asset("leafcluster.png"))
+        for i, row in enumerate(json.loads((asset("foliage.json")).read_text())[name]):
             x, y, z = project(row[:3] @ axes)
             w = int(row[6] * scale)
             tile = atlas.crop(
@@ -135,7 +135,7 @@ def draw(job):
 def gallery(file, columns, width):
     jobs = [(part, width * 2) for part in meshes(file + ".tmsh.gz") if "#" not in part[0]]
     if file == "small":
-        bird = json.loads((OUT / "birds.json").read_text())
+        bird = json.loads((asset("birds.json")).read_text())
         jobs.append(
             (
                 (

@@ -66,10 +66,21 @@ static sightlines. Run it again after placing new props or moving the bell.
 used system Chromium with SwiftShader and advanced one frame per view.
 That earlier pass used a capsule player proxy. The return views use the merged player model.
 
-`progress/terrain-strata.png` compares the original ranges after the hand turn.
-The top row uses the production terrain shader. The bottom row holds the strata
-lookup at 0.5 in the browser and uses the updated wear mask. Terrain heights,
-camera and lighting match. Compare the right ridge. The bands vanish without
-the repeating elevation lookup in `src/world/terrain.ts` lines 39–40.
-At a fixed horizontal position the texture repeats every 1 / 0.031 ≈ 32 m
-vertically. Fade the strata contrast with distance or restrict it to core rock.
+`progress/terrain-strata.png` records an older problem, a strata lookup that
+repeated every 32 m of height. The terrain shader no longer has that lookup.
+It shades rock from bedded limestone textures in five sizes, each faded in at the
+distances where its blocks can be made out.
+
+## Broken rock
+
+`fracture` in `generate.py` runs after the layout is composed. It sets beds and
+blocks back into the core's steep faces and piles scree at their feet. Props, the
+circuit, the road, the meadow and the core's border are masked out, so the layout
+does not change. Drawing and collision share these heights.
+
+The far grid holds only the broad ranges. `src/world/terrainRelief.ts` carves
+gullies and thick beds into it on the GPU at load.
+
+`progress/2026-12-26-rock-before-after.png`, and the `earth` and `sky` sheets beside
+it, show the older look on the left. `tools/scenarios/valleyLook.ts` takes these
+views and `tools/scenarios/perfPair.ts` compares the frame cost of two builds.

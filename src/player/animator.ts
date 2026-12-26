@@ -976,7 +976,7 @@ export class PlayerAnimator {
   }
   private footfall(foot: Limb, s: Side): void {
     this.events.emit('player/footstep', { position: foot.contact.world, material: foot.contact.material, speed: this.speed, foot: SIDES[s]! });
-    if (this.body.waterDepth > 0.03) this.events.emit('player/splash', { position: foot.contact.world, strength: saturate(0.08 + this.speed * 0.06) });
+    if (this.body.waterDepth > 0.03) this.events.emit('player/splash', { position: foot.contact.world, strength: saturate(0.08 + this.speed * 0.06), footstep: true });
   }
 
   /** Standing: feet stay where they are until the body has really moved or turned, then one takes a step. */

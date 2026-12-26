@@ -1,0 +1,43 @@
+{
+  "textures": {
+    "rock_pitted_mossy": { "size": "8k", "use": "The Tenor's limestone, main layer" },
+    "worn_rock_natural_01": { "size": "8k", "use": "The Tenor's limestone, worn and rubbed places" },
+    "rock_boulder_cracked": { "size": "4k", "use": "Cracked stone at joints and breaks" },
+    "marble_cliff_03": { "size": "4k", "use": "Cliffs, deep joints" },
+    "marble_cliff_04": { "size": "4k", "use": "Cliffs, pale beds" },
+    "marble_cliff_05": { "size": "4k", "use": "Cliffs and far ranges, grey rock" },
+    "large_sandstone_blocks_01": { "size": "4k", "use": "Ruins, coursed masonry" },
+    "mossy_sandstone": { "size": "4k", "use": "Ruins, eroded masonry" },
+    "mossy_rock": { "size": "4k", "use": "Moss and lichen on stone" },
+    "rusty_metal_04": { "size": "4k", "use": "Bronze, flaking patina" },
+    "green_metal_rust": { "size": "4k", "use": "Bronze, smooth weathered faces" },
+    "bark_willow": { "size": "4k", "use": "Roots and sinew" },
+    "tree_bark_03": { "size": "4k", "use": "Trees" },
+    "rough_linen": { "size": "4k", "use": "Mantle and ribbons" },
+    "hessian_230": { "size": "4k", "use": "Bandages" },
+    "brown_leather": { "size": "4k", "use": "Boots and straps" },
+    "dry_ground_rocks": { "size": "4k", "use": "Bare earth" },
+    "rocky_trail": { "size": "4k", "use": "Scree and trodden paths" },
+    "mud_cracked_dry_03": { "size": "4k", "use": "Dry margins of the lake" },
+    "grass_path_2": { "size": "4k", "use": "Ground between the grass" },
+    "damp_sand": { "size": "4k", "use": "Lake shore" },
+    "river_small_rocks": { "size": "4k", "use": "Lake bed" }
+  },
+  "models": {
+    "rock_moss_set_01": { "size": "4k", "use": "Boulders" },
+    "rock_moss_set_02": { "size": "4k", "use": "Boulders" },
+    "namaqualand_cliff_02": { "size": "4k", "use": "Cliff faces" },
+    "rock_face_01": { "size": "4k", "use": "Cliff faces" },
+    "mountainside": { "size": "4k", "use": "Cliff faces" },
+    "namaqualand_stones_01": { "size": "2k", "use": "Loose stones" },
+    "moss_01": { "size": "2k", "use": "Moss seen close up" },
+    "root_cluster_01": { "size": "4k", "use": "Roots in the Tenor's joints" },
+    "single_root": { "size": "2k", "use": "Roots" },
+    "grass_medium_02": { "size": "2k", "use": "Dry grass tufts" },
+    "fern_02": { "size": "2k", "use": "Shaded corners of the ruins" },
+    "shrub_03": { "size": "2k", "use": "Tall stalks in the meadow" },
+    "searsia_burchellii": { "size": "2k", "use": "Bushes" },
+    "island_tree_01": { "size": "2k", "use": "Trees" },
+    "dead_tree_trunk_02": { "size": "2k", "use": "Driftwood by the lake" }
+  }
+}

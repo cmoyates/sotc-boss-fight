@@ -1,7 +1,7 @@
 import json
 import numpy as np
 from kit import spline
-from mesh import OUT, Mesh, save, unit
+from mesh import asset, Mesh, save, unit
 
 wind = np.array([0.64, 0, 0.77])
 across = np.array([0.77, 0, -0.64])
@@ -130,4 +130,4 @@ def tree(i, coarse):
 
 if __name__ == "__main__":
     save("trees", {name: lambda c, i=i: tree(i, c) for i, name in enumerate(names)})
-    (OUT / "foliage.json").write_text(json.dumps(foliage, separators=(",", ":")))
+    (asset("foliage.json")).write_text(json.dumps(foliage, separators=(",", ":")))

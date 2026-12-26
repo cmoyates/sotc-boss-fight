@@ -286,8 +286,8 @@ export class Critters {
         this.dragonflyStart[i] = this.time; this.dragonflyFlight[i] = 0.18 + d / (this.silenced ? 1.2 : random.range(2.2, 4.2));
         this.dragonflyHover[i] = this.silenced ? Infinity : random.chance(0.35) ? random.range(0.15, 0.5) : random.range(0.8, 3.5);
       }
-      const s = clamp((this.time - this.dragonflyStart[i]) / this.dragonflyFlight[i], 0, 1), e = s * s * s * (10 + s * (6 * s - 15));
-      const rate = 30 * s * s * (1 - s) * (1 - s) / this.dragonflyFlight[i]; // de/dt
+      const flight = Math.max(1e-3, this.dragonflyFlight[i]), s = clamp((this.time - this.dragonflyStart[i]) / flight, 0, 1), e = s * s * s * (10 + s * (6 * s - 15));
+      const rate = 30 * s * s * (1 - s) * (1 - s) / flight; // de/dt
       const calm = this.silenced && s >= 1 ? 0 : 1, w = this.time, q = i * 2.4;
       const x = from[o] + (to[o] - from[o]) * e, z = from[o + 2] + (to[o + 2] - from[o + 2]) * e;
       this.dragonflyPosition[o] = x + calm * 0.018 * Math.sin(w * 7.1 + q);

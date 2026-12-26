@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
-from mesh import OUT
+from mesh import asset
 import kit
 
 
@@ -91,7 +91,7 @@ def mineral(size):
         )
         name = "stone_detail"
     Image.fromarray(np.rint(saturated(np.stack(channels, 2)) * 255).astype("u1")).save(
-        OUT / (name + ".png"), compress_level=2
+        asset(name + ".png"), compress_level=2
     )
 
 

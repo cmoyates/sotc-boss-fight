@@ -154,7 +154,9 @@ describe('the end', () => {
     session.director.notify('stayDrawn');
     plans.push(...session.run(3)); // 29 s
     expect(session.stingers()).toEqual([]);
-    plans.push(...session.run(3));
+    plans.push(...session.run(5)); // The eye has finished opening.
+    expect(session.stingers()).toEqual([]);
+    plans.push(...session.run(1, { stage: 'choice' }));
     expect(session.stingers()).toEqual(['skyTone']);
     for (const plan of plans) expect(audible(plan)).toEqual([]);
   });
@@ -167,6 +169,15 @@ describe('the end', () => {
     expect(session.stingers()).toEqual(['skyTone', ending]);
     expect(session.commands.at(-2)).toMatchObject({ type: 'cut' });
     expect(session.plans.every((plan) => !audible(plan).length)).toBe(true);
+  });
+
+  test('the title fades an unfinished remain cue but lets leave play to the end', () => {
+    for (const stage of ['leave', 'remain'] as const) {
+      const session = new Session();
+      session.run(1, { stage });
+      session.director.notify('title');
+      expect(session.director.commands).toEqual(stage === 'remain' ? [{ type: 'cut', fade: 7 }] : []);
+    }
   });
 
   test('stopping the ringing brings the sky back, and ringing again brings the song back', () => {
