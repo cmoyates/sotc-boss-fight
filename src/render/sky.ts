@@ -54,27 +54,48 @@ in vec2 vUv; out vec4 outColor;
 void main() { vec3 d = skyDirection(vUv); float below = saturate(-d.y * 6.0); d.y = max(d.y, 0.004); d = normalize(d);
   vec3 c = gradeSky(atmosphere(d, uSunDirection), d, uSunDirection); outColor = vec4(mix(c, c * vec3(0.55, 0.52, 0.45), below), 1.0); }`;
 
-const CLOUD_FIELD = /* glsl */ `
+const SHADE_FIELD = /* glsl */ `
 uniform sampler3D uNoise; uniform float uCloudTime; uniform float uCoverage;
-const float CLOUD_BASE = 1450.0, CLOUD_TOP = 3300.0;
+const float SHADE_BASE = 1450.0, SHADE_TOP = 3300.0;
 float coverageAt(vec2 p) {
-  vec2 q = p + vec2(0.64, 0.77) * uCloudTime * 14.0;
+  vec2 q = p - vec2(0.64, 0.77) * (uCloudTime - 80.0) * 14.0;
   float large = textureLod(uNoise, vec3(q / 34000.0, 0.31), 0.0).a, medium = textureLod(uNoise, vec3(q / 11000.0, 0.63), 0.0).r;
   return saturate((large * 0.95 + medium * 0.62 - (1.27 - uCoverage)) * 2.6);
 }
-float cloudDensity(vec3 p, bool detailed) {
-  float h = (p.y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE); if (h < 0.0 || h > 1.0) return 0.0;
+float shadeDensity(vec3 p) {
+  float h = (p.y - SHADE_BASE) / (SHADE_TOP - SHADE_BASE); if (h < 0.0 || h > 1.0) return 0.0;
   float cover = coverageAt(p.xz); if (cover < 0.01) return 0.0;
   float profile = smoothstep(0.0, 0.09, h) * smoothstep(1.0, 0.25, h / max(cover, 0.05) * 0.9);
-  vec3 q = p + vec3(0.64, 0.0, 0.77) * uCloudTime * 14.0; q.y += uCloudTime * 2.0;
+  vec3 q = p - vec3(0.64, 0.0, 0.77) * (uCloudTime - 80.0) * 14.0; q.y += uCloudTime * 2.0;
   vec4 n = textureLod(uNoise, q / vec3(3600.0, 3000.0, 3600.0), 0.0);
   float shape = saturate((n.r * 0.75 + n.g * 0.45) * profile * (0.5 + cover) - (0.62 - 0.32 * cover)) * 2.4;
-  if (detailed && shape > 0.0) {
-    // Billows at the top, torn wisps at the base.
-    float e = textureLod(uNoise, q / 900.0, 0.0).b, f = textureLod(uNoise, (q + e * 90.0) / 290.0, 0.0).b; float billow = (1.0 - e) * 0.62 + (1.0 - f) * 0.38, wisp = e * 0.6 + f * 0.4;
-    shape = saturate((shape - mix(wisp, billow, saturate(h * 5.0)) * 0.62 * (1.0 - shape * 0.55)) * 1.7);
-  }
   return shape;
+}
+`;
+
+/**
+ * A few cumulus banks standing over the ranges. Where they may stand is fixed, so the sky keeps its composition and the
+ * moon its open blue. The towers themselves drift through on the wind, rising on one side of a bank and thinning on the other.
+ */
+const CLOUD_FIELD = /* glsl */ `
+uniform sampler3D uNoise; uniform float uCloudTime; uniform vec3 uMoonDirection;
+const float CLOUD_BASE = 1500.0, CLOUD_TOP = 5200.0;
+float bank(float azimuth, float centre, float width) { float a = abs(mod(azimuth - centre + 540.0, 360.0) - 180.0) / width; return max(exp(-a * a * a * a) - 0.35 * a * a, -1.0); }
+/** Height of the cloud top above the base in metres, negative where the sky is open. */
+float cloudCrown(vec2 p) {
+  float away = length(p), azimuth = degrees(atan(p.x, -p.y));
+  float room = max(max(bank(azimuth, -66.0, 27.0), bank(azimuth, 57.0, 20.0) * 0.94), max(max(bank(azimuth, 112.0, 17.0) * 0.72, bank(azimuth, 176.0, 21.0) * 0.86), bank(azimuth, -128.0, 16.0) * 0.66));
+  room -= 1.3 * smoothstep(10500.0, 7000.0, away) + 1.3 * smoothstep(17000.0, 25000.0, away);
+  vec2 q = p - vec2(0.64, 0.77) * (uCloudTime - 80.0) * 14.0; float mass = textureLod(uNoise, vec3(q / 23000.0, 0.31), 0.0).a, tower = textureLod(uNoise, vec3(q / 9500.0, 0.63), 0.0).g, head = textureLod(uNoise, vec3(q / 4300.0, 0.17), 0.0).g;
+  float swell = (mass - 0.5) * 1.7 + (tower - 0.52) * 1.9; return (room - 0.42 + swell * 0.62) * 2500.0 + (head - 0.5) * 1500.0 * smoothstep(-0.2, 0.7, room);
+}
+/** Signed field in metres, positive inside. */
+float cloudField(vec3 p, float crown, bool detailed) {
+  float h = p.y - CLOUD_BASE; vec3 q = p - vec3(0.64, 0.0, 0.77) * (uCloudTime - 80.0) * 14.0; q.y -= uCloudTime * 3.0;
+  float billow = textureLod(uNoise, q / 3900.0, 0.0).g - 0.5, body = min(crown - h, 600.0) + billow * 900.0 * smoothstep(0.0, 500.0, h);
+  if (detailed && body > -420.0) { float puff = textureLod(uNoise, q / 1350.0, 0.0).g - 0.5, curl = textureLod(uNoise, q / 620.0, 0.0).b - 0.5; body += (puff * 430.0 + curl * 210.0) * smoothstep(-60.0, 350.0, h); }
+  // Bases are cut level where the air reaches its dew point.
+  return min(body, (h + 40.0) * 2.2);
 }
 `;
 
@@ -86,30 +107,31 @@ void main() {
   if (d.y < 0.012) { outColor = vec4(clear, 1.0); return; }
   // Curved layer so clouds stack toward the horizon.
   const float R = 1200.0e3; float b = R * d.y; float t0 = -b + sqrt(b * b + 2.0 * R * CLOUD_BASE), t1 = -b + sqrt(b * b + 2.0 * R * CLOUD_TOP);
-  float reach = min(t1 - t0, 14000.0); const int STEPS = 72; float dt = reach / float(STEPS); float t = t0 + dt * hash12(gl_FragCoord.xy + uCloudTime);
-  float mu = dot(d, uSunDirection); float phase = mix(hg(mu, 0.8), hg(mu, -0.25), 0.4) + 0.05;
+  float mu = dot(d, uSunDirection), phase = mix(hg(mu, 0.8), hg(mu, -0.2), 0.45) + 0.055;
   vec3 sun = uSunColor * vec3(1.0, 0.9, 0.78) * 1.9, up = textureLod(uSkyClear, skyUv(vec3(0.0, 1.0, 0.0)), 5.0).rgb, side = textureLod(uSkyClear, skyUv(normalize(vec3(d.x, 0.12, d.z))), 5.0).rgb;
-  vec3 light = vec3(0.0); float transmittance = 1.0; float depthSum = 0.0, weight = 0.0;
-  for (int i = 0; i < STEPS && transmittance > 0.01; i++, t += dt) {
-    vec3 p = d * t; p.y += t * t / (2.0 * R); float density = cloudDensity(p, true); if (density < 0.004) continue;
-    float occlusion = 0.0, ls = 70.0; vec3 q = p; for (int j = 0; j < 6; j++) { q += uSunDirection * ls; occlusion += cloudDensity(q, j < 2) * ls; ls *= 1.75; }
-    float h = saturate((p.y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE)); float sigma = density * 0.0105;
-    float beer = exp(-occlusion * 0.0125) + 0.16 * exp(-occlusion * 0.0026); float powder = 1.0 - 0.75 * exp(-density * 9.0 - occlusion * 0.004);
-    vec3 source = sun * beer * phase * powder * 2.35 + mix(side * 0.42, up * 1.05, h) * (0.30 + 0.70 * h) * 0.74;
-    float stepT = exp(-sigma * dt); light += transmittance * source * (1.0 - stepT); depthSum += transmittance * (1.0 - stepT) * t; weight += transmittance * (1.0 - stepT); transmittance *= stepT;
+  vec3 light = vec3(0.0); float transmittance = 1.0, depthSum = 0.0, weight = 0.0, end = min(t1, 27000.0), dither = hash12(gl_FragCoord.xy), t = max(t0, 6500.0) + dither * 60.0;
+  for (int i = 0; i < 120 && t < end && transmittance > 0.01; i++) {
+    vec3 p = d * t; p.y += t * t / (2.0 * R); float inside = cloudField(p, cloudCrown(p.xz), true);
+    // Long strides through open air, short ones once the surface is near.
+    if (inside <= 0.0) { t += clamp((-inside - 260.0) * 0.45, 55.0, 1300.0); continue; }
+    float dt = 65.0 + 25.0 * dither, density = smoothstep(0.0, 130.0, inside), occlusion = 0.0, ls = 60.0; vec3 q = p; for (int j = 0; j < 6; j++) { q += uSunDirection * ls; occlusion += smoothstep(0.0, 160.0, cloudField(q, cloudCrown(q.xz), j < 3)) * ls; ls *= 1.8; }
+    float h = saturate((p.y - CLOUD_BASE) / 2600.0), sigma = density * 0.017; float beer = exp(-occlusion * 0.0085) + 0.17 * exp(-occlusion * 0.0016), powder = 1.0 - 0.6 * exp(-inside * 0.012 - occlusion * 0.004);
+    vec3 source = sun * beer * phase * powder * 2.5 + mix(side * 0.50, up * 1.10, smoothstep(0.0, 0.8, h)) * (0.40 + 0.60 * h) * 0.80;
+    float stepT = exp(-sigma * dt); light += transmittance * source * (1.0 - stepT); depthSum += transmittance * (1.0 - stepT) * t; weight += transmittance * (1.0 - stepT); transmittance *= stepT; t += dt;
   }
-  float distanceToCloud = weight > 0.0 ? depthSum / weight : 0.0; float haze = exp(-max(distanceToCloud - 2000.0, 0.0) / 21000.0) * smoothstep(0.012, 0.055, d.y);
-  // High cirrus streaks.
-  vec2 cp = d.xz / max(d.y, 0.06) * 2.2 + uCloudTime * 0.0035; vec2 rotated = mat2(0.64, 0.77, -0.77, 0.64) * cp;
-  float cirrus = smoothstep(0.46, 0.95, fbm2(rotated * vec2(0.55, 2.4) + fbm2(cp * 0.7) * 1.5)) * smoothstep(0.06, 0.4, d.y) * 0.42;
+  float distanceToCloud = weight > 0.0 ? depthSum / weight : 0.0; float haze = exp(-max(distanceToCloud - 6000.0, 0.0) / 30000.0) * smoothstep(0.012, 0.05, d.y);
+  // High cirrus: long combed fibres inside a few broad veils, thinned round the moon.
+  vec2 cp = d.xz / max(d.y, 0.06) * 2.2 - vec2(0.64, 0.77) * uCloudTime * 0.005; vec2 rotated = mat2(0.64, 0.77, -0.77, 0.64) * cp; rotated.y += 0.9 * fbm2(cp * 0.33 + 3.0);
+  float veil = smoothstep(0.42, 0.90, fbm2(rotated * vec2(0.26, 0.95) + fbm2(cp * 0.7) * 0.9)), fibres = fbm2(rotated * vec2(0.8, 9.0) + 0.8 * fbm2(cp * 1.9)) * 0.65 + fbm2(rotated * vec2(2.1, 27.0)) * 0.35;
+  float cirrus = veil * smoothstep(0.30, 0.72, fibres) * smoothstep(0.07, 0.38, d.y) * 0.44 * mix(0.15, 1.0, smoothstep(0.990, 0.955, dot(d, uMoonDirection)));
   vec3 base = mix(clear, clear + sun * (0.03 + 0.11 * pow(saturate(mu), 6.0)), cirrus);
   float opacity = (1.0 - transmittance) * haze; vec3 cloudColor = weight > 0.0 ? light / max(1.0 - transmittance, 1e-3) : vec3(0.0);
   outColor = vec4(mix(base, cloudColor, opacity), (1.0 - opacity) * (1.0 - cirrus * 0.5));
 }`;
 
-const CLOUD_SHADOW = /* glsl */ `${HEADER}${COMMON}${CLOUD_FIELD}
+const CLOUD_SHADOW = /* glsl */ `${HEADER}${COMMON}${SHADE_FIELD}
 in vec2 vUv; out vec4 outColor;
-void main() { vec2 p = (vUv - 0.5) * 6000.0; float s = 0.0; for (int i = 0; i < 7; i++) { float h = 0.06 + float(i) * 0.12; vec3 q = vec3(p.x, mix(CLOUD_BASE, CLOUD_TOP, h), p.y); q.xz += uSunDirection.xz / uSunDirection.y * (q.y - 1700.0) * 0.35; s += cloudDensity(q, false); }
+void main() { vec2 p = (vUv - 0.5) * 6000.0; float s = 0.0; for (int i = 0; i < 7; i++) { float h = 0.06 + float(i) * 0.12; vec3 q = vec3(p.x, mix(SHADE_BASE, SHADE_TOP, h), p.y); q.xz += uSunDirection.xz / uSunDirection.y * (q.y - 1700.0) * 0.35; s += shadeDensity(q); }
   outColor = vec4(exp(-s * 1.15)); }`;
 
 /** Draws sky, sun and the moon behind everything. */
@@ -153,7 +175,7 @@ void main() {
   outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
 }`;
 
-const DOME_WIDTH = 4096, DOME_HEIGHT = 1280, STRIPS = 128;
+const DOME_WIDTH = 6144, DOME_HEIGHT = 1024, STRIPS = 128;
 
 export class Sky {
   readonly uniforms = {

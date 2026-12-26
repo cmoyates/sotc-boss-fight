@@ -472,7 +472,14 @@ def fracture(h, x, z, props):
     step = np.where(t < flat, 0.14 * t / flat, 0.14 + 0.86 * np.sin(np.clip((t - flat) / (1 - flat), 0, 1) * np.pi / 2) ** 0.9)
     relief = thickness * (step - t)
     relief -= 0.85 * hill(edge / 0.55) + 0.30 * hill(chip_edge / 0.4)
+    # On a wall a shift in height barely shows. Set whole beds and blocks back into the face instead, metres deep.
+    strike = 0.83 * wander_x + 0.56 * wander_z + (0.7 * wander_x - 0.6 * wander_z) * 0.4
+    span = 3.5 + 6.5 * rng.random(90)[index]
+    chunk = rng.random((90, 512))[index, np.floor(strike / span + 9 * index).astype("i4") & 511]
+    wall = np.minimum(slope, 3.2) * ramp(0.9, 1.5, slope)
+    relief -= wall * (1.5 * rng.random(90)[index] + 1.3 * chunk + 0.9 * (chip > 0.8) - 1.2).astype("f")
     relief += 0.9 * (block - 0.5) + 0.16 * noise(n, 2.2, 708)
+    relief = blur(relief, 0.55)
     # Blocks shed by the face lie on the slope below it.
     foot = ramp(0.02, 0.35, blur(cliff, 13)) * ramp(0.75, 0.45, slope) * ramp(0.16, 0.34, slope)
     stone_edge, stone = joints(wander_x, wander_z, 1.9, 709)
