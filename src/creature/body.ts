@@ -1,12 +1,13 @@
 import { Quaternion, Vector3 } from 'three';
 import { Arm } from './arm';
 import type { Brain } from './brain';
-import { sides, up } from './gait';
+import { type Foot, type Side, sides, up } from './gait';
 import { clamp, Limb, smooth, Spring } from './ik';
 import type { Rig } from './rig';
 import { Secondary } from './secondary';
 
-const goal = new Vector3(), pole = new Vector3(), basis = new Quaternion();
+const goal = new Vector3(), pole = new Vector3(), basis = new Quaternion(), heelTurn = new Quaternion(), right = new Vector3(1, 0, 0);
+const ballOfFoot = new Vector3(0, 1.6, 3.4), ankleFromBall = new Vector3(0, 2.6, -4.9);
 const shock = (age: number, delay: number, duration: number) => {
   const phase = (age - delay) / duration;
   return phase < 0 || phase > 1 ? 0 : 16 * phase ** 2 * (1 - phase) ** 2;
@@ -61,6 +62,15 @@ export class Body {
       R: new Limb(bones.thighR, bones.shinR, bones.footR, 2.45),
     };
     this.arms = { L: new Arm(rig, brain, 'L'), R: new Arm(rig, brain, 'R') };
+  }
+
+  private readonly stance = { L: { ankle: new Vector3(), rotation: new Quaternion(), raised: 0 }, R: { ankle: new Vector3(), rotation: new Quaternion(), raised: 0 } };
+  /** On its knees no sole stays flat: the heel comes up over the toes, which stay on the ground. */
+  private tiptoe(side: Side, foot: Foot, raised: number) {
+    const stance = this.stance[side];
+    stance.raised = raised;
+    stance.rotation.copy(foot.rotation).multiply(heelTurn.setFromAxisAngle(right, raised));
+    stance.ankle.copy(ballOfFoot).applyQuaternion(foot.rotation).add(foot.position).add(goal.copy(ankleFromBall).applyQuaternion(stance.rotation));
   }
 
   step(dt: number) {
@@ -136,21 +146,22 @@ export class Body {
     const root = bones.root;
     root.position.copy(centre);
     root.rotation.copy(basis);
+    for (const side of sides) this.tiptoe(side, feet[side], 0.7 * smooth(knee));
     const pelvis = bones.pelvis;
     pelvis.pose(-0.006 * compression, torsoYaw, hipRoll);
     pelvis.position.addScaledVector(lateral, sway + shift + hips.value).addScaledVector(forward, 11.6 * knee);
     if (knee > 0.001) {
       let pad = 0;
       for (const side of sides) {
-        goal.copy(feet[side].ankle).addScaledVector(forward, 11.92);
+        goal.copy(this.stance[side].ankle).addScaledVector(forward, 11.92);
         const ground = world.terrainHeight(goal.x, goal.z);
         pad += 0.5 * (Number.isFinite(ground) ? ground : centre.y);
       }
-      this.kneeHeight = pad + 16.12;
+      this.kneeHeight = pad + 15.7;
     } else this.kneeHeight = centre.y + 16.12;
     pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression - preload * 1.15) * (1 - knee) + this.kneeHeight * knee;
     for (const side of sides) {
-      const leg = this.legs[side], foot = feet[side];
+      const leg = this.legs[side], foot = this.stance[side];
       const hip = leg.upper.pose().position;
       const horizontal = (hip.x - foot.ankle.x) ** 2 + (hip.z - foot.ankle.z) ** 2;
       const ceiling = foot.ankle.y + Math.sqrt(Math.max(0, (leg.maxReach - 0.15) ** 2 - horizontal));
@@ -163,9 +174,9 @@ export class Body {
       pole.copy(forward).addScaledVector(lateral, foot.sign * (0.22 + (side === 'R' ? 0.12 * flinches.knee.value : 0) + 0.05 * shock(impacts[side], 0.03, 0.55)));
       pole.addScaledVector(lateral, knees[side].value * 0.17);
       if (side === 'R' && spasm.site === 'knee') pole.addScaledVector(lateral, spasm.value * 0.175);
-      leg.solve(foot.ankle, pole, basis);
-      leg.end.rotation.copy(foot.rotation);
-      bones['toes' + side].pose(foot.toePitch);
+      leg.solve(this.stance[side].ankle, pole, basis);
+      leg.end.rotation.copy(this.stance[side].rotation);
+      bones['toes' + side].pose(foot.toePitch - this.stance[side].raised);
     }
     const buck = spasm.recoil.value + shake * 0.076 + recoilBow.value * bowScale + (spasm.site === 'crown' ? spasm.value * 0.033 : 0);
     bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);

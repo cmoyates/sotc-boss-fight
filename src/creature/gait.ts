@@ -60,11 +60,11 @@ export class Foot extends Print {
     const travel = phase < ramp ? phase ** 2 / (2 * ramp) :
       phase > 1 - ramp ? 1 - ramp - (1 - phase) ** 2 / (2 * ramp) : phase - ramp / 2;
     this.position.lerpVectors(this.start.position, this.target.position, travel / (1 - ramp));
-    this.rotation.slerpQuaternions(this.start.rotation, this.target.rotation, smooth(phase));
+    this.rotation.slerpQuaternions(this.start.rotation, this.target.rotation, stamp ? smooth(phase) : smooth((phase - 0.14) / 0.62)); // turns only while it is well off the ground
     const lift = smooth(phase / 0.48) * (1 - smooth((phase - (stamp ? 0.62 : 0.52)) / (stamp ? 0.38 : 0.48)));
     this.position.y += height * lift;
-    const pitch = 0.088 * smooth(phase / 0.4) * (1 - smooth((phase - 0.4) / 0.32))
-      - 0.05 * smooth((phase - 0.5) / 0.25) * (1 - smooth((phase - 0.75) / 0.25));
+    const pitch = (stamp ? 0.088 : 0.13) * smooth(phase / 0.4) * (1 - smooth((phase - 0.4) / 0.32))
+      - (stamp ? 0.05 : 0.08) * smooth((phase - 0.5) / 0.25) * (1 - smooth((phase - 0.75) / 0.25));
     const pivotZ = 4.8 - 8.3 * smooth((phase - 0.35) / 0.54);
     pivot.set(0, 0, pivotZ).applyQuaternion(this.rotation);
     this.rotation.multiply(roll.setFromAxisAngle(right, pitch));
@@ -228,6 +228,7 @@ export class Gait {
       this.height = drive.walk.crossesPlayer(foot.position, foot.target.position) ? 4.5 : side === 'R' ? 0.82 : 1.65;
       this.duration = this.shiftTime + Math.max(1.57, Math.sqrt(length / 5.1));
     }
+    if (!drive.stamp) this.height += 2.6 * Math.abs(angle(yaw - foot.yaw)); // the toes of a turning foot swing wide: it has to clear the ground
     this.restTime = 0;
   }
 

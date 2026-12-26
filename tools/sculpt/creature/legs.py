@@ -80,6 +80,11 @@ def build_thigh(side, seed):
     ropes = [(THIGH.path([(1.2, 200, .0), (4.0, 178, .3), (7.6, 160, .35), (11.0, 118, .3), (12.6, 100, .1)]), .46, 5), (THIGH.path([(1.0, -80, .1), (3.6, -106, .3), (7.0, -112, .4), (10.6, -150, .3), (12.8, -170, .1)]), .5, 6), (THIGH.path([(3.4, 74, .2), (6.6, 96, .3), (9.4, 124, .35), (12.0, 160, .2)]), .3, 4)]
     return Piece("thigh" + suffix(side), "thigh" + suffix(side), [1.0, 12.6, -6.0], [12.4, 31.6, 7.6], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, flip=right, moss=.68, trails=[(THIGH.path([(2.4, -84, .1), (5.0, -88, .2), (8.0, -90, .2), (11.4, -86, .2), (12.6, -84, .1)]), 1.2), (THIGH.path([(3.0, 40, .6), (6.0, 36, 1.0), (9.5, 34, .9), (12.0, 40, .2)]), 1.1)])
 
+def tread(p, seed):
+    """Height of the sole: rows of cast cleats, worn unevenly by six hundred years of walking, a few of them gone. Seen when it kneels."""
+    z = p[:, 2] + .12 * noise(p, 2.4, seed); x, column = fold(p[:, 0] - 6.4, 1.24); z, row = fold(z, 1.08); keep = chance(column, seed + 5, row); edge = np.maximum(np.abs(x) - .43, np.abs(z) - .33 - .05 * keep)
+    cleat = 1 - smoothstep(-.05, .1, edge + .05 * noise(p, .6, seed + 1)); worn = .10 * smoothstep(.35, .95, keep) + .05 * noise(p, 1.1, seed + 2); return (np.where(keep < .11, .34, .34 - (.34 - worn) * cleat) + .03 * noise(p, .35, seed + 3)).clip(0, .4).astype(F)
+
 def build_foot(side, seed):
     right = side < 0
     def stone(p):
@@ -88,9 +93,9 @@ def build_foot(side, seed):
         d = dress(p, d, w.theta * 3.0, y, seed, .66, 1.3); t = np.minimum(course_moulding(q, 1.95, .34, .5), course_moulding(q, 3.2, .26, .4))
         for angle in (-90, -50, -130, -8, 188): t = np.minimum(t, bitten(p, fin(wall(p, w, angle), 0, .42, -.2, [(2.1, 1.0), (3.3, .5)], 1.2), seed + angle, 3, .8, .58))
         for x in (5.5, 7.3): t = np.minimum(t, inter(box(p, [x, 2.0, 2.3], [.2, 1.25, 1.6], .1), y - 3.6 + .3 * p[:, 2]))
-        return np.maximum(np.minimum(d, trim(p, t.astype(F), seed)), .05 - y)      # the shoe, not the stone, meets the ground
+        return np.maximum(np.minimum(d, trim(p, t.astype(F), seed)), np.maximum(.05, tread(p, seed)) - y)      # the shoe, not the stone, meets the ground
     def bronze(p):
-        w = FOOT.coords(p); q = wall(p, w); shoe = inter(w.d - .52, p[:, 1] - .4); lip = np.hypot(p[:, 1] - .42, w.d - .48) - .11; band = np.maximum(inter(union(shoe, lip), p[:, 2] - 1.8), -p[:, 1])
+        w = FOOT.coords(p); q = wall(p, w); shoe = inter(w.d - .52, p[:, 1] - .4); lip = np.hypot(p[:, 1] - .42, w.d - .48) - .11; band = np.maximum(inter(union(shoe, lip), p[:, 2] - 1.8), tread(p, seed) - p[:, 1])
         return union(band, inter(np.abs(p[:, 1] - 4.4) - .3, np.abs(w.d - .08) - .18), np.hypot(p[:, 1] - 4.72, w.d - .16) - .15, rivets(q, 4.4, .26, .8, .11)) + .02 * noise(p, .5, seed) * (p[:, 1] > .1)
     ropes = [(FOOT.path([(4.6, 60, .05), (3.4, 68, .25), (2.2, 80, .3), (1.6, 88, .5)]), .32, 4), (FOOT.path([(4.6, 150, .05), (3.2, 140, .28), (1.8, 130, .4), (.7, 128, .5)]), .28, 4), (FOOT.path([(4.6, 20, .05), (3.0, 34, .28), (1.7, 44, .45)]), .24, 3)]
     return Piece("foot" + suffix(side), "foot" + suffix(side), [1.6, -.15, -7.0], [11.2, 7.4, 5.0], stone, bronze, lambda p: np.maximum(sinew(p, ropes, seed, 1.0), .05 - p[:, 1]), seed=seed, flip=right, moss=.45, floor=.05, trails=[(FOOT.path([(.4, -74, .4), (2.0, -80, .3), (3.8, -88, .2)]), 1.1), (FOOT.path([(1.8, 40, .3), (3.8, 36, .2)]), 1.0)])
@@ -104,12 +109,12 @@ def build_toes(side, seed):
         return smax(smax(x - half - grow + .05 * y, (y - top) * .88 - grow, .12), smax(nose - grow, 2.2 - z, .1), .14)
     def stone(p):
         z, y = p[:, 2], p[:, 1]; d = np.minimum.reduce([block(p, i) for i in range(3)]); d = np.minimum(d, inter(np.minimum.reduce([block(p, i, .16) for i in range(3)]), np.abs(z - 4.35) - .2)); d = smin(d, box(p, [6.4, 1.45, 3.3], [2.75, 1.42, 1.15], .8), .1)
-        d = weather(p, d, seed, .8, 2.6) + ashlar(z * 1.0 + p[:, 0] * .3, y, .62, 1.25, seed, missing=0); return np.maximum(d, .05 - y)
+        d = weather(p, d, seed, .8, 2.6) + ashlar(z * 1.0 + p[:, 0] * .3, y, .62, 1.25, seed, missing=0); return np.maximum(d, np.maximum(.05, tread(p, seed)) - y)
     def bronze(p):
         d = np.full(len(p), 9., F); z, y = p[:, 2], p[:, 1]
         for i, (x0, splay, tip, half) in enumerate(TOES):
             x = np.abs(p[:, 0] - x0 - splay * (z - 3.4)); hull = block(p, i, .09); hem = tip - 1.15 + .3 * x - .1 * y; d = union(d, inter(hull, hem - z), inter(np.abs(hull) - .1, np.abs(z - hem) - .11), inter(np.abs(hull) - .1, np.abs(y - .3) - .1, 3.8 - z))
-        return np.maximum(d + .015 * noise(p, .5, seed), -y)
+        return np.maximum(d + .015 * noise(p, .5, seed), tread(p, seed) - y)
     return Piece("toes" + suffix(side), "toes" + suffix(side), [2.9, -.15, 1.5], [9.9, 4.2, 7.9], stone, bronze, seed=seed, flip=side < 0, moss=.4, voxel=.095, floor=.05)
 
 def shin_plates():
