@@ -93,6 +93,12 @@ describe('parkour', () => {
   });
 });
 
+test('a fall from the crown lays the body flat, and it gets up again', () => {
+  const r = new Rehearsal(); r.player.teleport(new Vector3(0, 62, 0), 0); r.player.velocity.set(0, 0, -3);
+  let flat = 0, longest = 0; r.run(9, idle(), 0, () => { flat = r.player.mode === 'tumble' && r.player.lying > 0.8 ? flat + 1 / 120 : 0; longest = Math.max(longest, flat); });
+  expect(longest).toBeGreaterThan(1.2); expect(longest).toBeLessThan(3); expect(r.player.mode).toBe('ground');
+});
+
 describe('moving frames', () => {
   test('jumping off a rotating platform inherits its velocity at that point', () => {
     const r = new Rehearsal(null), spin = 1.5;

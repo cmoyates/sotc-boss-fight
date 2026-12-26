@@ -328,6 +328,12 @@ export const SCRAMBLE: Pose[] = [
   }, RELAXED),
 ];
 SCRAMBLE.push(mirrorPose(SCRAMBLE[0]!));
+/** Flat on the chest after a great fall: one arm thrown ahead, one under the body, a knee drawn up. */
+export const PRONE = definePose({
+  hips: [-4, 8, 4], spine: [-6, 12, 6], neck: [-14, 30, 0], head: [-10, 34, 0], clavL: [30, 6], clavR: [-6, 8],
+  armL: [142, 34, 0], armR: [22, 48, 0], elbowL: [38, -20], elbowR: [74, -40], handL: [6, 0], handR: [18, 0], fistL: 0.18, fistR: 0.3,
+  legL: [-4, 12, 8], legR: [34, 38, 26], kneeL: 12, kneeR: 66, footL: 46, footR: 40,
+}, RELAXED);
 export const GETUP = definePose({
   hips: [44, 10, 6], spine: [42, 10, 8], neck: [6, 0, 0], head: [2, 0, 0], clavL: [-6, 16], clavR: [0, 6],
   armL: [58, 16, 0], armR: [66, 14, 0], elbowL: [16, -30], elbowR: [40, -20], handL: [-66, 0], handR: [-20, 0], fistL: 0.03, fistR: 0.3,

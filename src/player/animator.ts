@@ -441,9 +441,11 @@ export class PlayerAnimator {
   private poseTumble(): void {
     const c = this.body, loose = smoothstep(0.3, 1.4, c.heightAboveGround), beat = this.time * 1.9, i = Math.floor(beat) % 4, f = beat - Math.floor(beat);
     const out = this.target; out.set(P.FLAIL[i]!); P.blendPose(out, P.FLAIL[(i + 1) % 4]!, f * f * (3 - 2 * f)); P.blendPose(out, P.TUCK, 0.68 * (1 - 0.7 * loose));
+    if (c.lying > 0.01) P.blendPose(out, P.PRONE, c.lying);
+    if (c.gettingUp > 0.01) P.blendPose(out, P.GETUP, smoothstep(0, 0.8, c.gettingUp));
     // Whatever is about to be hit gets the hands first.
     const speed = c.velocity.length(); let near = 0;
-    if (speed > 2.5) {
+    if (speed > 2.5 && c.lying < 0.5) {
       a0.copy(c.velocity).divideScalar(speed); a1.copy(c.position).addScaledVector(WORLD_UP, 0.45);
       const range = Math.min(4, speed * 0.4 + 0.5);
       if (this.world.raycast(a1, a0, range, hit)) near = smoothstep(range, range * 0.35, hit.distance);
@@ -707,7 +709,7 @@ export class PlayerAnimator {
     this.bodyRotation.copy(q0); this.keepRotation();
 
     // --- height of the pelvis above the feet
-    const height = mode === 'roll' ? lerp(0.42, 0.7, smoothstep(0.75, 1, c.rollProgress)) : mode === 'tumble' ? 0.42 : CENTRE;
+    const height = mode === 'roll' ? lerp(0.42, 0.7, smoothstep(0.75, 1, c.rollProgress)) : mode === 'tumble' ? lerp(lerp(0.42, 0.15, c.lying), CENTRE - 0.5, c.gettingUp) : CENTRE;
     this.pelvisHeight.step(height, mode === 'roll' ? 6 : 4, 0.95, dt);
     this.squash.step(0, 2.15, 0.68, dt); this.squash.value = clamp(this.squash.value, -0.05, 0.52);
     this.centre.copy(this.renderPosition).addScaledVector(up, this.pelvisHeight.value + (mode === 'ground' ? STANDING_LIFT : 0));

@@ -41,7 +41,7 @@ const contactPoint = new Vector3(), contactNormal = new Vector3(), pendulumHold 
 const seedChest = new Vector3(), seedLegs = new Vector3();
 const headScratch = new Vector3(), oldNormal = new Vector3();
 const carry = new Matrix4(), inversePrevious = new Matrix4();
-const turn = new Quaternion();
+const turn = new Quaternion(), prone = new Quaternion();
 const rayHit = makeHit(), rayHit2 = makeHit(), nearHit = makeHit(), probeHit = makeHit();
 /** Seconds a hang lasts at least, so that uneven rock does not have the climber change their mind three times a second. */
 const LINGER = 0.4;
@@ -163,6 +163,8 @@ export class PlayerController {
   // ---- tumble
   readonly tumbleSpin = new Vector3(); readonly tumbleRotation = new Quaternion();
   private restTime = 0;
+  /** After a fall that would have killed anyone else: seconds still to lie, and how far the body has got up from lying (0..1). */
+  private stunned = 0; lying = 0; gettingUp = 0;
 
   // ---- drawing a stay
   stays: Stay[] = [];
@@ -698,7 +700,7 @@ export class PlayerController {
     for (let i = 0; i < pieces; i++) {
       this.position.addScaledVector(this.velocity, dt / pieces);
       const impact = this.collideBody(0.36, 1.46, p.radius);
-      if (impact > 15) { this.hurt(impact, contactPoint); this.enterTumble(); return; }
+      if (impact > 15) { this.hurt(impact, contactPoint); this.enterTumble(); this.stun(impact); return; }
     }
     if (this.wish.lengthSq() > 0.25 && flatBefore > 3 && Math.hypot(this.velocity.x, this.velocity.z) < flatBefore * 0.55 && this.tryScramble(flatBefore)) return;
     this.tryLand(dt);
@@ -789,9 +791,11 @@ export class PlayerController {
     relative.multiplyScalar(1 - 0.82 * loss);
     this.relativeVelocity.copy(relative);
     this.velocity.copy(frameVelocity).add(relative);
-    if (impact > p.tumbleImpact && alignment < 0.75) { this.hurt(impact, this.position); this.enterTumble(); return; }
+    if (impact > p.tumbleImpact && alignment < 0.75) { this.hurt(impact, this.position); this.enterTumble(); this.stun(impact); return; }
     if (normal.y < Math.cos(p.walkableDegrees * DEGREES) || (this.input.slide && along > 3)) this.enterSlide(false); else this.setMode('ground');
   }
+
+  private stun(impact: number): void { this.stunned = Math.max(this.stunned, 2.4 * smoothstep(25, 44, impact)); if (this.stunned > 0.2) this.tumbleSpin.multiplyScalar(0.35); }
 
   private hurt(impact: number, position: Vector3): void {
     this.events.emit('player/hurt', { position, severity: saturate((impact - 10) / 25) });
@@ -2123,7 +2127,7 @@ export class PlayerController {
     if (this.mode === 'tumble') return;
     if (this.frame) this.frame.velocityAt(this.position, v1); else v1.set(0, 0, 0);
     this.setMode('tumble'); this.drawing = null; this.ledge = false;
-    this.tumbleRotation.identity(); this.restTime = 0; this.crouch = 0.6; this.regrabDelay = 0.3;
+    this.tumbleRotation.identity(); this.restTime = 0; this.stunned = 0; this.lying = 0; this.gettingUp = 0; this.crouch = 0.6; this.regrabDelay = 0.3;
     v2.copy(this.velocity).sub(v1);
     this.tumbleSpin.crossVectors(WORLD_UP, v2).multiplyScalar(0.9);
     if (this.tumbleSpin.length() < 2) this.tumbleSpin.addScaledVector(sideScratch.crossVectors(WORLD_UP, this.facing), 3.5);
@@ -2156,7 +2160,7 @@ export class PlayerController {
         relative.addScaledVector(hit.normal, -inward * (inward < -4 ? 1.28 : 1));
         if (inward < -6) {
           this.events.emit('player/land', { position: this.position, material: hit.material, impact: -inward, rolled: false });
-          this.landings++; this.landingImpact = -inward; this.landedRolling = false;
+          this.landings++; this.landingImpact = -inward; this.landedRolling = false; this.stun(-inward);
         }
         flatten(v2.copy(relative), hit.normal);
         relative.addScaledVector(v2, -Math.min(1, (3.2 - inward * 1.5) * dt));
@@ -2164,6 +2168,13 @@ export class PlayerController {
         this.tumbleSpin.lerp(v3.crossVectors(hit.normal, v2).divideScalar(ball * 1.25), Math.min(1, 9 * dt));
         this.velocity.copy(relative).add(v1);
       }
+    }
+    if (this.stunned > 0.05 && touching) {
+      // Down flat, chest to the ground, and for a while nothing. Then the hands find the ground.
+      this.stunned -= dt; this.gettingUp = 1 - smoothstep(0, 0.95, this.stunned); this.lying = lerp(this.lying, 1, approach(9, dt));
+      this.tumbleSpin.multiplyScalar(1 - approach(12, dt)); flatten(v3.copy(this.facing), this.groundNormal).normalize();
+      prone.setFromUnitVectors(WORLD_UP, v3).slerp(turn.identity(), this.gettingUp); this.tumbleRotation.slerp(prone, approach(lerp(7, 16, this.gettingUp), dt));
+      flatten(v3.copy(this.velocity).sub(touchFrame ? (touchFrame as MovingFrame).velocityAt(this.position, v1) : v1.set(0, 0, 0)), this.groundNormal); this.velocity.addScaledVector(v3, -approach(5, dt));
     }
     const spin = this.tumbleSpin.length();
     if (spin > 1e-4) this.tumbleRotation.premultiply(turn.setFromAxisAngle(v3.copy(this.tumbleSpin).divideScalar(spin), spin * dt)).normalize();
@@ -2174,8 +2185,8 @@ export class PlayerController {
     if (touching) this.velocity.addScaledVector(relative, -Math.min(1, 1.1 * dt));
     this.restTime = touching && slow < 3.4 ? this.restTime + dt : 0;
     if (this.input.grip && this.modeTime > 0.35 && this.regrabDelay <= 0 && this.tryGrab()) return;
-    const choosesTo = touching && this.modeTime > 0.35 && slow < 12 && (this.slideBuffered > 0 || this.jumpBuffered > 0);
-    const canRise = (this.restTime > 0.2 || choosesTo) && this.groundNormal.y > 0.66;
+    const choosesTo = touching && this.stunned < 0.5 && this.modeTime > 0.35 && slow < 12 && (this.slideBuffered > 0 || this.jumpBuffered > 0);
+    const canRise = ((this.restTime > 0.2 && this.stunned <= 0.05) || choosesTo) && this.groundNormal.y > 0.66;
     if (!canRise && !(touching && this.modeTime > 4)) return;
     if (!this.probeGround(0.5)) return;
     this.position.y = rayHit.point.y; this.takeSupport(); this.trackFrame(dt, rayHit.point);

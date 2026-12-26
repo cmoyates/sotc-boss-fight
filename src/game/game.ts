@@ -27,7 +27,7 @@ import { Sifting } from './sifting';
 import { Wildlife } from './wildlife';
 
 export const FIXED_STEP = 1 / 120;
-const UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 1, 0), regarded = new Vector3();
 const MAX_STEPS = 10;
 
 export interface GameOptions { capture: boolean; places: Places; circuit?: number[][]; obstacles?: Obstacle[]; roosts?: number[][]; practiceStay?: { position: number[]; direction: number[] } }
@@ -160,7 +160,9 @@ export class Game {
     const alpha = this.accumulator / FIXED_STEP;
     this.creature.render(alpha, dt); this.player.render(alpha, dt);
     const { lookX, lookY } = this.lookInput; Object.assign(this.lookInput, this.frameInput); this.lookInput.lookX = lookX; this.lookInput.lookY = lookY;
-    this.rig.regard.yaw = Math.atan2(-MOON_DIRECTION.x, -MOON_DIRECTION.z); this.rig.regard.pitch = Math.asin(MOON_DIRECTION.y) * 0.62; this.rig.regard.weight = this.encounter.regard;
+    const { regard } = this.rig; regard.weight = this.encounter.regard; let toward = MOON_DIRECTION, raised = 0.62;
+    if (this.encounter.regardsCreature) { toward = regarded.setFromMatrixPosition(this.creature.view.boneMatrix('chest')).sub(this.player.view.position).normalize(); raised = 0.55; }
+    regard.yaw = Math.atan2(-toward.x, -toward.z); regard.pitch = Math.min(0.2, Math.asin(toward.y) * raised); // however tall it is, the Ringer stays in the picture
     if (this.rig.photoMode) this.rig.updatePhoto(realDelta, this.lookInput); else if (dt > 0) this.rig.update(dt, this.lookInput, this.player.view, this.creature.view);
     this.lookInput.lookX = this.lookInput.lookY = 0;
     this.encounter.render(dt, this.stage.pipeline.sky);

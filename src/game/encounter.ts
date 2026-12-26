@@ -173,8 +173,9 @@ export class Encounter {
   private watched = 0; private opening = 0; private home = 0;
   /** Seconds spent at home. Whoever stands there with the eye before them is soon done, whoever is behind a stone gets time to come out. */
   private homeFor(dt: number): number { return this.home += dt; }
-  /** How much the opening of the eye asks to be looked at: it starts before the lids part, so that nobody has their back to it. */
-  get regard(): number { return this.stage === 'silence' ? smooth(0, 1.5, this.opening) : this.stage === 'choice' ? 1 - smooth(5, 10, this.stageTime) : this.stage === 'leave' ? smooth(0.5, 3, this.stageTime) : 0; }
+  /** How much something asks to be looked at. The kneeling giant, by whoever is on the ground before it; and the eye, from before the lids part, so that nobody has their back to it. */
+  get regard(): number { return this.stage === 'surrender' ? (this.regardsCreature ? smooth(1, 4, this.stageTime) * (1 - smooth(SETTLE + 1, SETTLE + 6, this.kneeling)) : 0) : this.stage === 'silence' ? smooth(0, 1.5, this.opening) : this.stage === 'choice' ? 1 - smooth(5, 10, this.stageTime) : this.stage === 'leave' ? smooth(0.5, 3, this.stageTime) : 0; }
+  get regardsCreature(): boolean { return this.stage === 'surrender' && this.player.view.mode === 'ground' && this.player.view.support?.frame == null; }
   private titled = false;
   onTitle: ((eyeOpen: boolean) => void) | null = null;
 
