@@ -126,7 +126,9 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 nx = dFdx(n), ny = dFdy(n); float spread = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18), facets = s.roughness * s.roughness; environmentRough = sqrt(sqrt(facets * facets + spread));
   // The open eye spans thirteen degrees. Its reflection is broad even on still water.
   float a = max(facets, 0.03 + uDread * 0.115); a = sqrt(a * a + spread);
-  vec3 f0 = mix(vec3(mix(0.04, 0.02, s.gloss)), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic); float f90 = 1.0 - s.matte;
+  // Water and stone bend light almost alike, so nothing mirrors the sky from below the lake (its level is 0).
+  float dry = 1.0 - smoothstep(-0.01, -0.06, world.y) * step(-3.0, world.y);
+  vec3 f0 = mix(vec3(mix(0.04, 0.02, s.gloss) * mix(0.1, 1.0, dry)), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic); float f90 = (1.0 - s.matte) * dry;
   // Split sum. What bounces between the facets is not lost: it leaves in the colour of the metal, and only the rest goes into the body.
   vec2 share = environmentShare(environmentRough, nv); float missing = 1.0 - share.x - share.y; vec3 single = f0 * share.x + f90 * share.y, average = f0 + (1.0 - f0) * 0.047619, multiple = single * average * missing / (1.0 - missing * average);
   vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * f90;
@@ -141,6 +143,7 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   if (s.sheen > 0.0) direct += sun * diffuseColor * s.sheen * pow(1.0 - nv, 3.0) * (0.3 + 0.7 * saturate(nlRaw + 0.5)) * 0.6;
   float hidden = s.ao * (1.0 - 0.54 * (1.0 - s.ao)); // painted occlusion holds only the small relief; the hollows it stands for are darker
   vec3 matt = ambientLight(n), ambient = matt * hidden * (diffuseColor * (1.0 - single - multiple) + multiple);
+  if (s.sheen > 0.0) ambient += matt * hidden * diffuseColor * s.sheen * pow(1.0 - nv, 3.0) * 0.6; // loose fibres catch the light of the sky as well
   if (s.translucency > 0.0) {
     float back = saturate(-nlRaw * 0.65 + 0.35) * (0.35 + 1.4 * pow(saturate(dot(-view, l)), 5.0));
     // The light of the eye does not feed anything: what glows green in the sun turns ashen in it. Cloth keeps its colour.
