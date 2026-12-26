@@ -21,11 +21,14 @@ def stone(p):
     d += 0.082 * flutes * smoothstep(1.21, 1.55, abs(x)) * (1 + np.cos(15 * z))
     for level in [0.27, 2.94, 3.08]:
         d += 0.052 * smoothstep(0.065, 0, abs(y - level))
-    # Preserve an exactly planar socket and standing area.
+    # The socket and the standing area are exactly planar; the climbed face below them only keeps shallower breaks than the rest.
     weather = 0.036 + 0.22 * smoothstep(0.84, 1.62, abs(x))
     worn = d + weather * erosion(p, 0.63, 75) * smoothstep(3.45, 3.2, y)
     lane = smoothstep(1.1, 0.76, abs(x)) * smoothstep(1.1, 1.42, z)
-    return worn + lane * (box(p, [0, 1.48, 0], [1.65, 1.98, 1.58], 0.17) - worn)
+    split = 0.16 * smoothstep(0.02, -0.10, fbm(p * [1, 0.7, 0.4], 0.9, 3, seed=91)) + 0.09 * erosion(p, 0.42, 77)
+    courses = 0.075 * smoothstep(0.05, 0.0, abs((y + 0.12 * fbm(p, 1.4, 2, seed=92)) % 0.92 - 0.46))
+    face = box(p, [0, 1.48, 0], [1.65, 1.98, 1.58], 0.17) + (split + courses) * smoothstep(3.3, 2.95, y)
+    return worn + lane * (face - worn)
 
 
 def garden(p, n, ao, cavity):
@@ -33,6 +36,9 @@ def garden(p, n, ao, cavity):
     # A continuous grippable strip climbs the face nearest the palm.
     trail = smoothstep(1.28, 0.58, abs(x + 0.18 * np.sin(y * 4))) * smoothstep(0.5, 1.15, z)
     lichen = 0.35 + 0.75 * fbm(p, 0.51, 4, seed=65) + 0.15 * n[:, 1]
+    # It hangs from the crown in tongues and gathers again at the foot, with bare stone between.
+    tongues = fbm(p * [1, 0.32, 1], 0.55, 4, seed=66) + 0.75 * smoothstep(1.9, 3.3, y) + 0.4 * smoothstep(1.0, 0.1, y) + 0.30 * n[:, 1] - 0.16
+    trail = trail * smoothstep(-0.10, 0.16, tongues)
     return {"moss": np.maximum(lichen, trail * 0.92) * smoothstep(0.36, 0.8, np.hypot(x, z + 0.5))}
 
 

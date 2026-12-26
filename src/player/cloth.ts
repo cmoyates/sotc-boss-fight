@@ -22,6 +22,8 @@ export const FINE_COLUMNS = (COLUMNS - 1) * 2 + 1, FINE_ROWS = (ROWS - 1) * 2 + 
 const scratchA = new Vector3(), scratchB = new Vector3(), scratchC = new Vector3(), scratchQ = new Quaternion();
 /** Deeper than this below a surface and it is not the surface the cloth lies on: it has moved, or the body has. */
 const PLANE_REACH = 0.35;
+/** Metres by which the ground or the wall moves a point of the cloth at most, each time it is asked. */
+const PLANE_PUSH = 0.012;
 const gust = { x: 0, z: 0 };
 
 export interface ClothEnvironment {
@@ -193,8 +195,8 @@ export class PlayerCloth {
   }
 
   private pin(rig: Rig): void {
-    for (let c = 0; c < COLUMNS; c++) { const i = c * ROWS; this.restWorld(i, rig, scratchA).toArray(this.position, i * 3); this.previous.set([scratchA.x, scratchA.y, scratchA.z], i * 3); }
-    for (let k = 0; k < 2; k++) { const i = MANTLE_COUNT + k * RIBBON_POINTS; this.ribbonRoot(k, rig, scratchA).toArray(this.position, i * 3); this.previous.set([scratchA.x, scratchA.y, scratchA.z], i * 3); }
+    for (let c = 0; c < COLUMNS; c++) { const i = c * ROWS; this.restWorld(i, rig, scratchA).toArray(this.position, i * 3); scratchA.toArray(this.previous, i * 3); }
+    for (let k = 0; k < 2; k++) { const i = MANTLE_COUNT + k * RIBBON_POINTS; this.ribbonRoot(k, rig, scratchA).toArray(this.position, i * 3); scratchA.toArray(this.previous, i * 3); }
   }
 
   private simulate(dt: number, rig: Rig, environment: ClothEnvironment): void {
@@ -276,7 +278,10 @@ export class PlayerCloth {
       }
       if (plane) {
         const depth = (x - plane.x) * n.x + (y - plane.y) * n.y + (z - plane.z) * n.z - 0.015;
-        if (depth < 0 && depth > -PLANE_REACH) { x -= n.x * depth; y -= n.y * depth; z -= n.z * depth; q[k]! += (x - q[k]!) * 0.2; q[k + 2]! += (z - q[k + 2]!) * 0.2; }
+        if (depth < 0 && depth > -PLANE_REACH) { // a surface that turns up all at once lifts the cloth, it does not throw it over the head
+          const out = Math.min(-depth, PLANE_PUSH), kept = depth < -PLANE_PUSH ? 1 : 0.2; x += n.x * out; y += n.y * out; z += n.z * out;
+          q[k]! += (kept < 1 ? x - q[k]! : n.x * out) * kept; q[k + 1]! += kept < 1 ? 0 : n.y * out; q[k + 2]! += (kept < 1 ? z - q[k + 2]! : n.z * out) * kept;
+        }
       }
       p[k] = x; p[k + 1] = y; p[k + 2] = z;
     }

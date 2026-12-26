@@ -39,7 +39,7 @@ export async function stage() {
     heightAboveGround: 0, modeTime: 0, stamina: 1, strain: 0,
   };
   const creature = createCreature({ world, events, scene: new Group(), player: () => far });
-  const parts = await loadSculpt(new URL('../../public/assets/creature/tenor.tmsh.gz', import.meta.url).href);
+  const parts = await loadSculpt(process.env.TENOR_MESH ? `file://${process.env.TENOR_MESH}` : new URL('../../public/assets/creature/tenor.tmsh.gz', import.meta.url).href);
   creature.attachParts(parts);
   const index = await Bun.file(new URL('../../public/assets/creature/index.json', import.meta.url)).json() as {
     parts: Record<string, { bone: string; breakable: boolean }>;

@@ -34,6 +34,12 @@ void main() {
     if (kind == 0) { float billow = saturate((noise - 0.5) * 2.6 + 0.62 - 0.55 * r), torn = vLook.x * vLook.x * 0.6; body = smoothstep(torn, torn + 0.5, billow) * (1.0 - smoothstep(0.55, 1.0, r)); }
     alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, kind == 0 ? 0.8 : 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise) + (kind == 0 ? (noise - 0.5) * 2.4 * uSunDirection : vec3(0))); if (kind == 1) alpha = smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7; }
   else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = kind == 2 ? vec3(0.42, 0.37, 0.29) : vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
+  // Saturated ground throws a low veil of grey spray instead of dry ochre dust.
+  if (kind == 0) {
+    float soaked = uWeather.z * smoothstep(0.02, 0.55, uWeather.y);
+    alpha *= 1.0 - 0.76 * soaked;
+    albedo = mix(albedo, vec3(0.51, 0.54, 0.56), soaked);
+  }
   alpha *= soft * close; if (alpha < 0.004) discard;
   float shadow = sunShadowHard(vWorld) * cloudShadow(vWorld); vec3 d = normalize(vWorld - uCameraPosition); float mu = dot(d, uSunDirection); float phase = 0.55 + 1.5 * pow(saturate(mu * 0.5 + 0.5), 7.0);
   vec3 light = uSunColor * shadow * (0.30 + 0.70 * saturate(dot(n, uSunDirection) * 0.6 + 0.4)) * phase / PI + ambientLight(n); vec3 c = aerialPerspective(albedo * light, uCameraPosition, vWorld); outColor = vec4(c * alpha, alpha);
@@ -60,6 +66,7 @@ export class Particles {
   private random(): number { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
 
   emit(kind: PuffKind, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, growth: number, life: number, opacity: number): void {
+    if (globals.uRainMotion.value.z === 0) return;
     const i = this.count < CAPACITY ? this.count++ : Math.floor(this.random() * CAPACITY);
     this.position.set([x, y, z], i * 3); this.velocity.set([vx, vy, vz], i * 3); this.shape.set([size, growth, 0, life], i * 4); this.look.set([this.random(), KIND[kind], opacity], i * 3);
   }
@@ -124,11 +131,11 @@ export class Particles {
 
 const MOTE_VERTEX = /* glsl */ `${HEADER}${COMMON}${WIND}
 uniform mat4 projectionMatrix; uniform mat4 viewMatrix; uniform float uDrift; in vec3 position; in vec2 aSeed; out vec2 vQuad; out vec3 vWorld; flat out vec2 vKind;
-void main() { vec3 r = hash32(aSeed * 91.7), q = hash32(aSeed * 37.3 + 5.0); float span = q.x < 0.75 ? 18.0 : 52.0; vec3 p = r * span; p.xz += WIND_DIR * uDrift * (2.4 + 2.6 * q.y); p.y += sin(uWindTime * (0.5 + q.z) + r.x * 20.0) * 0.7 - uDrift * 0.12; p.x += sin(uWindTime * 0.7 + r.y * 30.0) * 0.8; p = mod(p - uCameraPosition + span * 0.5, span) - span * 0.5; vKind = vec2(q.x, q.y); float size = q.x < 0.75 ? 0.0052 + 0.006 * q.y : 0.016 + 0.018 * q.y; float eye = length(p); size *= smoothstep(0.3, 1.2, eye) * smoothstep(span * 0.5, span * 0.36, eye); size = max(size, 0.0) ;
-  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); float a = uWindTime * (1.0 + 3.0 * q.y) + r.z * 6.28; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); vec2 v = m * (position.xy * vec2(1.0, q.x < 0.75 ? 1.0 : 0.32 + 0.6 * abs(sin(a * 1.7)))); vWorld = uCameraPosition + p + (right * v.x + up * v.y) * size; vQuad = position.xy; gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0)); }`;
+void main() { vec3 r = hash32(aSeed * 91.7), q = hash32(aSeed * 37.3 + 5.0); float span = q.x < 0.75 ? 18.0 : 52.0; vec3 p = r * span; p.xz += WIND_DIR * uDrift * (2.4 + 2.6 * q.y); p.y += sin(uDrift * (0.5 + q.z) + r.x * 20.0) * 0.7 - uDrift * 0.12; p.x += sin(uDrift * 0.7 + r.y * 30.0) * 0.8; p = mod(p - uCameraPosition + span * 0.5, span) - span * 0.5; vKind = vec2(q.x, q.y); float size = q.x < 0.75 ? 0.0052 + 0.006 * q.y : 0.016 + 0.018 * q.y; float eye = length(p); size *= smoothstep(0.3, 1.2, eye) * smoothstep(span * 0.5, span * 0.36, eye); size = max(size, 0.0) ;
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); float a = uDrift * (1.0 + 3.0 * q.y) + r.z * 6.28; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); vec2 v = m * (position.xy * vec2(1.0, q.x < 0.75 ? 1.0 : 0.32 + 0.6 * abs(sin(a * 1.7)))); vWorld = uCameraPosition + p + (right * v.x + up * v.y) * size; vQuad = position.xy; gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0)); }`;
 const MOTE_FRAGMENT = /* glsl */ `${FULL_FRAGMENT}
 in vec2 vQuad; in vec3 vWorld; flat in vec2 vKind; out vec4 outColor; uniform sampler2D uDepth;
-void main() { vec2 screen = gl_FragCoord.xy / uResolution; float depth = textureLod(uDepth, screen, 0.0).r; vec4 p = uInverseViewProjection * vec4(screen * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); if (distance(p.xyz / p.w, uCameraPosition) < distance(vWorld, uCameraPosition)) discard; float r = length(vQuad); float a = smoothstep(1.0, 0.2, r) * (vKind.x < 0.75 ? 0.75 : 0.9); if (a < 0.01) discard; float mu = saturate(dot(normalize(vWorld - uCameraPosition), uSunDirection)); float shadow = sunShadowHard(vWorld); vec3 albedo = vKind.x < 0.75 ? vec3(0.8, 0.74, 0.58) : vec3(0.60, 0.50, 0.28); vec3 c = albedo * (uSunColor * shadow * (0.10 + 1.5 * pow(mu, 5.0)) + ambientLight(vec3(0, 1, 0)) * 0.5); outColor = vec4(c * a, a); }`;
+void main() { vec2 screen = gl_FragCoord.xy / uResolution; float depth = textureLod(uDepth, screen, 0.0).r; vec4 p = uInverseViewProjection * vec4(screen * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); if (distance(p.xyz / p.w, uCameraPosition) < distance(vWorld, uCameraPosition)) discard; float r = length(vQuad); float a = smoothstep(1.0, 0.2, r) * (vKind.x < 0.75 ? 0.75 : 0.9); if (a < 0.01) discard; float mu = saturate(dot(normalize(vWorld - uCameraPosition), uSunDirection)); float shadow = sunShadowHard(vWorld) * cloudShadow(vWorld); a *= 1.0 - 0.85 * uWeather.y; vec3 albedo = vKind.x < 0.75 ? vec3(0.8, 0.74, 0.58) : vec3(0.60, 0.50, 0.28); vec3 c = albedo * (uSunColor * shadow * (0.10 + 1.5 * pow(mu, 5.0)) + ambientLight(vec3(0, 1, 0)) * 0.5); outColor = vec4(c * a, a); }`;
 
 /** Pollen and seeds drifting everywhere on the wind; brightest when backlit. */
 export function createMotes(frameUniforms: Record<string, IUniform>): { mesh: Object3D; uDrift: IUniform<number> } {

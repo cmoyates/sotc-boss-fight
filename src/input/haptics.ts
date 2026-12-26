@@ -243,14 +243,14 @@ export function createHaptics(options: HapticsOptions): HapticsSystem {
   );
 
   unsubs.push(
-    events.on('player/gripLost', () => {
+    events.on('player/gripLost', ({ cause = 'slip' }) => {
+      // Fingers scrape off, arms fade out, a throw hits, a broken draw snaps.
       trigger({
-        strong: 0.32,
-        weak: 0.62,
-        attack: 0.008,
-        hold: 0.03,
-        decay: 0.16,
-      });
+        slip: { strong: 0.2, weak: 0.7, attack: 0.008, hold: 0.05, decay: 0.2 },
+        exhausted: { strong: 0.14, weak: 0.45, attack: 0.09, hold: 0.08, decay: 0.4 },
+        thrown: { strong: 0.72, weak: 0.5, attack: 0.005, hold: 0.05, decay: 0.22 },
+        drawBroken: { strong: 0.6, weak: 0.85, attack: 0.004, hold: 0.02, decay: 0.12 },
+      }[cause]);
     }),
   );
 
