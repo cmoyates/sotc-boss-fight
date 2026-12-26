@@ -20,7 +20,7 @@ export const createParams = () => ({
   leapUp: 6.4, leapSide: 6.2, leapOut: 4.6, leapStamina: 0.13,
   hangEnter: -0.5, hangLeave: -0.32,
   // stamina: seconds of ordinary climbing on moss and on bare stone, and seconds to recover on a floor
-  staminaMoss: 45, staminaStone: 21, staminaRecovery: 2.6,
+  staminaMoss: 54, staminaStone: 26, staminaRecovery: 2.6,
   // keeping still on moss: the grip that counts as moss, how much strength comes back at most, and the seconds a full recovery would take
   restGrip: 0.7, restCeiling: 0.75, restRecovery: 9,
   // shaking, m/s2 at the hands. Measured on the real rig (tests/player/loads.ts): a footfall reaches the trunk as 11-12, a violent

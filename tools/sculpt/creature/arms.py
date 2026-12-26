@@ -66,7 +66,7 @@ def build_forearm(side, seed):
         ball = smoothstep(13.6, 14.6, s); d = dress(p, d, w.theta * 2.4, s, seed, .78, 1.4, flat=ball) + bearing(p, ELBOW, seed) * ball
         x, _ = fold(w.theta * 2.6, 1.02); t = np.minimum(t, inter(np.abs(x) - .28, np.abs(w.d - .72) - .2, np.abs(s - 2.25) - .62)); t = np.minimum(t, course_moulding(q, 3.1, .85, .4)); t = np.minimum(t, course_moulding(q, 5.1, .32, .45)); t = np.minimum(t, course_moulding(q, 12.9, .3, .5))
         for angle, k in ((-66, 1.0), (-126, .85), (178, .7)): t = np.minimum(t, bitten(p, flyer(along(p, w, angle), 0, .36, [(4.4, .3 * k), (6.2, .9 * k), (9.4, 1.75 * k), (12.0, 1.5 * k), (13.6, .3)], [(5.6, 8.2), (8.7, 12.0)]), seed + int(angle), 3, .9, .58))
-        shelf = ledge(q, 9.3, .75, .32, seed, .4, 1.2); t = np.minimum(t, np.where(np.abs(along(p, w, WALK)[:, 0]) > 1.3, shelf, 9.))
+        shelf = np.minimum(ledge(q, 9.3, .95, .32, seed, .15, 1.2), ledge(q, 12.5, .85, .32, seed + 5, .2, 1.2)); t = np.minimum(t, np.where(np.abs(along(p, w, WALK)[:, 0]) > 1.3, shelf, 9.))
         # elbow spur: a stepped block like the back of a chair, so the arm has a point
         e = Loft([(14.0, 30.4, -4.2), (14.1, 32.3, -5.1), (14.1, 34.2, -5.3)], [(1.2, 1.2, .9, .9, 4), (1.05, 1.05, .8, .8, 4), (.45, .45, .4, .4, 4)], 8)(p); t = np.minimum(t, e.astype(F)); t = np.minimum(t, aqueduct(along(p, w, WALK), seed))
         d = np.minimum(d, trim(p, t.astype(F), seed)); return torn(p, d, fresh(p), seed) if side > 0 else d
@@ -77,7 +77,7 @@ def build_forearm(side, seed):
         slick = inter(np.abs(g[:, 0]) - 1.12, np.abs(s - 10.4) - .62, np.abs(g[:, 2] - 2.32) - .13)      # a sheet laid over the deck: jump it
         spur = inter(Loft([(14.0, 30.4, -4.2), (14.1, 32.3, -5.1), (14.1, 34.2, -5.3)], [(1.2, 1.2, .9, .9, 4), (1.05, 1.05, .8, .8, 4), (.45, .45, .4, .4, 4)], 8)(p) - .09, 33.1 - p[:, 1]); return union(bands, slick, spur) + .02 * noise(p, .5, seed)
     ropes = [(FORE.path([(15.6, 150, .1), (12.6, 162, .35), (9.0, 205, .4), (5.6, 214, .4), (2.4, 235, .6), (.4, 250, .1)]), .44, 6), (FORE.path([(15.8, -60, .1), (13.6, -90, .4), (10.4, -100, .4), (6.6, -96, .4), (3.4, -120, .7), (1.8, -130, .7), (.3, -130, .1)]), .36, 5), (FORE.path([(15.4, 100, .1), (12.8, 96, .3), (9.4, 100, .35), (6.2, 104, .4), (2.8, 104, .75), (.4, 96, .1)]), .28, 4), (FORE.path([(12.6, 10, .2), (10.4, 14, .3), (8.2, 6, .3), (5.4, 12, .35)]), .22, 3)]
-    return Piece("forearm" + suffix(side), "forearm" + suffix(side), [8.8, 13.8, -7.0], [20.0, 35.4, 8.2], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, flip=side < 0, moss=.5, voxel=.1, trails=[(FORE.path([(1.8, WALK, .8), (4.0, WALK, 1.6), (8.0, WALK, 2.2), (12.0, WALK, 1.9), (15.5, WALK, .4)]), 1.15)], fresh=fresh if side > 0 else None)
+    return Piece("forearm" + suffix(side), "forearm" + suffix(side), [8.8, 13.8, -7.0], [20.0, 35.4, 8.2], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, flip=side < 0, moss=.64, voxel=.1, trails=[(FORE.path([(1.8, WALK, .8), (4.0, WALK, 1.6), (8.0, WALK, 2.2), (12.0, WALK, 1.9), (15.5, WALK, .4)]), 1.15), (FORE.path([(1.6, 190, .3), (5.0, 185, .3), (9.0, 180, .3), (12.4, 175, .3), (15.0, 180, .3)]), 1.15)], fresh=fresh if side > 0 else None)
 
 KNUCKLES = [head(b) for b in ("fingerA1L", "fingerB1L", "fingerC1L")]; THUMB = head("thumb1L")
 def build_hand(side, seed):
