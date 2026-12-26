@@ -1246,7 +1246,9 @@ export class PlayerAnimator {
     for (const s of [0, 1] as const) {
       const sign = s ? -1 : 1, hand = this.planner.wishes[s], foot = this.planner.wishes[(2 + s) as LimbIndex];
       hand.outward.copy(across).multiplyScalar(sign); foot.outward.copy(hand.outward);
-      foot.active = t < 0.75; foot.seek = false; foot.normal.copy(this.renderFacing).multiplyScalar(-1); foot.home.copy(this.planner.limbs[(2 + s) as LimbIndex].worldPosition);
+      foot.active = t < 0.75; foot.normal.copy(this.renderFacing).multiplyScalar(-1);
+      // Pulling up onto a top, the feet walk up the wall below it.
+      foot.seek = mantling && t < 0.5; foot.home.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(WORLD_UP, -0.5).addScaledVector(across, sign * 0.05); foot.ahead.copy(WORLD_UP).addScaledVector(across, sign * 0.25);
       if (lip) {
         hand.active = true; hand.seek = s === 0 || t > 0.45; hand.normal.copy(c.ledgeWall); hand.ahead.copy(this.renderUp);
         hand.home.copy(edge).addScaledVector(across, sign * (s === 0 ? 0.1 : 0.2)).addScaledVector(this.renderUp, s === 0 ? 0.1 : -0.04);
@@ -1258,7 +1260,8 @@ export class PlayerAnimator {
       hand.home.copy(edge).addScaledVector(across, sign * (mantling ? 0.23 : 0.2)).addScaledVector(this.renderFacing, 0.09);
       hand.pole.copy(this.renderFacing).multiplyScalar(-0.8).addScaledVector(across, sign * (mantling ? 0.7 : 0.3)).addScaledVector(WORLD_UP, mantling ? lerp(-0.5, 0.5, smoothstep(0.2, 0.5, t)) : 0.1);
     }
-    this.hold(dt, a6b.set(0, 0, 0), 0.1, 0, t < 0.3 && !mantling);
+    a6b.copy(this.centre).sub(this.vaultCentre).divideScalar(Math.max(dt, 1e-3)); if (this.lastMode !== 'vault' || a6b.length() > 9) a6b.set(0, 0, 0); this.vaultCentre.copy(this.centre);
+    this.hold(dt, a6b, 0.1, 0, t < 0.3 && !mantling);
   }
 
   // ---------------------------------------------------------------- drawing a stay
@@ -1291,7 +1294,7 @@ export class PlayerAnimator {
     }
     void rig;
   }
-  private onKey = 0;
+  private onKey = 0; private readonly vaultCentre = new Vector3();
 
   private readonly gripPosition = new Vector3(); private readonly gripRotation = new Quaternion();
   private keyFromGrip(): void {

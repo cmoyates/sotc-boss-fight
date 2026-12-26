@@ -16,6 +16,8 @@ const POINTS: Record<(typeof LIMBS)[number], { bone: number; at: Vector3 }[]> = 
   footL: [{ bone: BONE_INDEX.toeL, at: new Vector3(0, -0.02, 0) }, { bone: BONE_INDEX.toeL, at: new Vector3(0, -0.018, 0.05) }],
   footR: [{ bone: BONE_INDEX.toeR, at: new Vector3(0, -0.02, 0) }, { bone: BONE_INDEX.toeR, at: new Vector3(0, -0.018, 0.05) }],
 };
+/** Seconds after which a grab is over and climbing has begun. */
+const SETTLED = 0.4;
 export interface Hold {
   limb: string; mode: string; frame: string; start: number; seconds: number;
   /** Farthest either point got from where it was planted, and the greatest move between two frames, metres. */
@@ -23,7 +25,7 @@ export interface Hold {
   /** Distance of the palm or sole from the surface: greatest outside, greatest inside, metres. */
   gap: number; sunk: number;
 }
-export interface MeterRow { frames: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[] }
+export interface MeterRow { frames: number; /** Frames later than SETTLED after the start of the mode; shares of limbs in the air refer to these. */ settled: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[] }
 interface Track { active: boolean; hold: Hold; first: Vector3[]; last: Vector3[]; before: Vector3[]; seen: boolean; frame: MovingFrame | null }
 
 export class ContactMeter {
@@ -45,7 +47,7 @@ export class ContactMeter {
     this.time += dt;
     const { mode } = this.body, kind = mode === 'hang' && this.body.ledge ? 'ledge' : mode;
     if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw' && mode !== 'vault') { for (const name of LIMBS) this.finish(name); for (const name of LIMBS) this.tracks[name]!.seen = false; return; }
-    const row = (this.rows[kind] ??= { frames: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [] }); row.frames++;
+    const row = (this.rows[kind] ??= { frames: 0, settled: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [] }); row.frames++;
     let hands = 0, feet = 0;
     LIMBS.forEach((name, i) => {
       const isHand = i < 2, limb = isHand ? this.animator.hands[i]! : this.animator.feet[i - 2]!, track = this.tracks[name]!, frame = limb.contact.frame;
@@ -55,7 +57,7 @@ export class ContactMeter {
       if (frame) { this.inverse.copy(this.drawn(frame)).invert(); for (const p of this.points) p.applyMatrix4(this.inverse); }
       const gap = this.gapAt(this.points[0]!, frame);
       // Whatever the animator believes: close to the rock and moving along it is sliding.
-      if (track.seen && track.frame === frame && Math.abs(gap) < 0.02) { row.contactFrames++; if (this.points[0]!.distanceTo(track.before[0]!) / dt > 0.12) row.sliding++; }
+      if (track.seen && track.frame === frame && Math.abs(gap) < 0.02) { row.contactFrames++; if (this.along(this.points[0]!, track.before[0]!, frame) / dt > 0.12) row.sliding++; }
       track.before[0]!.copy(this.points[0]!); track.before[1]!.copy(this.points[1]!); track.seen = true; const sameFrame = track.frame === frame; track.frame = frame;
       if (!planted) { this.finish(name); return; }
       if (isHand) hands++; else feet++; row.planted++;
@@ -71,7 +73,13 @@ export class ContactMeter {
       const letter = name.at(-1) as 'L', upper = this.at(isHand ? `upperArm${letter}` : `thigh${letter}`), middle = this.at(isHand ? `forearm${letter}` : `shin${letter}`), end = this.at(isHand ? `hand${letter}` : `foot${letter}`);
       row.stretch.push(Math.abs(middle.distanceTo(end) - (isHand ? FOREARM : SHIN)) + Math.abs(upper.distanceTo(middle) - (isHand ? UPPER_ARM : THIGH)));
     });
-    if (hands < 2) row.handsUp++; if (feet < 2) row.feetUp++; if (hands === 0) row.bothHandsUp++; if (feet === 0) row.bothFeetUp++;
+    if (this.body.modeTime < SETTLED && mode !== 'vault') return;
+    row.settled++; if (hands < 2) row.handsUp++; if (feet < 2) row.feetUp++; if (hands === 0) row.bothHandsUp++; if (feet === 0) row.bothFeetUp++;
+  }
+  /** Way between two points along the surface found last: peeling off and pressing on are not sliding. */
+  private along(now: Vector3, before: Vector3, frame: MovingFrame | null): number {
+    this.local.copy(this.hit.normal); if (frame) this.local.transformDirection(this.inverse.copy(frame.matrix).invert());
+    this.probe.copy(now).sub(before); return this.probe.addScaledVector(this.local, -this.probe.dot(this.local)).length();
   }
   private at(bone: keyof typeof BONE_INDEX): Vector3 { return this.animator.rig.position[BONE_INDEX[bone]]!; }
   end(): void { for (const name of LIMBS) this.finish(name); }
@@ -101,6 +109,6 @@ export function report(holds: Hold[], rows: Record<string, MeterRow>): string {
     const of = (key: 'total' | 'step' | 'gap' | 'sunk', q: number) => mm(quantile(list.map((h) => h[key]), q));
     lines.push(`${mode.padEnd(6)} ${kind}  ${String(list.length).padStart(6)} | ${' '.repeat(16)}${of('total', 0.5)} ${of('total', 0.95)} ${of('total', 1)} | ${' '.repeat(10)}${of('step', 0.95)} ${of('step', 1)} | ${' '.repeat(6)}${of('gap', 0.5)} ${of('gap', 0.95)} ${of('gap', 1)} | ${' '.repeat(5)}${of('sunk', 0.95)} ${of('sunk', 1)} | ${percent(list.filter((h) => h.total > 0.01).length, list.length)}`);
   }
-  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.frames)}, both ${percent(row.bothHandsUp, row.frames)}; a foot ${percent(row.feetUp, row.frames)}, both ${percent(row.bothFeetUp, row.frames)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
+  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.settled)}, both ${percent(row.bothHandsUp, row.settled)}; a foot ${percent(row.feetUp, row.settled)}, both ${percent(row.bothFeetUp, row.settled)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
   return lines.join('\n');
 }

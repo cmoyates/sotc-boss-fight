@@ -11,6 +11,7 @@ import { makeHit } from '../../src/physics/world';
 import { PlayerAnimator } from '../../src/player/animator';
 import { PlayerController } from '../../src/player/controller';
 import { createParams } from '../../src/player/params';
+import { BONE_INDEX } from '../../src/player/skeleton';
 import { stage } from './climbReal';
 import { ContactMeter, report, type Hold, type MeterRow } from './contactMeter';
 
@@ -73,6 +74,39 @@ export async function measure({ starts = 30, seconds = 10, walking = false, shar
     meter.end(); for (let i = before; i < meter.holds.length; i++) where.push(`stay ${stay.name}`);
   }
   return { holds: meter.holds, rows: meter.rows, where };
+}
+
+/**
+ * Draws one simulated step very slowly: the simulation is frozen, alpha goes from 0 to 1 while the walking creature's part turns, and
+ * every planted hand and foot is compared with where it was on the rock at alpha 0. Catches anything smoothed or solved out of order.
+ */
+export async function scrub(): Promise<{ holds: number; worst: number; rockMoved: number }> {
+  const { world, events, creature } = await stage(), rig = creature.debug.rig, player = new PlayerController(world, events, createParams()), animator = new PlayerAnimator(player, world, events);
+  Object.assign(player.params, { staminaMoss: 1e5, staminaStone: 1e5 });
+  const input: InputFrame = { moveX: 0, moveY: 1, lookX: 0, lookY: 0, jump: false, grip: true, slide: false, sprint: false, focus: false, interact: false };
+  const hit = makeHit(), from = new Vector3(), inward = new Vector3(), toRock = new Matrix4(), first = [new Vector3(), new Vector3(), new Vector3(), new Vector3()], now = new Vector3(), rock = new Vector3(), moved = new Vector3();
+  let holds = 0, worst = 0, rockMoved = 0;
+  for (const [bone, side] of [['shinL', 1], ['shinR', -1], ['forearmL', 1], ['thighL', 1], ['forearmR', -1]] as const) {
+    from.set(0, 0, 0).applyMatrix4(rig.bones[bone]!.frame.matrix); from.x += side * 9; from.y -= 2; inward.set(-side, 0, 0);
+    if (!world.raycast(from, inward, 14, hit) || hit.grip < 0.2) continue;
+    const yaw = Math.atan2(hit.normal.x, hit.normal.z);
+    player.teleport(now.copy(hit.point).addScaledVector(hit.normal, 0.5).add(new Vector3(0, -0.95, 0)), yaw); player.facing.copy(hit.normal).multiplyScalar(-1).setY(0).normalize(); animator.reset(); player.stamina = 1;
+    for (let round = 0; round < 12; round++) {
+      for (let i = 0; i < 30; i++) { creature.step(DT); world.refreshMovers(); player.step(DT, input, yaw); creature.render(1, DT); animator.update(1, DT); }
+      if (player.mode !== 'climb' || !player.frame) continue;
+      const kept = [false, false, false, false], bones = [BONE_INDEX.handL, BONE_INDEX.handR, BONE_INDEX.toeL, BONE_INDEX.toeR];
+      for (let i = 0; i <= 40; i++) {
+        creature.render(i / 40, 1e-7); animator.update(i / 40, 1e-7);
+        bones.forEach((index, limb) => {
+          const contact = (limb < 2 ? animator.hands[limb]! : animator.feet[limb - 2]!); if (!contact.planted || !contact.contact.frame) { kept[limb] = false; return; }
+          now.copy(animator.rig.position[index]!).applyMatrix4(toRock.copy(rig.bones[contact.contact.frame.id]!.mesh.matrixWorld).invert());
+          if (i === 0) { first[limb]!.copy(now); kept[limb] = true; holds++; } else if (kept[limb]) worst = Math.max(worst, now.distanceTo(first[limb]!));
+        });
+        moved.copy(player.anchorLocal).applyMatrix4(rig.bones[player.frame.id]!.mesh.matrixWorld); if (i === 0) rock.copy(moved); else rockMoved = Math.max(rockMoved, moved.distanceTo(rock));
+      }
+    }
+  }
+  return { holds, worst, rockMoved };
 }
 
 /** Runs the measurement in several processes and adds the results up. */

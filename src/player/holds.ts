@@ -108,7 +108,6 @@ export class HoldPlanner {
   strain = 0;
   /** Gravity's opposite as the climber feels it; footholds that face it are better. */
   readonly up = new Vector3(0, 1, 0);
-  private count(_what: string): void {}
   private readonly candidates: Candidate[] = Array.from({ length: 14 }, () => ({ score: 0, point: new Vector3(), normal: new Vector3(), frame: null, material: 'stone' as SurfaceMaterial }));
   /** What is left of an offset that is dying away: the body will drift by about this much on its own. */
   readonly drift = new Vector3();
@@ -219,21 +218,20 @@ export class HoldPlanner {
         // --- planted
         const root = rig.position[CHAINS[i].root]!, end = this.endOf(i, limb, v0), distance = end.distanceTo(root), length = hands ? ARM + SHOULDER_GIVE : LEG;
         if (this.overreach(i, limb) > 0.006 || this.gone(limb, dt)) { // cannot be held any longer: never drag it
-          this.count(hands ? 'hand unreachable' : 'foot unreachable'); this.letGo(limb); if (other.state !== Hold.Moving && wish.seek) { most = 100; chosen = i; } continue;
+          this.letGo(limb); if (other.state !== Hold.Moving && wish.seek) { most = 100; chosen = i; } continue;
         }
         if (!wish.seek) continue;
         v1.copy(wish.home).sub(limb.worldPosition); v1.addScaledVector(wish.normal, -v1.dot(wish.normal));
         const away = v1.length(), behind = speed > 0.06 ? v1.dot(this.velocity) / speed : 0;
         const later = v2.copy(root).addScaledVector(this.velocity, 0.14).distanceTo(end) / length;
-        let need = 0, reason = '';
-        if (later > 0.955 && later > distance / length) { need = 4 + (later - 0.955) * 20; reason = 'reach'; }
+        let need = 0;
+        if (later > 0.955 && later > distance / length) { need = 4 + (later - 0.955) * 20; }
         else if (speed > 0.06) need = behind / (beat & (1 << i) ? (hands ? 0.12 : 0.1) : hands ? 0.36 : 0.27);
-        if (need > 1 && !reason) reason = `behind ${behind.toFixed(2)}`;
-        if ((away - 0.02) / (hands ? 0.46 : 0.4) > Math.max(1, need)) { need = (away - 0.02) / (hands ? 0.46 : 0.4); reason = `away ${away.toFixed(2)}`; }
+        if ((away - 0.02) / (hands ? 0.46 : 0.4) > Math.max(1, need)) { need = (away - 0.02) / (hands ? 0.46 : 0.4); }
         if (limb.worldNormal.dot(wish.normal) < 0.3) need = Math.max(need, 1.5); // the palm turns from the face to the top of an edge
-        if (distance < (hands ? ARM_FOLDED : LEG_FOLDED) * 1.12) { need = Math.max(need, 2); reason = 'folded'; }
+        if (distance < (hands ? ARM_FOLDED : LEG_FOLDED) * 1.12) { need = Math.max(need, 2); }
         if (limb.held < 0.12 && need < 4 || limb.wait > 0) continue; // a hold is used before it is given up
-        if (need > most) { most = need; chosen = i; this.count(`${i}:${reason}`); }
+        if (need > most) { most = need; chosen = i; }
       }
       if (chosen < 0) continue;
       const i = chosen as LimbIndex, other = limbs[pair[0] === i ? pair[1] : pair[0]]!, across = limbs[hands ? 2 : 0].state === Hold.Moving || limbs[hands ? 3 : 1].state === Hold.Moving;
@@ -270,7 +268,6 @@ export class HoldPlanner {
       const bone = HELD_BONE[i]; limb.worldPosition.copy(this.rig.position[bone]!); limb.worldRotation.copy(this.rig.rotation[bone]!); limb.worldNormal.copy(this.wishes[i].normal);
     }
     const frameBefore = limb.frame; let found = this.search(i, duration, 1); if (!found) found = this.search(i, duration, WIDE) || this.search(i, duration, 1.3, true);
-    this.count((i < 2 ? 'hand ' : 'foot ') + (found ? 'start' : 'none') + (wasFree ? ' free' : ''));
     if (!found) { limb.wait = wasFree ? 0.09 : 0.14; return false; }
     // `search` has already written the new hold; the start still belongs to the old rock.
     const frameAfter = limb.frame; limb.frame = wasFree ? frameAfter : frameBefore; this.remember(limb); limb.frame = frameAfter;
@@ -305,20 +302,20 @@ export class HoldPlanner {
       if (!Number.isNaN(edge)) v0.y = edge - 0.07 - Math.abs(along) * 0.3 * spread;
       const origin = v1.copy(v0).addScaledVector(normalS, 0.38), direction = v2.copy(normalS).negate();
       if (!this.world.raycast(origin, direction, 0.95, hit)) { // over an edge, or round a corner: whatever is nearest
-        if (!this.world.closestSurface(v0, 0.5, hit)) { this.count('  no rock'); continue; }
+        if (!this.world.closestSurface(v0, 0.5, hit)) { continue; }
         if (hit.distance < 0) continue;
       }
-      if (hit.grip <= this.minimumGrip || hit.normal.dot(normalS) < -0.2) { this.count('  slick or facing away'); continue; }
+      if (hit.grip <= this.minimumGrip || hit.normal.dot(normalS) < -0.2) { continue; }
       // The joint, not the palm, has to be in reach.
       v3.copy(hit.point).addScaledVector(hit.normal, isHand ? PALM_THICK : 0.1);
       this.pointing(aheadS, normalS, hit.normal, forward); v3.addScaledVector(forward, isHand ? -PALM_ALONG : -0.09);
-      const distance = v3.distanceTo(rootS); if (distance > longest) { this.count('  too far'); continue; } if (distance < shortest) { this.count('  too near'); continue; }
+      const distance = v3.distanceTo(rootS); if (distance > longest) { continue; } if (distance < shortest) { continue; }
       let score = v0.distanceTo(hit.point) * 0.35 + (Math.abs(along) + Math.abs(out)) * spread * 0.9;
       score -= (isHand ? 0.1 : 0.24) * clamp(hit.normal.dot(this.up), -0.4, 0.9); // edges and steps to stand on
       score += 0.16 * (1 - hit.normal.dot(normalS)) + Math.max(0, distance - longest * 0.93) * 1.5;
       if (siblingHolds) {
         v4.copy(hit.point).sub(otherS); const apart = v4.length(), outside = v4.dot(outwardS);
-        if (apart < 0.13) { this.count('  taken'); continue; }
+        if (apart < 0.13) { continue; }
         score += Math.max(0, 0.2 - apart) * 2 + Math.max(0, 0.12 - outside) * 1.6; // no crossed limbs, no shared hold
       }
       const candidate = this.candidates[count++]!; candidate.score = score; candidate.point.copy(hit.point); candidate.normal.copy(hit.normal); candidate.frame = hit.frame; candidate.material = hit.material;
@@ -348,7 +345,7 @@ export class HoldPlanner {
       for (let k = 0; k < 4; k++) {
         const [a, b] = SAMPLES[k]!, along = isHand ? a : k < 2 ? 0.05 : -0.015;
         v1.copy(point).addScaledVector(forward, along).addScaledVector(side, b).addScaledVector(surface, 0.09); v2.copy(surface).negate();
-        if (!this.world.raycast(v1, v2, 0.17, probe)) { this.count('  no seat: air'); return false; } // half of it would hang in the air
+        if (!this.world.raycast(v1, v2, 0.17, probe)) { return false; } // half of it would hang in the air
         const height = 0.09 - probe.distance; heights[k] = height; total += height; highest = Math.max(highest, height);
       }
       const along = isHand ? 0.08 : 0.065, slope = (heights[0]! + heights[1]! - heights[2]! - heights[3]!) / 2 / along, tilt = (heights[0]! + heights[2]! - heights[1]! - heights[3]!) / 2 / 0.06;
@@ -356,7 +353,7 @@ export class HoldPlanner {
       if (round === 0) { surface.addScaledVector(forward, -slope * 0.9).addScaledVector(side, -tilt * 0.9).normalize(); flatten(forward, surface).normalize(); }
       else lift = Math.max(lift, highest - PRESS);
     }
-    if (uneven > 0.013 || surface.dot(candidate.normal) < 0.5) { this.count('  no seat: uneven'); return false; }
+    if (uneven > 0.013 || surface.dot(candidate.normal) < 0.5) { return false; }
     // The palm's middle touches; bumps under the rest press in by no more than soft skin allows.
     v1.copy(point).addScaledVector(surface, 0.09); if (this.world.raycast(v1, v2.copy(surface).negate(), 0.17, probe)) lift = clamp(lift, 0.09 - probe.distance - 0.006, 0.09 - probe.distance + 0.012);
     point.addScaledVector(surface, lift);
@@ -431,8 +428,8 @@ export class HoldPlanner {
     const keptFrame = limb.frame, fromCurl = limb.fromCurl, fromTipCurl = limb.fromTipCurl, current = v3.copy(limb.worldPosition), progress = limb.progress;
     if (limb.retargets < 3 && this.search(i, Math.max(left, 0.09), 1)) {
       const next = limb.frame; limb.worldPosition.copy(current); limb.frame = next; this.remember(limb); limb.fromCurl = fromCurl; limb.fromTipCurl = fromTipCurl;
-      this.count('retarget'); limb.retargets++; limb.progress = 0; limb.duration = Math.max(left, 0.1);
-    } else if (progress >= 0.99) { limb.frame = keptFrame; limb.progress = 0.99; this.count('missed landing'); this.letGo(limb); limb.wait = 0.05; }
+      limb.retargets++; limb.progress = 0; limb.duration = Math.max(left, 0.1);
+    } else if (progress >= 0.99) { limb.frame = keptFrame; limb.progress = 0.99; this.letGo(limb); limb.wait = 0.05; }
   }
 
   /** Rock bulging between two holds is passed over, not through. */
