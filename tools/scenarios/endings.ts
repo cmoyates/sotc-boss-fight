@@ -15,9 +15,9 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
     await seconds(2); await take('0-before');
     const strike = async () => { await page.evaluate(() => { (window as any).__strike = true; }); await seconds(0.3); await page.evaluate(() => { (window as any).__strike = false; }); };
     await strike(); await seconds(1); await take('1-struck'); await seconds(16); await take('2-closed');
-    await seconds(28); await take('3-reopening'); await strike(); await seconds(28); await strike(); await seconds(20); await strike(); await seconds(11); await take('4-dusk'); await seconds(9); await take('5-dark');
+    await seconds(28); await take('3-reopening'); await strike(); await seconds(28); await strike(); await seconds(20); await strike(); await seconds(11); await take('4-dusk'); await seconds(9); await take('5-dark'); await seconds(13); await page.waitForTimeout(9000); await take('6-title');
   } else {
     await page.evaluate(() => { const { game } = (window as any).__toll, spawn = game.options.places.spawn; game.placePlayer(spawn.clone(), 0, 0.1); });
-    await seconds(3); await take('0-hand'); await seconds(5); await take('1-inhale'); await seconds(4); await take('2-inhale'); await seconds(3.4); await take('3-late'); await seconds(2); await take('4-cut');
+    await seconds(3); await take('0-hand'); await seconds(5); await take('1-inhale'); await seconds(4); await take('2-inhale'); await seconds(3.4); await take('3-late'); await seconds(2); await take('4-cut'); await seconds(8); await page.waitForTimeout(9000); await take('5-title');
   }
 };

@@ -22,13 +22,14 @@ void main() {
 /** Shallow-water ripples: r = height, g = previous height. */
 const RIPPLE = /* glsl */ `${HEADER}${COMMON}${TERRAIN_GLSL}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uPrevious; uniform vec3 uArea; uniform int uCount; uniform vec4 uStampA[${MAX_STAMPS}]; uniform float uTexel;
-bool dry(vec2 uv) { return terrainHeight(uArea.xy + (uv - 0.5) * 2.0 * uArea.z) > -0.02; }
+float bed(vec2 uv) { return terrainHeight(uArea.xy + (uv - 0.5) * 2.0 * uArea.z); } bool dry(vec2 uv) { return bed(uv) > -0.02; }
 void main() {
-  vec4 c = textureLod(uPrevious, vUv, 0.0); if (dry(vUv)) { outColor = vec4(0.0); return; } float sum = 0.0; vec2 offsets[4] = vec2[4](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1));
+  vec4 c = textureLod(uPrevious, vUv, 0.0); float depth = -bed(vUv); if (depth < 0.02) { outColor = vec4(0.0); return; } float sum = 0.0; vec2 offsets[4] = vec2[4](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1));
   for (int i = 0; i < 4; i++) { vec2 uv = vUv + offsets[i] * uTexel; sum += dry(uv) ? c.r : textureLod(uPrevious, uv, 0.0).r; }
-  float next = (2.0 * c.r - c.g) + 0.085 * (sum - 4.0 * c.r); next = mix(next, c.r, 0.004) * 0.9955; vec2 world = uArea.xy + (vUv - 0.5) * 2.0 * uArea.z; float foam = c.b * 0.988;
+  float next = (2.0 * c.r - c.g) + 0.085 * (sum - 4.0 * c.r); // Waves run out of water at the shore: they lose their energy there instead of piling up.
+  float shallow = 1.0 - smoothstep(0.05, 1.1, depth); next = mix(next, c.r, 0.004 + 0.09 * shallow) * mix(0.9955, 0.955, shallow); vec2 world = uArea.xy + (vUv - 0.5) * 2.0 * uArea.z; float foam = c.b * 0.988;
   for (int i = 0; i < uCount; i++) { vec4 s = uStampA[i]; float d = length(world - s.xy) / s.z; float k = exp(-d * d * 2.5); next += s.w * (exp(-pow((d - 0.9) * 3.2, 2.0)) * 0.75 - k * 0.8); foam = max(foam, smoothstep(1.5, 0.7, d) * min(1.0, abs(s.w) * 2.6)); }
-  foam = max(foam, smoothstep(0.10, 0.34, abs(next - c.r) * 6.0)); outColor = vec4(clamp(next, -1.6, 1.6), c.r, min(foam, 1.0), 1.0);
+  foam = max(foam, smoothstep(0.10, 0.34, abs(next - c.r) * 6.0)); float highest = min(1.3, 0.12 + depth * 0.7); outColor = vec4(clamp(next, -highest, highest), c.r, min(foam, 1.0), 1.0);
 }`;
 
 const blank = (): Vector4[] => Array.from({ length: MAX_STAMPS }, () => new Vector4());
