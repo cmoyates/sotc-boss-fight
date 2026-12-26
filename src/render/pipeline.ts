@@ -62,14 +62,26 @@ void main() { float centre = eyeDepth(vUv), weight = 0.0; vec2 sum = vec2(0.0); 
 /** Ray-marched haze lit through the shadow cascades: shafts between ribs, the creature's shadow hanging in the air. */
 const VOLUME = /* glsl */ `${FULL_FRAGMENT}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; uniform sampler3D uNoise;
+uniform sampler2D uHeightCore; uniform sampler2D uValleyRelief; uniform float uValleyScale;
+float groundMist(vec3 p, float noise) {
+  if (uValleyScale == 0.0 || p.y > 54.0) return 0.0;
+  vec2 uv = p.xz * uValleyScale + 0.5;
+  float margin = 1.0 - smoothstep(0.42, 0.5, max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
+  float bed = textureLod(uHeightCore, uv, 0.0).r;
+  float hollow = textureLod(uValleyRelief, uv, 2.0).a;
+  float above = max(0.0, p.y - max(0.0, bed));
+  float layer = exp(-above * 0.32) * (1.0 - smoothstep(14.0, 48.0, p.y));
+  float basin = smoothstep(0.0, 0.13, hollow) + 0.55 * (1.0 - smoothstep(0.0, 7.0, bed));
+  return margin * layer * basin * smoothstep(0.23, 0.75, noise);
+}
 float henyey(float mu, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * mu, 1.5)); }
 void main() {
   float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); vec3 ray = p - uCameraPosition; float total = depth >= 1.0 ? 700.0 : length(ray); vec3 d = normalize(ray); float reach = min(total, 640.0);
   float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
   const int STEPS = 20; float dither = ditherNoise(gl_FragCoord.xy); vec3 light = vec3(0.0); float transmittance = 1.0, previous = 0.0;
   for (int i = 0; i < STEPS; i++) { float next = reach * pow((float(i) + 1.0) / float(STEPS), 1.9); float dt = next - previous; vec3 q = uCameraPosition + d * (previous + dt * dither); previous = next;
-    float mist = textureLod(uNoise, vec3(q.xz * 0.006 - vec2(0.64, 0.77) * uTime * 0.012, q.y * 0.012), 0.0).r; float lake = exp(-max(q.y, 0.0) * 0.16) * smoothstep(150.0, 60.0, length((q.xz - vec2(-25.0, -15.0)) * vec2(0.8, 1.0)));
-    float sigma = fogDensity(q) * (0.55 + 0.9 * mist) + uFog.w * lake * 0.0032 * smoothstep(0.35, 0.8, mist); vec3 uvz; int c = selectCascade(q, uvz); float shadow = c < 0 ? 1.0 : cascadeTap(c, uvz); shadow *= cloudShadow(q);
+    float mist = textureLod(uNoise, vec3(q.xz * 0.006 - vec2(0.64, 0.77) * uRainMotion.y * 0.003, q.y * 0.018), 0.0).r; float lake = exp(-max(q.y, 0.0) * 0.16) * smoothstep(150.0, 60.0, length((q.xz - vec2(-25.0, -15.0)) * vec2(0.8, 1.0)));
+    float sigma = fogDensity(q) * (0.55 + 0.9 * mist) + uFog.w * (lake * 0.0021 * smoothstep(0.35, 0.8, mist) + 0.0065 * groundMist(q, mist)); vec3 uvz; int c = selectCascade(q, uvz); float shadow = c < 0 ? 1.0 : cascadeTap(c, uvz); shadow *= cloudShadow(q);
     float s = exp(-sigma * dt); light += transmittance * (1.0 - s) * (sun * shadow + ambient); transmittance *= s; }
   outColor = vec4(light, transmittance);
 }`;
@@ -179,6 +191,9 @@ export class Pipeline {
     /** Radians covered by one pixel in the middle of the picture. */
     uPixelAngle: { value: 0.001 },
   };
+  /** Zero in standalone scenes without a terrain height field. */
+  readonly uValleyScale = { value: 0 };
+  readonly uValleyRelief = { value: null as unknown };
   /** Fine streaks for the far rain, supplied by the rain. */
   readonly uStreaks = { value: null as unknown };
   /** Runs when colour and depth of the opaque world and the water are known. */
@@ -202,7 +217,7 @@ export class Pipeline {
     this.passes = {
       occlusion: pass(OCCLUSION, { uProjectionScale: { value: [1, 1] } }),
       blur: pass(OCCLUSION_BLUR, { uSource: { value: null }, uDirection: { value: [0, 0] } }),
-      volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise }),
+      volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise, uValleyScale: this.uValleyScale, uValleyRelief: this.uValleyRelief }),
       composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),
       temporal: pass(TEMPORAL, { uHistory: { value: null }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
       down: pass(BLOOM_DOWN, { uSource: { value: null }, uTexel: { value: [0, 0] }, uFirst: { value: 0 } }),
