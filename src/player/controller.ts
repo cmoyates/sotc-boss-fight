@@ -451,6 +451,10 @@ export class PlayerController {
     this.position.y = before;
     this.relativeVelocity.copy(this.velocity);
     this.velocity.add(this.frameVelocityNow);
+    if (this.frame && this.input.grip && this.previousMode === 'vault' && this.modeTime < 0.4) {
+      // Hoisted onto a narrow ledge: stop at its far edge before deciding to go down the other side.
+      this.position.copy(this.previousPosition).addScaledVector(this.frameVelocityNow, dt); this.velocity.copy(this.frameVelocityNow); this.relativeVelocity.set(0, 0, 0); this.hasSupport = true; return;
+    }
     if (this.frame && this.input.grip && this.stamina > 0.04 && this.catchEdge()) return;
     this.leaveGround();
   }
@@ -999,6 +1003,8 @@ export class PlayerController {
     }
     this.velocity.copy(this.frameVelocityNow).add(this.vaultExitVelocity);
     this.relativeVelocity.copy(this.vaultExitVelocity);
+    // A ledge with the next wall right behind it is only a hold on the way up.
+    if (this.input.grip && this.wish.lengthSq() > 0.1 && this.regrabDelay <= 0 && this.wallAhead() && this.tryGrab()) return;
     if (this.probeGround(0.3)) {
       this.smoothing.y += this.position.y - rayHit.point.y;
       this.position.y = rayHit.point.y; this.takeSupport(); this.setMode('ground'); this.regrabDelay = Math.max(this.regrabDelay, SETTLE + 0.05);
@@ -1723,6 +1729,8 @@ export class PlayerController {
 
   /** Feet that can reach the floor stand on it. */
   private touchDown(): boolean {
+    // Who has just reached up from a ledge and climbs on is not put back on it.
+    if (this.input.grip && this.wish.lengthSq() > 0.1 && this.input.moveY > -0.2 && this.modeTime < 1.4) return false;
     v0.copy(this.chest);
     const standing = CENTRE + CHEST_ABOVE_CENTRE;
     if (!this.world.raycast(v0, DOWN, standing + 0.02, rayHit) || rayHit.normal.y < 0.7) return false;
