@@ -35,7 +35,8 @@ handed from mode to mode.
    first, one hand and one foot at a time; both hands only when thrown or caught in flight.
 4. **A new hold is found where the body will be at landing.** About a dozen places round the ideal one are tested by ray on the drawn
    mesh, scored by distance, reach, edges and spacing, and seated by a plane through four points. Uneven places are refused; fingers
-   curl until they touch.
+   curl until they touch. A hand that finds nothing feels around from the shoulder (`grope`), and may lean on polished bronze while the
+   other one holds.
 5. **Flight** is peel, arc, press, 0.2 to 0.25 s, passing over bulges. If the landing drifts out of reach another is chosen.
 6. **Knees stay where a hip lets them be**: forward and out, further out only when the rock leaves no room, and the hips back off when
    there is none on either side. A knee behind the pelvis wrings the thigh. A foothold that still buries the knee is let go.

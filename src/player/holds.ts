@@ -44,6 +44,8 @@ const KNEE_ROOM = 0.085;
 const SHOULDER_GIVE = 0.06;
 /** Where a limb begins to hold the body back, and where it does so completely. */
 const ARM_SOFT = ARM * 0.92, ARM_LIMIT = ARM * 0.985 + SHOULDER_GIVE, LEG_SOFT = LEG * 0.93, LEG_LIMIT = LEG * 0.985;
+/** A hand without a hold for this long feels around: up and outwards for each way it is stretched towards the rock. */
+const GROPE_AFTER = 0.2, GROPES = [[0.4, 0.2], [0.9, 0.3], [0, 0.4], [1.6, 0.1], [0.5, 0.9], [-0.5, 0.3], [1.2, 0.9], [0.4, -0.4], [2.6, 0.4], [-0.3, 1.1], [1.6, -0.4], [-1.1, 0.6]] as const;
 /** How far a hip opens: 0 forward, 1 straight out to the side, a little past it at most. */
 const KNEE_STEP = 0.5, KNEE_WAYS = [0, 0.5, 1, 1.5];
 /** Closer than this a knee or an elbow cannot fold. */
@@ -89,6 +91,8 @@ export class HeldLimb {
   readonly worldPosition = new Vector3(); readonly worldRotation = new Quaternion(); readonly worldNormal = new Vector3(0, 1, 0);
   /** 0 = follows the pose, 1 = follows the hold. */
   weight = 0; heel = 0.5; retargets = 0;
+  /** Seconds it has been looking for a hold in vain. */
+  idle = 0;
   /** Seconds for which no way of turning the knee has kept it out of the rock. */
   buried = 0;
   /** 0 = the knee points forward and out, 1 = straight out to the side, because the rock is in the way. */
@@ -229,7 +233,7 @@ export class HoldPlanner {
         if (!wish.active) { if (limb.state !== Hold.Free) this.letGo(limb); continue; }
         if (limb.state === Hold.Moving) continue;
         if (limb.state === Hold.Free) {
-          if (limb.wait > 0 || !wish.seek) continue;
+          limb.idle = wish.seek ? limb.idle + dt : 0; if (limb.wait > 0 || !wish.seek) continue;
           // A limb in the air has first call, but the hands do not both fly unless something threw them off.
           if (!sudden && other.state === Hold.Moving) continue;
           if (sudden) { this.start(i, 0.11 + 0.05 * (i & 1) + (hands ? 0 : 0.07)); continue; }
@@ -292,7 +296,9 @@ export class HoldPlanner {
       else { limb.worldPosition.copy(this.rig.position[bone]!); limb.worldRotation.copy(this.rig.rotation[bone]!); }
     }
     const frameBefore = limb.frame; let found = this.search(i, duration, 1); if (!found) found = this.search(i, duration, WIDE) || this.search(i, duration, 1.3, true);
+    if (!found && wasFree && i < 2 && limb.idle > GROPE_AFTER) found = this.grope(i as 0 | 1, duration);
     if (!found) { limb.wait = wasFree ? 0.09 : 0.14; return false; }
+    limb.idle = 0;
     // `search` has already written the new hold; the start still belongs to the old rock.
     const frameAfter = limb.frame; limb.frame = wasFree ? frameAfter : frameBefore; this.remember(limb); limb.frame = frameAfter;
     // A short way takes a short time: a hand that covers five centimetres in a quarter of a second seems to slide.
@@ -362,6 +368,28 @@ export class HoldPlanner {
     return false;
   }
 
+  /** A hand that has found nothing where hands belong feels around: rays from the shoulder, and rougher stone will do. */
+  private grope(i: 0 | 1, seconds: number): boolean {
+    this.search(i, seconds, 1); // leaves shoulder, wall and directions for this landing behind
+    const limb = this.limbs[i], sibling = this.limbs[i ^ 1]!, longest = ARM * 0.95, beside = sibling.state !== Hold.Free; let count = 0;
+    if (beside) { otherS.copy(sibling.point); if (sibling.frame) otherS.applyMatrix4(sibling.frame.matrix); }
+    for (const [up, out] of GROPES) {
+      v2.copy(normalS).negate().addScaledVector(acrossS, up).addScaledVector(outwardS, out).normalize();
+      if (!this.world.raycast(rootS, v2, longest, hit) || hit.normal.dot(v2) > -0.15) continue;
+      const smooth = hit.grip <= this.minimumGrip; if (smooth && sibling.state !== Hold.Planted) continue; // polished bronze holds nobody, but a palm can lean on it while the other hand holds
+      v3.copy(hit.point).addScaledVector(hit.normal, PALM_THICK); this.pointing(aheadS, normalS, hit.normal, forward); v3.addScaledVector(forward, -PALM_ALONG);
+      const distance = v3.distanceTo(rootS), apart = beside ? hit.point.distanceTo(otherS) : 1; if (distance > longest || distance < 0.2 || apart < 0.13) continue;
+      const candidate = this.candidates[count++]!; candidate.point.copy(hit.point); candidate.normal.copy(hit.normal); candidate.frame = hit.frame; candidate.material = hit.material; candidate.edge = false;
+      candidate.score = hit.point.distanceTo(homeS) + (hit.normal.dot(normalS) < 0 ? 0.2 : 0) + (smooth ? 1 : 0);
+    }
+    for (let tries = 0; tries < count; tries++) {
+      let best = tries; for (let k = tries + 1; k < count; k++) if (this.candidates[k]!.score < this.candidates[best]!.score) best = k;
+      const candidate = this.candidates[best]!; this.candidates[best] = this.candidates[tries]!; this.candidates[tries] = candidate;
+      if (this.seat(limb, true, i, candidate, 0.02)) return true;
+    }
+    return false;
+  }
+
   /** Fingers and toes point along the wall, and into it where the rock lies flat enough to stand on. */
   private pointing(ahead: Vector3, wall: Vector3, normal: Vector3, out: Vector3): Vector3 {
     out.copy(ahead).addScaledVector(wall, -0.55); flatten(out, normal); if (out.lengthSq() < 1e-3) { out.copy(wall).negate(); flatten(out, normal); }
@@ -369,7 +397,7 @@ export class HoldPlanner {
   }
 
   /** Lays the palm or the toes on the real surface around a candidate. Refuses places too uneven for that. */
-  private seat(limb: HeldLimb, isHand: boolean, i: LimbIndex, candidate: Candidate): boolean {
+  private seat(limb: HeldLimb, isHand: boolean, i: LimbIndex, candidate: Candidate, roughest = 0.013): boolean {
     point.copy(candidate.point); surface.copy(candidate.normal);
     if (isHand) { v0.copy(rootS).sub(point); flatten(v0, surface); if (v0.lengthSq() > 0.02) v0.normalize().multiplyScalar(-0.45); v0.add(aheadS); this.pointing(v0, normalS, surface, forward); }
     else this.pointing(aheadS, normalS, surface, forward);
@@ -387,7 +415,7 @@ export class HoldPlanner {
       if (round === 0) { surface.addScaledVector(forward, -slope * 0.9).addScaledVector(side, -tilt * 0.9).normalize(); flatten(forward, surface).normalize(); }
       else lift = Math.max(lift, highest - PRESS);
     }
-    if (uneven > 0.013 || surface.dot(candidate.normal) < 0.5) { return false; }
+    if (uneven > roughest || surface.dot(candidate.normal) < 0.5) { return false; }
     // The palm's middle touches; bumps under the rest press in by no more than soft skin allows.
     v1.copy(point).addScaledVector(surface, 0.09); if (this.world.raycast(v1, v2.copy(surface).negate(), 0.17, probe)) lift = clamp(lift, 0.09 - probe.distance - 0.006, 0.09 - probe.distance + 0.012);
     point.addScaledVector(surface, lift);
