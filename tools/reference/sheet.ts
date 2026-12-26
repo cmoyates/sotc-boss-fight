@@ -27,7 +27,7 @@ const save = async (inputs: string[], graph: string, output: string) => {
   console.log(`${output} ${(statSync(output).size / 1e6).toFixed(2)} MB, quality ${quality}`);
 };
 
-const crop = (input: number, [x, y]: [number, number], label: string) => `[${input}:v]crop=632:474:'min(max(${x}*iw-316,0),iw-632)':'min(max(${y}*ih-237,0),ih-474)',setsar=1[${label}]`;
+const crop = (input: number, [x, y]: [number, number], label: string) => `[${input}:v]scale=2560:-2:flags=lanczos,crop=632:474:'min(max(${x}*iw-316,0),iw-632)':'min(max(${y}*ih-237,0),ih-474)',setsar=1[${label}]`;
 const details = DETAILS[view] ?? [[0.3, 0.5], [0.5, 0.5], [0.7, 0.5]], gap = 'pad=iw+8:ih+8:4:4:color=0x181818';
 const graph = [
   `[0:v]scale=1912:-2:flags=lanczos,setsar=1,${gap}[a]`, `[1:v]scale=1912:-2:flags=lanczos,setsar=1,${gap}[b]`, '[a][b]hstack[whole]',

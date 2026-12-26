@@ -156,9 +156,9 @@ export async function buildView({ fs, bulk, params }) {
   // ---- Camera and render settings -------------------------------------------------------------------------------------------------
   const camera = D.cameras.new('view'), shot = D.objects.new('view', camera); C.scene.collection.objects.link(shot); C.scene.camera = shot; camera.sensor_fit = 'VERTICAL'; camera.angle_y = (scene.camera.fov * Math.PI) / 180; camera.clip_start = 0.05; camera.clip_end = 120000;
   shot.matrix_world = Matrix([[m[0], m[4], m[8], m[12]], [-m[2], -m[6], -m[10], -m[14]], [m[1], m[5], m[9], m[13]], [0, 0, 0, 1]]);
-  const { render, cycles, view_settings: grade } = C.scene; render.engine = 'CYCLES'; render.resolution_x = 2560; render.resolution_y = 1440; render.resolution_percentage = 100; cycles.device = 'GPU'; cycles.samples = 384; cycles.use_adaptive_sampling = true; cycles.adaptive_threshold = 0.02; cycles.adaptive_min_samples = 48;
+  const { render, cycles, view_settings: grade } = C.scene; render.engine = 'CYCLES'; [render.resolution_x, render.resolution_y] = params.size ?? [1600, 900]; render.resolution_percentage = 100; cycles.device = 'GPU'; cycles.samples = 384; cycles.use_adaptive_sampling = true; cycles.adaptive_threshold = 0.02; cycles.adaptive_min_samples = 48;
   cycles.use_denoising = true; cycles.denoiser = 'OPENIMAGEDENOISE'; cycles.denoising_use_gpu = true; cycles.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; cycles.max_bounces = 8; cycles.diffuse_bounces = 4; cycles.glossy_bounces = 4; cycles.transmission_bounces = 4; cycles.transparent_max_bounces = 16; cycles.volume_bounces = 1; cycles.sample_clamp_indirect = 6; cycles.caustics_reflective = cycles.caustics_refractive = false;
-  render.use_persistent_data = true; grade.view_transform = 'AgX'; grade.look = 'None'; grade.exposure = scene.exposureStops;
+  render.use_persistent_data = false; render.use_simplify = true; cycles.texture_limit_render = "2048"; grade.view_transform = 'AgX'; grade.look = 'None'; grade.exposure = scene.exposureStops;
   report.objects = D.objects.length; return report;
 }
 
