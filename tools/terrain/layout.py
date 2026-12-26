@@ -62,7 +62,7 @@ def compose(core, far, circuit, road_x):
             "dead_" + body,
             x,
             z,
-            [pi, 0.98, 0.34, 0.51, -0.54][i],
+            [0, 0.98, 0.34, 0.51, -0.54][i],
             collide=i < 3,
             radius=9 if i < 3 else 0,
         )

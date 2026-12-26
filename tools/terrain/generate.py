@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -103,30 +104,156 @@ def erode(h, spacing, steps):
     return h, flow / (steps * spacing)
 
 
+def incise(h):
+    """Recompute drainage after each storm. Route contributing area by
+    doubling the downstream distance each pass, stopping at internal sinks."""
+    ids = np.arange(h.size, dtype=np.int32).reshape(h.shape)
+    for _ in range(4):
+        receiver = ids.copy()
+        grade = np.zeros_like(h)
+        for dz, dx in [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)]:
+            fall = (h - np.roll(h, (dz, dx), (0, 1))) / (12 * np.hypot(dx, dz))
+            steeper = fall > grade
+            receiver[steeper] = ids[steeper] - dz * h.shape[1] - dx
+            grade[steeper] = fall[steeper]
+        receiver[[0, -1], :] = ids[[0, -1], :]
+        receiver[:, [0, -1]] = ids[:, [0, -1]]
+        downstream = receiver.ravel()
+        area = np.ones(h.size, dtype="f")
+        for _ in range(9):
+            active = downstream != ids.ravel()
+            area += np.bincount(downstream[active], area[active], minlength=h.size)
+            downstream = downstream[downstream]
+        # Stream power cuts tributaries. Sediment spreads at breaks of slope.
+        power = np.log1p(area.reshape(h.shape)) * np.sqrt(grade)
+        cut = 3.8 * np.clip(power - 0.9, 0, 4)
+        fans = blur(cut, 4) * ramp(0.64, 0.06, grade)
+        h += fans - 0.42 * blur(cut, 1) - 0.58 * blur(cut, 2.8)
+    return h
+
+
 def far_field():
     n = 1025
     x, z = np.meshgrid(np.linspace(-6144, 6144, n, dtype="f"), np.linspace(-6144, 6144, n, dtype="f"))
     radius = np.hypot(x, z)
-    angle = np.arctan2(x, -z)
-    valley = ramp(0.05, 0.55, abs(angle - 0.10))
-    rough = noise(n, 21, 1) * 0.16 + noise(n, 7, 2) * 0.083 + noise(n, 2, 3) * 0.03
-    h = 43 + 23 * noise(n, 14, 8)
-    for i, (distance, width, height) in enumerate(
-        [(690, 255, 230), (1430, 460, 445), (2550, 740, 675), (4220, 1280, 1080)]
-    ):
-        spine = distance + width * (
-            0.38 * np.sin(angle * (6 + i) + 2 * i) + 0.23 * noise(n, width / 90, 12 + i)
-        )
-        folds = 1 - abs(noise(n, width / 65, 20 + i)) * 0.44
-        ridge = hill((radius - spine) / width) * height * (folds + rough + 0.32)
-        h = np.maximum(h, ridge * (0.23 + 0.77 * valley))
-    for px, pz in [(-1510, -3680), (2490, -3440), (-3100, 2280), (3100, 1180)]:
-        peak = 1385 - 0.52 * np.hypot(x - px, z - pz) + 540 * rough
-        h = np.maximum(h, peak)
-    # Drop the outer mesh into the lee of a continuous last ridge.
-    h += (38 * noise(n, 3, 98) + 12 * noise(n, 1.6, 55)) * ramp(550, 1850, radius)
-    h += (19 - 32 * abs(noise(n, 4.7, 231))) * ramp(620, 1270, radius)
-    h *= 1 - 0.21 * hill((radius - 850) / 480)
+    h = 46 + 13 * noise(n, 22, 81)
+    # Offset successive divides across the valley. The broken lower folds
+    # run obliquely into the basin, well below the long glacial headwall.
+    east = x + 74 * noise(n, 42, 12) + 21 * noise(n, 10, 17)
+    south = z + 108 * noise(n, 48, 23) + 32 * noise(n, 12, 29)
+    for width, divide in [
+        (
+            1060,
+            [
+                (-5500, -2450, 770),
+                (-3600, -3150, 970),
+                (-2770, -4060, 1210),
+                (-1860, -4290, 1360),
+                (-1370, -4180, 1240),
+                (-550, -4520, 830),
+                (330, -4650, 550),
+                (1500, -4190, 900),
+                (2420, -3930, 1270),
+                (3800, -4390, 1020),
+                (4950, -3160, 810),
+            ],
+        ),
+        (
+            640,
+            [
+                (-4230, -1530, 650),
+                (-2510, -2310, 690),
+                (-1680, -2640, 950),
+                (-1370, -2780, 1110),
+                (-900, -3120, 895),
+                (-480, -3210, 540),
+                (125, -3570, 440),
+            ],
+        ),
+        (
+            750,
+            [
+                (450, -3710, 510),
+                (1280, -2980, 690),
+                (1950, -2690, 845),
+                (2750, -2120, 570),
+                (3210, -2090, 820),
+                (4600, -1230, 560),
+            ],
+        ),
+        (
+            400,
+            [
+                (-2780, -590, 530),
+                (-1520, -1350, 510),
+                (-960, -1310, 425),
+                (-312, -1608, 400),
+                (155, -2260, 215),
+            ],
+        ),
+        (420, [(380, -2250, 250), (980, -1930, 450), (1690, -1360, 520), (2350, -1200, 490)]),
+        (
+            310,
+            [
+                (1850, -370, 350),
+                (1150, -850, 273),
+                (875, -1040, 280),
+                (624, -1044, 265),
+                (420, -1460, 235),
+            ],
+        ),
+        (270, [(-1490, 170, 295), (-830, -580, 260), (-320, -835, 175), (-100, -1110, 145)]),
+        (
+            1180,
+            [
+                (-3650, -3100, 810),
+                (-3840, 0, 1160),
+                (-2850, 1960, 920),
+                (-1850, 3200, 1230),
+                (1250, 3830, 980),
+                (2980, 2450, 1100),
+                (3700, 0, 840),
+                (4000, -2700, 970),
+            ],
+        ),
+        (
+            580,
+            [
+                (-2700, -1420, 620),
+                (-1650, 530, 490),
+                (-2100, 1300, 700),
+                (-680, 1760, 435),
+                (1050, 2530, 640),
+                (1790, 1260, 590),
+                (1510, 130, 410),
+                (2040, -1100, 610),
+            ],
+        ),
+    ]:
+        for (ax, az, ay), (bx, bz, by) in pairwise(divide):
+            dx, dz = bx - ax, bz - az
+            t = np.clip(((east - ax) * dx + (south - az) * dz) / (dx * dx + dz * dz), 0, 1)
+            distance = np.hypot(east - ax - dx * t, south - az - dz * t)
+            crest = ay + (by - ay) * t - 0.075 * width * np.sin(t * np.pi)
+            h = np.maximum(h, crest * np.exp(-((distance / width) ** 1.45)))
+    # Branching ribs lose relief as they spread into the troughs.
+    ribs = 0.56 - abs(noise(n, 18, 351))
+    h += (h**0.74) * (0.76 * ribs + 0.25 * noise(n, 8, 33) + 0.11 * noise(n, 3, 32))
+    # Buttresses under the two distant vigils, extending down strike.
+    for px, pz, peak, grade in [(-312, -1608, 385, -0.42), (624, -1044, 331, 0.27)]:
+        span = x - px
+        offset = z - pz - grade * span + 19 * noise(n, 12, 401)
+        shoulder = peak - 0.26 * abs(span) - 0.72 * abs(offset) - 0.05 * span
+        h = np.maximum(h, shoulder + 8 * ribs)
+    h = incise(h)
+    # Align the low pass with the moon as observed from the palm. Attenuate
+    # relief smoothly instead of clipping summit heights along a sight plane.
+    distance = np.hypot(x - 18, z - 232)
+    angle = abs(np.degrees(np.arctan2(x - 18, 232 - z)) - 4)
+    pass_height = 18 + distance * (0.051 + 0.006 * angle)
+    # Let the left ridge come forward while the right recedes in haze.
+    pass_width = 19 + 2.4 * np.tanh((x - 18) / 240)
+    h = mix(h, 0.14 * h + 0.78 * pass_height, ramp(pass_width, 0, angle))
     h = np.maximum(h, 270 * ramp(4100, 5200, radius))
     h = mix(h, 6, ramp(5330, 6050, np.maximum(abs(x), abs(z))))
     h = mix(
@@ -134,7 +261,7 @@ def far_field():
         h,
         ramp(550, 715, radius),
     )
-    h = erode(h, 12, 18)[0]
+    h = erode(h.astype("f"), 12, 23)[0]
     for px, pz in [(-312, -1608), (624, -1044)]:
         summit = h[512 + pz // 12, 512 + px // 12]
         h = mix(h, summit, ramp(83, 24, np.hypot(x - px, z - pz)))
@@ -153,6 +280,32 @@ def resample_border(far):
 
 def road_x(z):
     return np.interp(z, [-262, -90, -20, 55, 172], [45, 6, -10, -7, 18]).astype("f")
+
+
+def gate_spur(h, x, z, broad, mid, fine):
+    """Inclined resistant beds break back at the ravines on both sides of the cut."""
+    side = np.sign(x - 46)
+    along = abs(x - 46) + side * (z + 260) * 0.12
+    # Bound the edit to the spur. Leave the foundations and approach unchanged.
+    mask = ramp(43, 65, along) * ramp(164, 113, along) * ramp(-186, -212, z) * ramp(-335, -296, z)
+    crest = 90 + 6 * broad + 7 * np.sin(along * 0.066 + side) - 16 * ramp(112, 160, along)
+    strike = along + (0.21 * side + 0.12 * np.sin(along / 13)) * (z + 265) + 1.7 * mid
+    runnels = np.zeros_like(x)
+    for centre, depth, width in [(62, 10, 4), (79, 17, 6), (99, 19, 4), (116, 9, 3), (142, 12, 7)]:
+        runnels += depth * hill((strike - centre - side * 3) / width)
+    # The head scarp, return wall and talus share a set of joints.
+    face = -z - 217 + 7 * side + 5 * broad + 2.4 * mid + 0.72 * fine
+    cut = np.minimum(face, (along - 55) * 1.19 + 1.9 * mid) - 0.65 * runnels
+    bench = 18 + 15 * ramp(-29, 6, cut)
+    for i, (base, lift, width) in enumerate([(0, 18, 5), (11, 13, 3.7), (19, 21, 6), (32, 10, 4)]):
+        dip = 2.3 * np.sin(0.12 * along + i + side) + 0.067 * (along - 92) + 0.64 * mid
+        ledge = ramp(base, base + width, cut + dip)
+        bench += lift * ledge
+    crest += 5 * np.sin(strike * 0.14 + side) - side * 0.12 * (along - 76)
+    cliff = np.minimum(bench, crest) - runnels * ramp(-4, 24, cut)
+    cliff += (1.4 * mid + 0.8 * fine) * ramp(-17, 13, cut)
+    fan = 6 * hill((face + 7) / 14) * ramp(1, 12, runnels)
+    return mix(h, blur(cliff + fan, 1.6), mask)
 
 
 def core_field(far):
@@ -214,6 +367,7 @@ def core_field(far):
     h += ramp(240, 343, np.hypot(x, np.maximum(z, 0))) * (30 + 6 * broad)
     rugged = ramp(15, 68, h) * (1 - terrace * 0.88)
     h += rough * (1 + 2.2 * rugged)
+    h = gate_spur(h, x, z, broad, mid, fine)
     h, flow = erode(h, 0.5, 22)
 
     # Restore constructed grades and protected surfaces after erosion.
@@ -260,11 +414,16 @@ def splat(h, road, flow, broad, mid, z, props):
     slope = np.hypot(*np.gradient(h, 0.5))
     curvature = laplace(blur(h, 3)) * 4
     rock = ramp(0.46, 0.87, slope + 0.082 * mid - 0.42 * curvature)
-    half_width = 4.1 + 3 * ramp(167, 174, z) * ramp(210, 204, z)
+    # A broken verge narrows to the worn trail at the palm. Short-scale
+    # variation stops the soil/grass threshold from outlining the slabs.
+    wear = np.tanh(0.67 * mid + 0.83 * noise(len(h), 4.6, 611) + 0.36 * noise(len(h), 1.9, 613))
+    half_width = 4.0 + 3 * ramp(167, 174, z) * ramp(210, 204, z)
+    half_width *= 0.35 + 0.65 * ramp(220, 206, z)
+    verge = road + (1.18 * wear - 0.55 * slope) * ramp(0, 4, road)
     path = (
-        ramp(half_width + 1.5, half_width, road + 0.27 * mid)
+        ramp(half_width + 1.2, half_width - 0.4, verge)
         * ramp(-276, -254, z)
-        * ramp(224, 204, z)
+        * ramp(230, 205, z)
         * ramp(-0.4, 0.4, h)
     )
     sand = ramp(1.28, 0.22, h + 0.18 * mid)
@@ -273,7 +432,7 @@ def splat(h, road, flow, broad, mid, z, props):
     # Clear ground footprints in local coordinates, including long spans.
     footprints = {
         "giant_step": (7, 2),
-        "dead_hand": (9, 10),
+        "dead_hand": (5.4, 5.8),
         "dead_ribs": (13, 18),
         "arch_giant": (13, 3),
         "arcade": (10, 3),
@@ -290,7 +449,9 @@ def splat(h, road, flow, broad, mid, z, props):
         x, _, pz = prop["position"]
         part = prop["part"]
         w, d = footprints.get(part, (10, 10) if part.startswith("pylon") else (3, 3))
-        r = int(np.hypot(w, d)) + 3
+        if part.startswith("kneeler"):
+            w, d = 0.75, 1.05
+        r = 19 if part == "dead_hand" else int(np.hypot(w, d)) + 6
         i, j = round(768 + 2 * x), round(768 + 2 * pz)
         if max(abs(x), abs(pz)) > 360:
             continue
@@ -299,7 +460,15 @@ def splat(h, road, flow, broad, mid, z, props):
         yaw = 2 * np.arctan2(prop["quaternion"][1], prop["quaternion"][3])
         u = v * np.cos(yaw) - v[:, None] * np.sin(yaw)
         t = v * np.sin(yaw) + v[:, None] * np.cos(yaw)
-        grass[window] *= ramp(0, 1.6, np.maximum(abs(u) - w, abs(t) - d))
+        # Rounded contact patches in metres. The hand has a separate
+        # thumb, wrist and footpath worn from the fingers to the vigil.
+        edge = (np.hypot(u / w, t / d) - 1) * min(w, d)
+        if part == "dead_hand":
+            edge = np.minimum(edge, np.hypot(u + 5.4, t) - 1.6)
+            edge = np.minimum(edge, np.hypot(u, t + 5.5) - 2.1)
+            edge = np.minimum(edge, np.hypot(u - 0.7, (t - 8.1) * 0.32) - 0.88)
+        irregular = wear[window] - 0.38 * slope[window]
+        grass[window] *= ramp(-0.1, 2.6, edge + irregular * min(1.35, w * 0.42, d * 0.42))
     grass *= ramp(0.35, 0.02, np.maximum.reduce([rock, path, sand]))
     return np.rint(np.stack([grass, rock, path, sand], -1) * 255).astype("u1")
 
