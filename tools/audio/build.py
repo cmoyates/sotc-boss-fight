@@ -108,9 +108,14 @@ def pack() -> None:
         cursor = len(pieces[0])
         for recipe in (r for r in RECIPES.values() if r.bank == bank):
             clips = []
+            shared = None
+            if recipe.tags.get("uneven"):  # some takes are meant to be quieter than others
+                takes = [load(c) for c in recipe.clip_names()]
+                scale = PEAK / max(np.abs(take).max() for take in takes)
+                shared = (scale, max(loudest(take * scale) for take in takes))
             for clip in recipe.clip_names():
                 data = load(clip)
-                scale, loudness = families.get(recipe.family, (PEAK / np.abs(data).max(), None))
+                scale, loudness = families.get(recipe.family, shared or (PEAK / np.abs(data).max(), None))
                 data = data * scale
                 if data.ndim == 1:
                     data = data[:, None].repeat(channels, 1) / (np.sqrt(channels) if channels == 2 else 1)
