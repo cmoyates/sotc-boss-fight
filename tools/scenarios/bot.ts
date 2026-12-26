@@ -60,7 +60,7 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
       if (target.length() < 2) { input.grip = true; return; }
       const palm = creature.view.boneMatrix('handR'); foot.set(0, -4.9, 3.75).applyMatrix4(palm); before.set(-9, -4.9, 3.75).applyMatrix4(palm);
       const inHand = /^(hand|finger|thumb).*R$/.test(support?.id ?? ''), flat = Math.hypot(foot.x - p.x, foot.z - p.z);
-      if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { progress(away, dt); return; } }
+      if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { input.jump = bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(away, dt); return; } }
       if (inHand && flat < 1.6) return;
       walkTo(foot, 12); input.moveY = flat < 3 ? 0.5 : 1; input.jump = !inHand && bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
     }
