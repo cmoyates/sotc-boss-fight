@@ -26,7 +26,7 @@ def segments():
         n = lambda name: name + s; k = 1 if s == "L" else -1; seg = lambda a, b, soft: (n(a), j[n(a)], j[n(b)], soft)
         arm = [seg("clavicle", "upperArm", .035), seg("upperArm", "forearm", .026), seg("forearm", "hand", .017), seg("hand", "fingers", .012), seg("fingers", "fingerTips", .007), (n("fingerTips"), j[n("fingerTips")], j[n("fingerTips")] + .9 * (j[n("fingerTips")] - j[n("fingers")]), .007), (n("thumb"), o(n("thumb"), 0, 0, .012), o(n("thumb"), .03 * k, -.035, .026), .007)]
         return arm, [seg("thigh", "shin", .028), seg("shin", "foot", .022), seg("foot", "toe", .014), (n("toe"), j[n("toe")], o(n("toe"), 0, 0, .07), .012)]
-    (al, ll), (ar, lr) = side("L"), side("R"); return [[hips, spine1, spine2, spine3, neck, al[0], ar[0], al[1], ar[1], ll[0], lr[0]], [hips, spine1] + ll, [hips, spine1] + lr, [spine3] + al, [spine3] + ar, [head, neck], [spine3, neck, head, al[0], ar[0]]]
+    (al, ll), (ar, lr) = side("L"), side("R"); return [[hips, spine1, spine2, spine3, neck, al[0], ar[0], ll[0], lr[0]], [hips, spine1] + ll, [hips, spine1] + lr, [spine3] + al, [spine3] + ar, [head, neck], [spine3, neck, head, al[0], ar[0]]]
 SEGMENTS = segments()
 def weigh(v, tris, region, spread=.02):
     dense = np.zeros((len(v), len(BONES))); near = []
@@ -228,9 +228,13 @@ def solid(name, field, paint, low, high, voxel, tris, density, regions, mirror=F
 # ---------------------------------------------------------------- the whole figure
 def build():
     from ringer import leg_joints, arm_joints, shin, forearm; tiles = []; add = tiles.append; half = .6 if DRAFT else .76; g = lambda c, r: (int(c * half), int(r * half)); ticking = time.time()
-    tunic_sheet = garment("tunic"); add(sheet("tunic", tunic_sheet, True, (1.02, TUNIC_LENGTH), g(150, 104), LINEN, TORSO, tunic_detail, .95, hem=(.0026, "end", 16, 2), spread=.032)); body = tiles[0].meshes[0]
+    tunic_sheet = pull_in(garment("tunic"), "tunic"); add(sheet("tunic", tunic_sheet, True, (1.02, TUNIC_LENGTH), g(150, 104), LINEN, TORSO, tunic_detail, .95, hem=(.0026, "end", 16, 2), spread=.032)); body = tiles[0].meshes[0]
     from scipy.spatial import cKDTree
-    tree = cKDTree(body.v); near = lambda v: body.weights[tree.query(v)[1]]; one = lambda point: (lambda v: np.repeat(near(np.asarray(point)[None]), len(v), 0)); fixed = lambda name: (lambda v: np.repeat(np.eye(len(BONES))[bone[name]][None], len(v), 0))
+    tree = cKDTree(body.v)
+    def near(v):
+        # Interpolate across folds so the stiff leather cannot catch on a single high vertex.
+        return body.weights[tree.query(v, k=20)[1]].mean(axis=1)
+    one = lambda point: (lambda v: np.repeat(near(np.asarray(point)[None]), len(v), 0)); fixed = lambda name: (lambda v: np.repeat(np.eye(len(BONES))[bone[name]][None], len(v), 0))
     for s, k in SIDES.items():
         add(sheet("sleeve" + s, garment("sleeve" + s), True, (.43, .365), g(54, 44), LINEN, ARM_L if k > 0 else ARM_R, sleeve_detail, .8)); add(sheet("trousers" + s, pull_in(garment("trousers" + s), "trousers" + s), True, (.56, .725), g(80, 92), TWILL, LEG_L if k > 0 else LEG_R, trousers_detail(23 + k * 3, k > 0), .95, spread=.026)); add(sheet("cuff" + s, cuff_sheet(s)[0], True, (.31, .058), g(52, 14), LINEN, ARM_L if k > 0 else ARM_R, sleeve_detail, .8))
     add(sheet("hood", pull_in(garment("hood"), "hood"), False, (HOOD_FRONT, HOOD_DEPTH), g(96, 44), WOOL, HEAD, hood_detail, 1.15, lining=(.0048, "start", int(44 * half), 3))); add(sheet("scarf", scarf_sheet()[0], False, (1.30, .150), g(150, 26), WOOL, COWL, scarf_detail, 1.))

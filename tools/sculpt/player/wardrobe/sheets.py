@@ -14,6 +14,10 @@ def outward(points, wrap):
 def pull_in(points, name):
     """Hides the top of the trousers and sleeves under the tunic."""
     p = points.copy()
+    if name == "tunic":
+        # Take in the excess at the ribs to leave room under the mantle.
+        ease = smoothstep(1.09, 1.16, p[..., 1]) * smoothstep(1.34, 1.22, p[..., 1])
+        p[..., 2] *= 1 - .18 * ease
     if name == "hood":
         # Ease the crown seam into the cap so it lies flat instead of peaking.
         crown = smoothstep(1.71, 1.81, p[..., 1])
@@ -40,7 +44,7 @@ def belt_sheet():
     lift = .0168 + .0022 * np.sqrt(np.clip(1 - s ** 8, 0, 1)) + .0008 * np.sin(A * 4 + 1); return round_the_waist(A, WAIST - .002 + sag[:, None] - s * .0128, lift), {}
 def cloud():
     """Everything the shoulder strap can lie on."""
-    return np.concatenate([garment("tunic").reshape(-1, 3), sash_sheet()[0].reshape(-1, 3)])
+    return np.concatenate([pull_in(garment("tunic"), "tunic").reshape(-1, 3), sash_sheet()[0].reshape(-1, 3)])
 def strap_sheet():
     """From the right shoulder across the chest to the left hip and up over the back: pulled tight, so it spans the hollows between folds."""
     points = cloud(); points = points[points[:, 1] > WAIST]; centre = J["spine2"].astype(D) + [.016, 0, 0]; across = np.array([.86, .51, 0]) / np.hypot(.86, .51); up = np.array([-across[1], across[0], 0]); ahead = np.array([0, 0, 1.]); q = points - centre; near = np.abs(q @ across) < .020; q = q[near]; angle, radius = np.arctan2(q @ up, q @ ahead), np.hypot(q @ up, q @ ahead)
@@ -54,7 +58,7 @@ def strap_sheet():
     return p[:, ::-1], {}
 def tail_sheet(which):
     """An end of the sash, hanging from the knot over the skirt."""
-    x0, lean, half, long = ((.050, .10, .021, .190), (.072, .26, .018, .145))[which]; skirt = garment("tunic").reshape(-1, 3); columns, rows = 72, 240; s = np.linspace(-1, 1, columns); t = np.linspace(0, 1, rows); S, T = np.meshgrid(s, t, indexing="ij"); y = WAIST - .010 - T * long + .012 * S * T ** 6 * (1 if which else -1); x = x0 + lean * (WAIST - y) + S * half * (.55 + .5 * smoothstep(0, .35, T))
+    x0, lean, half, long = ((.050, .10, .021, .190), (.072, .26, .018, .145))[which]; skirt = pull_in(garment("tunic"), "tunic").reshape(-1, 3); columns, rows = 72, 240; s = np.linspace(-1, 1, columns); t = np.linspace(0, 1, rows); S, T = np.meshgrid(s, t, indexing="ij"); y = WAIST - .010 - T * long + .012 * S * T ** 6 * (1 if which else -1); x = x0 + lean * (WAIST - y) + S * half * (.55 + .5 * smoothstep(0, .35, T))
     front = skirt[(skirt[:, 2] > 0)]; from scipy.interpolate import griddata; from scipy.spatial import cKDTree
     tree = cKDTree(front[:, :2]); near = tree.query(np.stack([x[columns // 2], y[columns // 2]], 1), k=60)[1]; z = np.maximum.accumulate(gaussian_filter1d(front[near, 2].max(1), 10)) * 1.; z = gaussian_filter1d(np.maximum(z, .119 - .045 * t), 14); depth = z[None] + .006 + .004 * which + .0055 * np.sin(S * 3.4 + 1.2 * which + 1.5 * T) * (.95 + .45 * np.cos(6 * T)) * (1 - .3 * T) + .010 * np.sin(T * 5 + which * 2) * T
     ripples = .0014 * (1 - np.abs(np.sin(S * 6 + 1.5 * np.sin(T * 4 + which))) ** .8) * (1 - T * .6); return np.stack([x, y, depth + ripples + .007 * np.sin(11 * T) * (1 - T)], -1)[:, :], {}
