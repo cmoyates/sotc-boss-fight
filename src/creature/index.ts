@@ -40,6 +40,9 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
   const senses = new Senses(view, world, events);
   const brain = new Brain(view, events, gait, senses, circuit);
   const body = new Body(rig, brain);
+  const releaseGripListener = events.on('player/gripLost', event => {
+    if (event.cause === 'thrown') brain.thrown();
+  });
   view.gazeTarget.copy(brain.attention);
   body.step(1 / 120);
   rig.advance(0);
@@ -94,6 +97,7 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     },
     render(alpha: number, _dt: number) { rig.render(alpha); },
     dispose() {
+      releaseGripListener();
       senses.dispose();
       scene.remove(rig.object);
       for (const joint of rig.ordered) {

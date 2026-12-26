@@ -15,6 +15,7 @@ export class Senses {
   touch = '';
   sight = 0;
   private heard = 0;
+  private masked = 0;
   private sampleIn = 0;
   private noticed = false;
   private first = true;
@@ -22,6 +23,8 @@ export class Senses {
 
   constructor(readonly view: CreatureView, readonly world: PhysicsWorld, readonly events: EventBus) {
     this.disposeHandlers = [
+      // The tongue also emits quiet clinks. Only a full strike masks outside sounds.
+      events.on('creature/toll', event => { if (event.strength >= 0.5) this.masked = 3; }),
       events.on('player/footstep', event => this.hear(event.position, 12 + event.speed * 5)),
       events.on('player/land', event => this.hear(event.position, 24 + event.impact * 5)),
       events.on('player/slide', event => { if (event.active) this.hear(event.position, 42); }),
@@ -32,7 +35,7 @@ export class Senses {
 
   private hear(position: Vector3, range: number) {
     const distance = Math.hypot(position.x - this.view.centreOfMass.x, position.z - this.view.centreOfMass.z);
-    const strength = clamp(1 - distance / range);
+    const strength = clamp(1 - distance / range) * (this.masked > 0 ? 0.3 : 1);
     if (!strength) return;
     this.heard = Math.max(this.heard, strength * 0.64);
     // Hearing locates a patch of ground, with a consistent bearing error.
@@ -45,6 +48,11 @@ export class Senses {
   private look(player: PlayerView) {
     const head = this.view.boneMatrix('head');
     forward.set(0, 0, 1).transformDirection(head);
+    const { x, z } = player.position;
+    // Measure range on the ground so a crouch directly under the face gets no concealment.
+    const hidden = !player.support?.frame && player.velocity.lengthSq() < 1.5 ** 2 &&
+      Math.hypot(x - this.view.centreOfMass.x, z - this.view.centreOfMass.z) > 20 &&
+      this.world.terrainMaterial(x, z) === 'grass' && player.headPosition.y - this.world.terrainHeight(x, z) < 1.25;
     this.sight = 0;
     for (let index = 0; index < this.eyes.length; index++) {
       const eye = this.eyes[index].copy(eyeOffsets[index]).applyMatrix4(head);
@@ -56,11 +64,12 @@ export class Senses {
       if (this.world.raycast(eye, direction, Math.max(0, distance - 0.4), this.hit)) continue;
       const size = clamp(player.position.distanceTo(player.headPosition) / 1.6, 0.32, 1.1);
       const motion = 0.58 + clamp(player.velocity.length() / 9) * 0.9;
-      this.sight = Math.max(this.sight, clamp(cone * size * motion * (1 - smooth((distance - 25) / 120))));
+      this.sight = Math.max(this.sight, clamp(cone * size * motion * (1 - smooth((distance - 25) / 120))) * (hidden ? 0.35 : 1));
     }
   }
 
   step(dt: number, player: PlayerView) {
+    this.masked -= dt;
     this.sampleIn -= dt;
     if (this.sampleIn <= 0) {
       this.look(player);

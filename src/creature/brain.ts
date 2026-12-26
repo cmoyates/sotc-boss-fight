@@ -28,6 +28,13 @@ export class Brain {
   private sinceToll = 52;
   private sinceKneel = 0;
   private recovery = 0;
+  private quiet = 0;
+
+  thrown() {
+    this.quiet = 10;
+    this.inspecting = false;
+    if (!this.forced && violent.has(this.view.mood)) this.enter('patrol');
+  }
   private nextStop = 22;
   private stopIndex = 0;
   private choice: CreatureMood = 'patrol';
@@ -105,10 +112,6 @@ export class Brain {
   private decide() {
     const { view, senses, gait } = this;
     const { awareness, distress, drawn, mood } = view;
-    if (mood === 'inspect' && this.elapsed >= durations.inspect && armPattern.test(senses.touch)) {
-      this.enter('shake');
-      return;
-    }
     if (mood !== 'patrol' && this.elapsed < durations[mood]) return;
     if (mood !== 'patrol') {
       this.enter('patrol');
@@ -122,10 +125,10 @@ export class Brain {
     if (gait.recovery > 0) this.offer('stagger', 2);
     if (this.sinceToll > 66) this.offer('toll', 1.2);
     if (drawn.knee && this.sinceKneel > 41) this.offer('kneel', 1.1);
-    if (this.time > this.nextRest && towerDistance < 43) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
+    if (this.time > this.nextRest && towerDistance < 43 && (!drawn.shoulder || this.quiet <= 0 && this.recovery <= 0)) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
     if (nearWater && this.time > this.nextDrink) this.offer('drink', 0.82);
     if (this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
-    if (this.recovery <= 0) {
+    if (this.recovery <= 0 && this.quiet <= 0) {
       if (!senses.touch) this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
       else {
         const aware = awareness + distress * 0.28;
@@ -195,10 +198,11 @@ export class Brain {
     this.time += dt;
     this.sinceToll += dt;
     this.sinceKneel += dt;
+    this.quiet -= dt;
     this.recovery -= dt;
     this.pull *= Math.exp(-dt * 3);
     const drawn = view.drawn;
-    view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (senses.touch ? 0.009 : -0.024)),
+    view.distress = clamp(view.distress + dt * (this.pull * 0.62 + (this.quiet > 0 ? -0.065 : senses.touch ? 0.009 : -0.024)),
       (drawn.knee ? 0.22 : 0) + (drawn.shoulder ? 0.37 : 0), 1);
     if (drawn.tongue || this.forced === 'dying') {
       this.dying += dt;
