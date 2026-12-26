@@ -2036,9 +2036,10 @@ export class PlayerController {
     const shaft = v5.copy(v1).addScaledVector(axis, DRAW_REACH_OUT + this.drawTravel);
     this.drawGrip.copy(shaft).addScaledVector(v2, SHAFT * 0.75 * (1 - flat)).addScaledVector(v3, SHAFT * (0.7 - flat * 1.7));
     // Is there a floor to stand on under the place beside the shaft?
-    if (axis.y < 0.55) {
+    // A spike that points down hangs under an overhang: no floor there is for standing on. Each limit has a margin, so a swaying giant does not flip the pose.
+    if (axis.y < 0.55 && axis.y > (this.drawStanding ? -0.45 : -0.3)) {
       v0.copy(shaft).addScaledVector(v2, 0.5).addScaledVector(axis, 0.1);
-      const floor = this.world.raycast(v0, DOWN, 1.75, rayHit) && rayHit.normal.y > 0.6 && rayHit.distance > 0.55 ? rayHit.point.y : NaN;
+      const floor = this.world.raycast(v0, DOWN, this.drawStanding ? 1.9 : 1.7, rayHit) && rayHit.normal.y > 0.6 && rayHit.distance > 0.55 ? rayHit.point.y : NaN;
       this.drawFloor = Number.isNaN(floor) || Number.isNaN(this.drawFloor) ? floor : lerp(this.drawFloor, floor, approach(8, dt));
     } else this.drawFloor = NaN;
     this.drawStanding = !Number.isNaN(this.drawFloor);
