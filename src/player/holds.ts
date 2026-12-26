@@ -431,9 +431,14 @@ export class HoldPlanner {
       if (!candidate.edge) { // turn about the heel of the hand, so the knuckles rise and the fingers have to bend
         q0.setFromAxisAngle(zAxis, (i ? -1 : 1) * CUPPED); v0.copy(point).addScaledVector(forward, -PALM_ALONG * 0.6); wrist.sub(v0).applyQuaternion(q0).add(v0); handS.premultiply(q0);
       }
+      // Reject curved/uneven seats where the actual palm skin still floats off or sinks into the rock after cupping.
+      v0.set(i ? PALM_THICK : -PALM_THICK, -0.045, 0).applyQuaternion(handS).add(wrist);
+      if (!this.world.closestSurface(v0, 0.05, probe) || probe.frame !== candidate.frame || Math.abs(probe.distance) > 0.014) return false;
       this.curlFingers(limb, i ? 1 : -1, candidate.edge);
     } else {
       orient(surface, forward, handS); wrist.copy(point).addScaledVector(surface, SOLE_THICK).addScaledVector(forward, -TOE_MIDDLE + 0.015);
+      v0.set(0, -SOLE_THICK, 0).applyQuaternion(handS).add(wrist);
+      if (!this.world.closestSurface(v0, 0.05, probe) || probe.frame !== candidate.frame || Math.abs(probe.distance) > 0.014) return false;
     }
     limb.frame = candidate.frame; limb.material = candidate.material; limb.position.copy(wrist); limb.rotation.copy(handS); limb.normal.copy(surface); limb.point.copy(point);
     if (limb.frame) { const { inverse: local } = limb.frame; limb.position.applyMatrix4(local); limb.point.applyMatrix4(local); limb.normal.transformDirection(local); limb.rotation.premultiply(q0.setFromRotationMatrix(local)); }
@@ -475,8 +480,9 @@ export class HoldPlanner {
       limb.worldNormal.copy(v1).lerp(v3, travel).normalize();
       limb.worldPosition.lerpVectors(v0, v2, travel).addScaledVector(limb.worldNormal, height);
       limb.worldRotation.copy(q2).slerp(handS, smoothstep(0.1, 0.9, t));
-      if (t > 0.1 && t < 0.85) this.clearRock(limb, height * 0.7 + 0.02);
-      if (t >= 1) { limb.state = Hold.Planted; limb.held = 0; limb.checked = 0; this.locate(limb); }
+      const clearFade = smoothstep(0.08, 0.2, t) * (1 - smoothstep(0.75, 0.92, t));
+      this.clearRock(i, limb, clearFade > 0 ? (height * 0.7 + 0.02) * clearFade : 0, t, dt);
+      if (t >= 1) { limb.state = Hold.Planted; limb.held = 0; limb.checked = 0; limb.lift.set(0, 0, 0); this.locate(limb); }
     } else if (limb.state === Hold.Free) {
       if (limb.progress < 1 && limb.weight > 0) { // back into the pose
         limb.progress = Math.min(1, limb.progress + dt / limb.duration); const t = limb.progress, e = smoothstep(0.05, 1, t);
