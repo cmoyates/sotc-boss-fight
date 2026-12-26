@@ -65,14 +65,24 @@ export default async ({ page }: CaptureContext) => {
         diffs.sort((x, y) => x - y);
         return +diffs[Math.floor(diffs.length * 0.5)]!.toFixed(2);
       };
+      const shadowToggle = (prefix: string) => {
+        const meshes = stage.pipeline.shadows.scene.children.filter((c: any) => c.material?.name?.startsWith(prefix));
+        return (on: boolean) => { for (const m of meshes) m.visible = on; };
+      };
       const out: Record<string, number> = {
         calls: stage.renderer.info.render.calls,
         triangles: stage.renderer.info.render.triangles,
         grass: ablate(() => { stage.grass.object.visible = false; }, () => { stage.grass.object.visible = true; }),
         pebbles: ablate(() => { stage.pebbles.mesh.visible = false; }, () => { stage.pebbles.mesh.visible = true; }),
       };
-      if (stage.foliage) out.foliage = ablate(() => { stage.foliage.object.visible = false; }, () => { stage.foliage.object.visible = true; });
-      if (stage.undergrowth) out.undergrowth = ablate(() => { stage.undergrowth.object.visible = false; }, () => { stage.undergrowth.object.visible = true; });
+      if (stage.foliage) {
+        const sh = (on: boolean) => { for (const c of stage.pipeline.shadows.scene.children) { const n = (c as any).material?.name ?? ''; if (n.startsWith('tree_') || n.startsWith('dead_') || n.startsWith('bush_')) c.visible = on; } };
+        out.foliage = ablate(() => { stage.foliage.object.visible = false; sh(false); }, () => { stage.foliage.object.visible = true; sh(true); });
+      }
+      if (stage.undergrowth) {
+        const sh = shadowToggle('under-');
+        out.undergrowth = ablate(() => { stage.undergrowth.object.visible = false; sh(false); }, () => { stage.undergrowth.object.visible = true; sh(true); });
+      }
       return out;
     });
     console.log('PARTS', view[0], JSON.stringify(parts));

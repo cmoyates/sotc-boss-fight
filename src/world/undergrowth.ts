@@ -50,25 +50,25 @@ interface KindSpec {
 const PLANT_SPECS: Record<'fern' | 'tuft' | 'stalk' | 'flower', KindSpec> = {
   fern: {
     variants: ['fern_b', 'fern_c', 'fern_d'], tall: 0.32,
-    switchDist: 14, fadeStart: 30, fadeEnd: 46, shadowReach: 16,
+    switchDist: 11, fadeStart: 28, fadeEnd: 44, shadowReach: 12,
     scaleMin: 0.85, scaleSpan: 0.65, scalePower: 1.0, sink: 0.03, sway: 0.24, trample: 0.70, crop: 0.25, capacity: 700,
     palette: { base: [0.056, 0.082, 0.034], tip: [0.140, 0.158, 0.058], dry: [0.215, 0.178, 0.078] },
   },
   tuft: {
     variants: ['tuft_c', 'tuft_e'], tall: 0.30,
-    switchDist: 11, fadeStart: 24, fadeEnd: 36, shadowReach: 0,
+    switchDist: 8, fadeStart: 22, fadeEnd: 34, shadowReach: 0,
     scaleMin: 0.88, scaleSpan: 0.58, scalePower: 1.0, sink: 0.025, sway: 0.36, trample: 0.85, crop: 0.15, capacity: 1400,
     palette: { base: [0.125, 0.110, 0.062], tip: [0.275, 0.228, 0.128], dry: [0.325, 0.268, 0.158] },
   },
   stalk: {
     variants: ['stalk_a', 'stalk_c'], tall: 0.35,
-    switchDist: 14, fadeStart: 32, fadeEnd: 48, shadowReach: 0,
+    switchDist: 9, fadeStart: 28, fadeEnd: 44, shadowReach: 0,
     scaleMin: 1.55, scaleSpan: 1.05, scalePower: 1.0, sink: 0.03, sway: 0.52, trample: 0.90, crop: 1.0, capacity: 1100,
     palette: { base: [0.095, 0.105, 0.052], tip: [0.215, 0.198, 0.102], dry: [0.275, 0.232, 0.128] },
   },
   flower: {
     variants: ['flower_a', 'flower_b'], tall: 0.96,
-    switchDist: 15, fadeStart: 38, fadeEnd: 58, shadowReach: 0,
+    switchDist: 11, fadeStart: 36, fadeEnd: 56, shadowReach: 0,
     scaleMin: 0.50, scaleSpan: 0.34, scalePower: 1.15, sink: 0.04, sway: 0.58, trample: 0.95, crop: 1.0, capacity: 900,
     palette: { base: [0.088, 0.110, 0.048], tip: [0.175, 0.178, 0.082], dry: [0.228, 0.198, 0.102], flower: [0.39, 0.365, 0.255] },
   },
@@ -169,7 +169,6 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   s.transmission = s.albedo * (isFlower > 0.5 ? vec3(0.95, 0.90, 0.65) : vec3(0.95, 0.93, 0.52));
   s.wrap = 0.32;
   s.sheen = 0.14 + 0.20 * wind;
-  // wetness: soak(s, world, geometric, world, s.normal)
 }
 `;
 
@@ -220,7 +219,6 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   s.normal = normalize(s.normal + (fine.rgr - 0.5) * vec3(0.55, 0.18, 0.55));
   s.roughness = mix(0.91 - 0.10 * edge, 0.32, wet * 0.8);
   s.ao = ao * mix(1.0, 0.55, seat);
-  // wetness: soak(s, world, geometric, world, s.normal)
 }
 `;
 

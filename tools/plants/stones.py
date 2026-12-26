@@ -118,19 +118,44 @@ def scree(stones):
     return result
 
 
-def upright(p):
+def upright(p, t):
     """Wood grain runs along y in the game's material, so logs and roots are stored standing and laid down by whoever places them."""
     p = p - p.mean(0)
     axis = np.linalg.svd(p[:: max(1, len(p) // 4000)], full_matrices=False)[2]
     axis[2] = np.cross(axis[0], axis[1])
-    return p @ axis.T[:, [1, 0, 2]] * [1, 1, -1]
+    u = p @ axis.T[:, [1, 0, 2]] * [1, 1, -1]
+    # Open-bottomed ground scans must keep their scanned top facing +z (which place.py maps to world up).
+    if normals(u, t)[:, 2].mean() < -0.15:
+        u = u * [-1, 1, -1]
+    return u
+
+
+def skirt(p, t, depth=0.045):
+    """Drops a short lip from open scan boundaries toward -z so roots seat into sloped ground without gaps."""
+    edges = np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]
+    keys = np.sort(edges, axis=1)
+    _, first, counts = np.unique(keys, axis=0, return_index=True, return_counts=True)
+    boundary = edges[first[counts == 1]]
+    if len(boundary) == 0:
+        return p, t
+    verts = np.unique(boundary)
+    remap = np.full(len(p), -1, np.int64)
+    remap[verts] = np.arange(len(p), len(p) + len(verts))
+    dropped = p[verts].copy()
+    dropped[:, 2] -= depth
+    a, b = boundary[:, 0], boundary[:, 1]
+    a2, b2 = remap[a], remap[b]
+    lip = np.r_[np.stack([a, a2, b2], 1), np.stack([a, b2, b], 1)]
+    return np.r_[p, dropped], np.r_[t, lip]
 
 
 def driftwood():
     parts = {}
     for name, model, scale, fine, coarse in (("log_a", "dead_tree_trunk_02", 1.0, 9000, 500), ("root_a", "single_root", 1.15, 3600, 300)):
         _, _, p, _, uv, t = next(iter(load(model)))
-        p = upright(p) * scale
+        p = upright(p, t) * scale
+        if name == "root_a":
+            p, t = skirt(p, t)
         for suffix, budget in (("", fine), ("#c", coarse)):
             q, k = reduce(p, t, budget)
             q, n, surface, k = paint(q, k, WOOD)

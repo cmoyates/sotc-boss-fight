@@ -14,8 +14,8 @@ export interface PlantPlacement { part: string; position: number[]; quaternion: 
 
 /** Distance at which a crown starts to thin, how fast, and the share of its leaves that is always left. */
 interface Kind { thinFrom: number; least: number; reach: number; shadowNear: number; farShadow: boolean }
-const TREE: Kind = { thinFrom: 9.5, least: 0.035, reach: 2000, shadowNear: 52, farShadow: true };
-const BUSH: Kind = { thinFrom: 5.0, least: 0.035, reach: 115, shadowNear: 28, farShadow: false };
+const TREE: Kind = { thinFrom: 9.5, least: 0.035, reach: 2000, shadowNear: 48, farShadow: true };
+const BUSH: Kind = { thinFrom: 5.0, least: 0.035, reach: 115, shadowNear: 24, farShadow: false };
 const KINDS: Record<string, Kind> = { tree_a: TREE, tree_b: TREE, tree_c: TREE, dead_tree: TREE, bush_a: BUSH, bush_b: BUSH, bush_c: BUSH };
 const THINNING = 1.45;
 const shareAt = (distance: number, { thinFrom, least }: Kind) => Math.max(least, Math.min(1, Math.pow(thinFrom / Math.max(distance, 0.1), THINNING)));
@@ -80,7 +80,6 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float under = step(side * (gl_FrontFacing ? 1.0 : -1.0), 0.0); tone = mix(tone, vec3(luminance(tone)) * vec3(1.35, 1.38, 1.18), 0.35 * under); // undersides are pale and grey
   s.albedo = tone * mix(vec3(1.0), picture.rgb, 0.85); s.normal = normalize(face * 0.55 + outward); s.roughness = 0.60; s.matte = 0.92;
   s.ao = mix(0.22, 1.0, vSurface.r); s.translucency = 0.85 * smoothstep(0.05, 0.6, vSurface.r); s.transmission = tone * vec3(0.92, 0.90, 0.42) * mix(vec3(1.0), picture.rgb, 0.6); s.wrap = 0.30; s.sheen = 0.06;
-  // wetness: soak(s, world, geometric, world, s.normal)
 }`;
 
 const WOOD_PARS = /* glsl */ `${INSTANCE}${TURN_GLSL} flat out vec4 vTurn; flat out float vAway; uniform vec4 uShow; // appears from..to, leaves from..to, in metres
@@ -103,8 +102,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   // Old wood bleaches to silver on the ridges and stays brown in the furrows.
   float silver = saturate(vSurface.a * 1.1 + (bark.height - 0.5) * 0.9 + (broad.b - 0.5) * 0.8 + edge * 0.3 - crevice * 0.5); vec3 c = mix(uBark, vec3(0.300, 0.278, 0.240), silver * 0.85) * mix(vec3(1.0), bark.tint, 0.8);
   float lichen = smoothstep(0.52, 0.70, broad.a + 0.35 * vSurface.b + 0.10 * ln.y); c = mix(c, vec3(0.225, 0.240, 0.165) * (0.6 + 0.8 * bark.height), lichen * 0.55);
-  c *= 1.0 - 0.55 * crevice; s.albedo = c; s.normal = normalize(turned(vTurn, normalize(ln + bark.tilt * 1.3 + (broad.rgr - 0.5) * vec3(0.35, 0.0, 0.35)))); s.roughness = 0.90; s.ao = open * mix(1.0, bark.open, 0.8) * (1.0 - 0.4 * crevice);
-  // wetness: soak(s, world, geometric, p, ln)
+  c *= 1.0 - 0.55 * crevice; s.albedo = c; s.normal = normalize(turned(vTurn, normalize(ln + bark.tilt * 1.3 + (broad.rgr - 0.5) * vec3(0.35, 0.0, 0.35)))); s.roughness = 0.90; s.matte = 0.85; s.ao = open * mix(1.0, bark.open, 0.8) * (1.0 - 0.4 * crevice);
 }`;
 const PALETTES = {
   tree: { uLeafYoung: [0.158, 0.168, 0.068], uLeafOld: [0.070, 0.086, 0.040], uLeafDry: [0.235, 0.185, 0.080] },
@@ -206,15 +204,16 @@ export class Foliage {
     if (kind.farShadow) species.shadowFar.push(new Level(coarse, casting(far, FAR_LAYER), capacity));
     if (leaves) {
       const { header } = leaves, source = leafGeometry(header, leaves.blocks), palette = bush ? PALETTES.bush : PALETTES.tree;
-      const material = (share: number, least = kind.least) => createMaterial({
-        name: `${part}-leaves`, vertexPars: LEAF_PARS, deform: LEAF_DEFORM, surface: LEAF_SURFACE, cutout: `${LEAF_CUTOUT}\nvoid cutout() { if (leafPicture().a < 0.5) discard; }`, side: DoubleSide,
+      const material = (share: number, least = kind.least, cutout = true) => createMaterial({
+        name: `${part}-leaves`, vertexPars: LEAF_PARS, deform: LEAF_DEFORM, surface: LEAF_SURFACE, cutout: cutout ? `${LEAF_CUTOUT}\nvoid cutout() { if (leafPicture().a < 0.5) discard; }` : undefined, side: DoubleSide,
         uniforms: {
           ...atlasUniforms, uTall: { value: tall }, uGrow, uReach: { value: kind.reach }, uLow: { value: header.min }, uSpan: { value: header.max.map((high, axis) => high - header.min[axis]!) }, uLongest: { value: header.longest }, uCount: { value: header.count },
           uThin: { value: [kind.thinFrom, THINNING, least, share] }, ...Object.fromEntries(Object.entries(palette).map(([name, value]) => [name, { value } as IUniform])),
         },
       });
-      const nearShare = bush ? 0.10 : 0.12, farShare = 0.05;
-      const shown = material(1), dappled = material(nearShare), massed = material(farShare, 0.03), upTo = (share: number) => Math.min(header.count, Math.ceil(header.count * share)) * 12;
+      // Opaque leaf cards in the shadow pass avoid discard so depth-only rasterization runs at full speed; fewer larger cards match the dappled mass.
+      const nearShare = bush ? 0.055 : 0.075, farShare = 0.035;
+      const shown = material(1), dappled = material(nearShare, kind.least, false), massed = material(farShare, 0.025, false), upTo = (share: number) => Math.min(header.count, Math.ceil(header.count * share)) * 12;
       for (const level of LEVELS) species.leaves.push(new Level(source, visible(shown, order + 1), capacity, upTo(shareAt(level * kind.thinFrom, kind))));
       species.shadowNear.push(new Level(source, casting(dappled, NEAR_LAYER), capacity, upTo(nearShare)));
       // The far cascades are redrawn every few frames over the whole valley: a few large leaves are enough.
@@ -226,6 +225,7 @@ export class Foliage {
   /** Sorts every plant into the level of detail for its distance and leaves out what is not in view. */
   update(camera: PerspectiveCamera, frustum: { intersectsSphere(sphere: Sphere): boolean }, dt = 0): void {
     const { elements } = camera.matrixWorld, x = elements[12]!, y = elements[13]!, z = elements[14]!;
+    const fx = -elements[8]!, fy = -elements[9]!, fz = -elements[10]!;
     for (const species of this.species) {
       if (species.growing && species.uGrow.value < 1) {
         species.uGrow.value = Math.min(1, species.uGrow.value + dt / 1.2);
@@ -234,9 +234,15 @@ export class Foliage {
       const { kind, standing, leaves, wood, shadowNear, shadowFar } = species;
       const all = [...leaves, ...wood, ...shadowNear, ...shadowFar]; for (const level of all) level.begin();
       for (const plant of standing) {
-        const distance = Math.hypot(plant.place[0]! - x, plant.place[1]! - y, plant.place[2]! - z); if (distance > kind.reach) continue;
-        if (distance < kind.shadowNear) for (const level of shadowNear) level.add(plant);
-        if (kind.farShadow && distance > 25 && distance < 520) for (const level of shadowFar) level.add(plant);
+        const dx = plant.place[0]! - x, dy = plant.place[1]! - y, dz = plant.place[2]! - z;
+        const distance = Math.hypot(dx, dy, dz); if (distance > kind.reach) continue;
+        // Skip casters that are both behind the camera and away from the sun (they can never shadow what is in view).
+        const ahead = dx * fx + dy * fy + dz * fz > -plant.radius - 14;
+        const sunward = dx * -0.60 + dy * 0.30 + dz * -0.74 > -plant.radius - 10;
+        if (ahead || sunward) {
+          if (distance < kind.shadowNear) for (const level of shadowNear) level.add(plant);
+          if (kind.farShadow && distance > 25 && distance < 360) for (const level of shadowFar) level.add(plant);
+        }
         this.sphere.center.copy(plant.middle); this.sphere.radius = plant.radius; if (!frustum.intersectsSphere(this.sphere)) continue;
         if (leaves.length) { let level = leaves.length - 1; while (level > 0 && distance < LEVELS[level]! * kind.thinFrom) level--; leaves[level]!.add(plant); }
         const change = WOOD_CHANGE * kind.thinFrom; if (distance < change * 1.2) wood[0]!.add(plant); if (distance > change) wood[1]!.add(plant);
