@@ -21,6 +21,7 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
   if (wanted('birds')) {
     const perched = (await birdsIn(0)).filter((_, k) => k % 23 === 3).slice(0, 4);
     for (const [k, i] of perched.entries()) { const p = await birdAt(i); await view(add(p, 1.1, 0.5, 1.4), p, 40); await frames(10); await shot(`${out}-perched${k}.png`); }
+    for (const [k, name] of ['clavL', 'clavR', 'head'].entries()) { const c = await bone(name); await view(add(c, 11, 9, 9), add(c, 0, 2, 0), 45); await frames(10); await shot(`${out}-colony${k}.png`); }
     const flying = (await birdsIn(3)).slice(0, 3);
     for (const [k, i] of flying.entries()) {
       const p = await birdAt(i), v = (await read<number[]>(`Array.from(w.birds.velocity).slice(${i * 3}, ${i * 3 + 3})`)).map((speed) => speed * 0.2) as [number, number, number];

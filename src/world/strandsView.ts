@@ -16,6 +16,10 @@ const COLUMNS = MAX_NODES * 2;
 const STRIP = /* glsl */ `${DEFORM_PASS}
 uniform highp sampler2D uStrands; uniform highp sampler2D uStrandsBefore;
 vec3 texelOf(int column) { ivec2 at = ivec2(column, int(aStrip.x)); return deformPass == 0 ? texelFetch(uStrands, at, 0).xyz : texelFetch(uStrandsBefore, at, 0).xyz; }
+/** Outward from the stone. Kept in the unused fourth channel of the first three width directions. */
+vec3 stoneNormal() { int row = int(aStrip.x); return deformPass == 0 ? vec3(texelFetch(uStrands, ivec2(${MAX_NODES}, row), 0).w, texelFetch(uStrands, ivec2(${MAX_NODES + 1}, row), 0).w, texelFetch(uStrands, ivec2(${MAX_NODES + 2}, row), 0).w) : vec3(texelFetch(uStrandsBefore, ivec2(${MAX_NODES}, row), 0).w, texelFetch(uStrandsBefore, ivec2(${MAX_NODES + 1}, row), 0).w, texelFetch(uStrandsBefore, ivec2(${MAX_NODES + 2}, row), 0).w); }
+/** The first hand's breadth is inside the stone, so that nothing ever starts in mid-air; after that the strips lie in front of each other. */
+vec3 rooted(float metres, float outward) { return stoneNormal() * (outward - 0.16 * (1.0 - smoothstep(0.0, 0.17, metres))); }
 /** Smooth curve through the nodes, with its direction and a width direction that does not spin. */
 void follow(float t, out vec3 centre, out vec3 tangent, out vec3 across) {
   float last = aStrip.y, at = clamp(t, 0.0, 1.0) * last; int i = int(min(floor(at), last - 1.0)), end = int(last); float f = at - float(i);
@@ -31,43 +35,59 @@ float airOn(vec3 at) { return clamp(abs(windAt(at.xz)) + length(gustAt(at.xz)), 
 const VERTEX = 'in vec4 aStrip; in vec4 aShape;';
 
 const RIBBON_DEFORM = /* glsl */ `${STRIP}
+/** How far the cloth stands off its own flat: pleats run down from the knot and die out, then only slow sags and pulls are left. */
+float drape(float v, float metres, float width, float seed) {
+  float loose = smoothstep(0.0, 0.35, metres), pleat = 0.17 * exp(-metres * 2.2) + 0.022 + 0.02 * sin(metres * 1.9 + seed * 17.0), curl = 0.11 * sin(metres * 1.15 + seed * 29.0) * loose;
+  float sag = valueNoise(vec2(metres * 3.1 + v * 0.8, seed * 61.0)) + 0.5 * valueNoise(vec2(metres * 6.3 - v * 1.7, seed * 23.0));
+  return width * (pleat * sin(v * 5.2 + seed * 6.28 + metres * 0.7) + curl * (v * v - 0.33)) + 0.045 * loose * (sag - 0.75);
+}
 void deform(inout vec3 p, inout vec3 n, float windTime) {
   float t = position.y, v = position.x, seed = aShape.w, metres = t * aStrip.z; vec3 centre, tangent, across; follow(t * aStrip.w, centre, tangent, across);
-  float air = airOn(centre), loose = smoothstep(0.0, 0.35, metres), turn = (seed - 0.5) * 2.4 * loose * t + (hash12(vec2(seed * 91.0, 3.0)) - 0.5) * 0.9 + 0.55 * air * t * sin(windTime * (1.1 + seed) - metres * 1.6 + seed * 40.0);
+  float air = airOn(centre), loose = smoothstep(0.0, 0.35, metres), turn = (seed - 0.5) * 1.9 * loose * t + (hash12(vec2(seed * 91.0, 3.0)) - 0.5) * 0.8 + 0.40 * air * t * sin(windTime * (0.9 + seed * 0.7) - metres * 1.6 + seed * 40.0);
   vec3 out_ = cross(across, tangent); float cs = cos(turn), sn = sin(turn); vec3 wide = across * cs + out_ * sn, face = out_ * cs - across * sn;
-  // Tied tight at the knot, then opening; pleats run down from the knot and die out, and old cloth keeps a slow curl.
-  float width = visibleWidth(aShape.z, centre) * mix(0.30, 1.0, smoothstep(0.02, 0.42, metres)) * (1.0 - 0.16 * t), wrinkle = seed * 6.28 + metres * 0.7;
-  float pleat = 0.30 * exp(-metres * 1.5) + 0.055 + 0.05 * sin(metres * 1.9 + seed * 17.0), curl = 0.34 * sin(metres * 1.15 + seed * 29.0 + 0.5 * air * sin(windTime * 1.7 + seed * 9.0)) * loose;
-  float fold = pleat * sin(v * 4.4 + wrinkle) + curl * (v * v - 0.33), slope = 2.0 * (pleat * 4.4 * cos(v * 4.4 + wrinkle) + curl * 2.0 * v);
-  float knot = exp(-pow((metres - 0.05) / 0.035, 2.0)); vec3 sway = (wide * 0.6 + face) * (0.10 * air * t * t * sin(windTime * (1.7 + seed * 1.3) + seed * 61.0 - metres * 2.0));
-  p = centre + across * aShape.x * (0.25 + 0.75 * loose) + out_ * aShape.y * (0.4 + 0.6 * loose) + wide * v * width * 0.5 * (1.0 + 0.8 * knot) + face * (fold * width + knot * 0.035 * (1.0 - v * v)) + sway; n = normalize(face - wide * slope * (1.0 - 0.6 * knot));
-  if (deformPass++ == 0) { vUv = vec2(v * aShape.z * 0.5, metres); vLocal = vec3(aShape.z * 0.5, aStrip.z, seed); vSurface = vec4(mix(0.50, 1.0, smoothstep(0.0, 0.5, metres)) * (0.86 + 0.14 * sin(v * 4.4 + wrinkle)), knot, 0.0, 0.0); }
+  float width = visibleWidth(aShape.z, centre), spread = width * mix(0.42, 1.0, smoothstep(0.03, 0.24, metres)), knot = exp(-pow((metres - 0.05) / 0.035, 2.0));
+  float height = drape(v, metres, width, seed), slopeAcross = (drape(v + 0.1, metres, width, seed) - height) / (0.05 * spread), slopeAlong = (drape(v, metres + 0.03, width, seed) - height) / 0.03;
+  vec3 sway = (wide * 0.5 + face) * (0.07 * air * t * t * sin(windTime * (1.3 + seed) + seed * 61.0 - metres * 1.7));
+  p = centre + across * aShape.x * (0.25 + 0.75 * loose) + rooted(metres, aShape.y) + wide * v * spread * 0.5 * (1.0 + 0.5 * knot) + face * (height + knot * 0.03 * (1.0 - v * v)) + sway; n = normalize(face - (wide * slopeAcross + tangent * slopeAlong) * (1.0 - 0.5 * knot));
+  if (deformPass++ == 0) { vUv = vec2(v * aShape.z * 0.5, metres); vLocal = vec3(aShape.z * 0.5, aStrip.z, seed); vSurface = vec4(mix(0.50, 1.0, smoothstep(0.0, 0.45, metres)) * saturate(0.88 + 2.2 * height / width), knot, 0.0, 0.0); }
 }`;
-/** Frayed edges, a torn hem that ends in threads, a few holes. Shared with the shadow pass, which has no library. */
+/** Frayed edges, a torn hem that ends in knotted threads, a few holes. Shared with the shadow pass, which has no library. */
 const RIBBON_CUT = /* glsl */ `
 float threadHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float threadNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(threadHash(i), threadHash(i + vec2(1, 0)), f.x), mix(threadHash(i + vec2(0, 1)), threadHash(i + vec2(1, 1)), f.x), f.y); }
 bool worn(vec2 at, vec3 cloth, float detail) {
-  float seed = cloth.z * 173.0, edge = cloth.x - abs(at.x), side = at.x > 0.0 ? 11.0 : 3.0, hem = cloth.y - at.y;
-  if (edge < cloth.x * 0.16 * smoothstep(0.35, 0.95, threadNoise(vec2(at.y * 7.0, seed + side))) + 0.0035 * detail * threadNoise(vec2(at.y * 240.0, seed + side))) return true;
-  float thread = floor(at.x * 420.0), torn = 0.05 + 0.22 * threadNoise(vec2(at.x * 26.0, seed)); torn -= detail * 0.10 * pow(threadHash(vec2(thread, seed)), 3.0); if (hem < torn) return true;
-  float tear = threadNoise(vec2(at.x * 17.0 + seed, at.y * 1.7 + seed)); return tear > 0.965 && at.y > 0.6;
+  float seed = cloth.z * 173.0, edge = cloth.x - abs(at.x), side = at.x > 0.0 ? 11.0 : 3.0, fromEnd = cloth.y - at.y;
+  if (edge < cloth.x * (0.10 * smoothstep(0.55, 0.95, threadNoise(vec2(at.y * 5.0, seed + side))) + 0.07 * threadNoise(vec2(at.y * 46.0, seed + side))) + 0.0035 * detail * threadNoise(vec2(at.y * 240.0, seed + side))) return true;
+  // Where the weft has gone, the warp is left hanging in twisted strings of uneven length.
+  float hem = 0.10 + 0.13 * threadNoise(vec2(at.x * 15.0, seed)) + 0.02 * threadNoise(vec2(at.x * 90.0, seed)), strings = at.x * 95.0 + 0.35 * sin(at.y * 40.0 + floor(at.x * 95.0) * 2.0), string = floor(strings);
+  if (fromEnd < hem && (abs(fract(strings) - 0.5) > 0.27 || hem - fromEnd > 0.03 + 0.10 * threadHash(vec2(string, seed)))) return true;
+  float tear = threadNoise(vec2(at.x * 21.0 + seed, at.y * 2.3 + seed)); return tear > 0.955 && at.y > 0.5;
 }`;
 const RIBBON_SURFACE = /* glsl */ `${RIBBON_CUT}
-uniform vec3 uRibbon;
+uniform vec3 uRibbon; uniform vec3 uRibbonGroove;
+vec3 bumped(vec3 n, vec3 world, float height) {
+  vec3 alongX = dFdx(world), alongY = dFdy(world), a = cross(alongY, n), b = cross(n, alongX); float area = dot(alongX, a);
+  return normalize(abs(area) * n - sign(area) * (dFdx(height) * a + dFdy(height) * b));
+}
+/** Soft creases left by years of folding, wetting and drying: ridges at a slant, sharper than the sags in the mesh. */
+float creases(vec2 at, float seed) {
+  float a = 1.0 - abs(valueNoise(vec2(at.x * 9.0 + at.y * 5.0, at.y * 6.5 - at.x * 4.0) + seed * 40.0) * 2.0 - 1.0), b = 1.0 - abs(valueNoise(vec2(at.x * 19.0 - at.y * 11.0, at.y * 17.0) + seed * 90.0) * 2.0 - 1.0);
+  return 0.013 * a * a * a + 0.005 * b * b;
+}
 void surface(inout Surface s, vec3 world, vec3 view) {
-  vec2 threads = vUv * 400.0; float fine = 1.0 - smoothstep(0.25, 0.7, max(fwidth(threads.x), fwidth(threads.y))), away = distance(world, uCameraPosition), near = 1.0 - smoothstep(9.0, 30.0, away); if (worn(vUv, vLocal, fine)) discard;
+  vec2 threads = vUv * vec2(230.0, 190.0); float fine = 1.0 - smoothstep(0.30, 0.9, max(fwidth(threads.x), fwidth(threads.y))), away = distance(world, uCameraPosition), near = 1.0 - smoothstep(9.0, 30.0, away); if (worn(vUv, vLocal, fine)) discard;
   float seed = vLocal.z, edge = vLocal.x - abs(vUv.x), remain = vLocal.y - vUv.y; vec2 cell = fract(threads), over = sin(cell * PI); float checker = mod(floor(threads.x) + floor(threads.y), 2.0), weft = mix(over.x * (0.5 + 0.5 * over.y), over.y * (0.5 + 0.5 * over.x), checker);
-  vec4 age = texture(uDetail, vUv * vec2(1.1, 0.42) + seed * 7.3), crease = texture(uDetail, vUv * vec2(3.1, 1.3) + seed * 3.1), slub = texture(uDetail, vUv * vec2(26.0, 3.0) + seed);
-  // The Ringer's own vermilion, with the same cloth response, only older: bleached in patches, dark where rain and hands have been.
-  vec3 cloth = uRibbon * vec3(0.66, 0.46, 0.44) * (0.70 + 0.46 * age.b) * mix(1.0, 0.56 + 0.56 * weft, fine) * mix(1.0, 0.82 + 0.36 * slub.b, near);
-  cloth = mix(cloth, cloth * vec3(0.66, 0.52, 0.46), smoothstep(0.50, 0.72, age.a) * 0.6); cloth = mix(cloth, mix(cloth, vec3(0.42, 0.155, 0.095), 0.5), smoothstep(0.52, 0.74, texture(uDetail, vUv * vec2(0.6, 0.23) + seed * 13.7).a) * 0.7);
-  cloth *= mix(1.0, 0.50, smoothstep(0.55, 0.05, remain) * (0.45 + 0.55 * age.b)); cloth *= mix(0.72, 1.0, smoothstep(0.0, 0.010, edge));
-  // A woven border and a row of lozenges, in thread that was once gold and has mostly gone.
-  float lozenge = abs(fract((vUv.y + seed) * 3.2) - 0.5) / 3.2 + abs(vUv.x), border = smoothstep(0.0022, 0.0012, abs(edge - vLocal.x * 0.24)), motif = smoothstep(0.0026, 0.0012, abs(lozenge - vLocal.x * 0.42)); float gold = max(border, motif) * smoothstep(0.42, 0.60, crease.b) * near * smoothstep(0.25, 0.6, vUv.y) * step(0.055, vLocal.x);
-  s.albedo = mix(cloth, vec3(0.40, 0.235, 0.085), gold * 0.75); s.roughness = 0.94; s.sheen = 0.45; s.wrap = 0.10; s.ao = vSurface.r * (0.80 + 0.28 * crease.b);
-  s.translucency = 0.42 * (1.0 - 0.7 * vSurface.g); s.transmission = vec3(0.62, 0.062, 0.016) * (0.55 + 0.6 * age.b) * mix(1.0, 0.7 + 0.5 * weft, fine);
-  s.normal = normalize(s.normal + (crease.rgr - 0.5) * 0.55 + (slub.rgr - 0.5) * 0.22 * near + vec3(cell.x - 0.5, cell.y - 0.5, 0.0) * 0.30 * fine);
+  vec4 age = texture(uDetail, vUv * vec2(1.1, 0.42) + seed * 7.3), slub = texture(uDetail, vUv * vec2(2.2, 19.0) + seed), stain = texture(uDetail, vUv * vec2(0.6, 0.23) + seed * 13.7); float crease = creases(vUv, seed);
+  // The Ringer's own vermilion and its darker groove colour, only older: hand-woven bands, uneven thread, dark where rain and hands have been.
+  float beat = vUv.y + 0.012 * (valueNoise(vec2(vUv.x * 14.0, vUv.y * 3.0 + seed * 9.0)) - 0.5), period = 0.46 + 0.5 * fract(seed * 7.0), from = abs(fract(beat / period + seed) - 0.5) * period, band = smoothstep(0.034, 0.029, from) + smoothstep(0.007, 0.004, abs(from - 0.052)) + 0.8 * smoothstep(0.005, 0.003, abs(from - 0.074));
+  vec3 cloth = mix(uRibbon, uRibbonGroove, saturate(band) * 0.72 + 0.20 * (1.0 - age.b)) * vec3(0.66, 0.42, 0.38) * (0.50 + 0.40 * age.b) * mix(1.0, 0.50 + 0.66 * weft, fine) * mix(1.0, 0.74 + 0.52 * slub.b, near);
+  cloth = mix(cloth, cloth * vec3(0.60, 0.50, 0.46), smoothstep(0.48, 0.72, age.a) * 0.7); cloth = mix(cloth, mix(cloth, vec3(0.30, 0.115, 0.070), 0.5), smoothstep(0.52, 0.74, stain.a) * 0.6);
+  cloth *= mix(1.0, 0.45, smoothstep(0.70, 0.05, remain) * (0.4 + 0.6 * age.b)); cloth *= mix(0.66, 1.0, smoothstep(0.0, 0.012, edge)); cloth *= 0.78 + 26.0 * crease;
+  // A row of lozenges in thread that was once gold and has mostly gone.
+  float lozenge = abs(fract(vUv.y / period + seed + 0.5) - 0.5) * period + abs(vUv.x), motif = smoothstep(0.0085, 0.0060, abs(lozenge - vLocal.x * 0.50)) + smoothstep(0.016, 0.013, lozenge); float gold = saturate(motif) * smoothstep(0.44, 0.58, 0.5 * slub.b + 0.5 * stain.b + 0.22 * (valueNoise(vUv * 130.0) - 0.5)) * near * smoothstep(0.25, 0.6, vUv.y) * step(0.055, vLocal.x);
+  s.albedo = mix(cloth, vec3(0.30, 0.165, 0.055), gold * 0.8); s.roughness = 0.97; s.sheen = 0.14; s.wrap = 0.06; s.ao = vSurface.r * (0.70 + 24.0 * crease);
+  s.translucency = 0.24 * (1.0 - 0.8 * vSurface.g) * (1.0 - 0.6 * saturate(band)); s.transmission = vec3(0.62, 0.062, 0.016) * (0.45 + 0.6 * age.b) * mix(1.0, 0.6 + 0.6 * weft, fine);
+  s.normal = normalize(bumped(s.normal, world, crease * near + 0.0011 * weft * fine) + (slub.rgr - 0.5) * 0.20 * near);
 }`;
 
 const ROOT_DEFORM = /* glsl */ `${STRIP}
@@ -77,7 +97,7 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   float radius = 0.5 * visibleWidth(aShape.z * mix(1.0, 0.16, pow(t, 0.8)), centre) * knuckle * lobe * flare; vec3 around = across * cos(angle) + out_ * sin(angle);
   // Rootlets wind round the main root and wander off it lower down; none of them hangs perfectly straight.
   float wind_ = seed * 6.28 + metres * (1.5 + seed), stray = length(aShape.xy) * (0.6 + 1.6 * t); vec3 gnarl = across * (valueNoise(vec2(metres * 1.1, seed * 77.0)) - 0.5) + out_ * (valueNoise(vec2(metres * 1.3 + 9.0, seed * 41.0)) - 0.5);
-  p = centre + (across * cos(wind_) + out_ * sin(wind_)) * stray + gnarl * 0.22 * smoothstep(0.0, 0.6, metres) + around * radius; n = around;
+  p = centre + (across * cos(wind_) + out_ * sin(wind_)) * stray + gnarl * 0.22 * smoothstep(0.0, 0.6, metres) + rooted(metres, 0.0) + around * radius; n = around;
   if (deformPass++ == 0) { vUv = vec2(position.x, metres); vLocal = vec3(radius, aStrip.z, seed); vSurface = vec4(mix(0.45, 1.0, smoothstep(0.0, 0.4, metres)), sin(angle * 3.0 + metres * 1.3 + seed * 20.0), t, 0.0); }
 }`;
 const ROOT_SURFACE = /* glsl */ `
@@ -94,7 +114,7 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   float angle = seed * 6.28; vec3 wide = across * cos(angle) + out_ * sin(angle), face = out_ * cos(angle) - across * sin(angle), eye = uCameraPosition - centre; if (dot(face, eye) < 0.0) face = -face;
   // A curtain at the top that gathers into wisps lower down.
   float gather = mix(1.0, 0.30, smoothstep(0.1, 1.0, t)), wander = 0.06 * sin(metres * 6.0 + seed * 40.0) + 0.05 * air * t * sin(windTime * (2.3 + seed * 1.5) - metres * 3.0 + seed * 50.0), width = visibleWidth(aShape.z, centre) * (0.55 + 0.45 * sin(PI * min(1.0, t * 1.3 + 0.2))) * (1.0 - 0.75 * t * t);
-  p = centre + across * (aShape.x * gather + wander) + out_ * (aShape.y * gather + wander * 0.6) + wide * v * width * 0.5; n = normalize(face + wide * v * 0.7 + vec3(0.0, 0.25, 0.0));
+  p = centre + across * (aShape.x * gather + wander) + rooted(metres, aShape.y) + out_ * wander * 0.6 + wide * v * width * 0.5; n = normalize(face + wide * v * 0.7 + vec3(0.0, 0.25, 0.0));
   if (deformPass++ == 0) { vUv = vec2(v, metres); vLocal = vec3(aShape.z, aStrip.z, seed); vSurface = vec4(mix(0.42, 1.0, smoothstep(0.0, 0.5, t)), t, 0.0, 0.0); }
 }`;
 const MOSS_CUT = /* glsl */ `
@@ -103,8 +123,8 @@ float wispWave(float y, float seed, float k) { return 0.30 * sin(y * (9.0 + k * 
 float wisps(vec2 at, vec3 strip) {
   float cover = 0.0, t = at.y / strip.y;
   for (int i = 0; i < 5; i++) {
-    float k = float(i), line = (k - 2.0) * 0.40 + wispWave(at.y, strip.z + k * 0.17, k), reach = 0.55 + 0.45 * fract(strip.z * 47.0 + k * 0.37), thick = 0.105 * (1.0 - smoothstep(reach * 0.6, reach, t)); if (t > reach) continue;
-    float hairs = 0.16 * abs(fract(at.y * 38.0 + k * 0.4 + (at.x - line) * 1.6) - 0.5) * (1.0 - t); cover = max(cover, step(abs(at.x - line), thick * (0.55 + 0.45 * sin(at.y * 61.0 + k * 3.0)) + hairs));
+    float k = float(i), line = (k - 2.0) * 0.40 + wispWave(at.y, strip.z + k * 0.17, k), reach = 0.55 + 0.45 * fract(strip.z * 47.0 + k * 0.37), thick = 0.15 * (1.0 - smoothstep(reach * 0.6, reach, t)); if (t > reach) continue;
+    float hairs = 0.24 * abs(fract(at.y * 38.0 + k * 0.4 + (at.x - line) * 1.6) - 0.5) * (1.0 - t); cover = max(cover, step(abs(at.x - line), thick * (0.55 + 0.45 * sin(at.y * 61.0 + k * 3.0)) + hairs));
   }
   return cover;
 }`;
@@ -128,7 +148,7 @@ function stripGeometry(rows: number, columns: number, round: boolean, capacity: 
 
 interface Look { deform: string; surface: string; cutout?: string; round: boolean; near: [rows: number, columns: number]; far: [rows: number, columns: number]; nearReach: number; farReach: number; uniforms?: Record<string, IUniform> }
 const LOOKS: Record<StrandKind, Look> = {
-  ribbon: { deform: RIBBON_DEFORM, surface: RIBBON_SURFACE, cutout: `${RIBBON_CUT}\nvoid cutout() { if (worn(vUv, vLocal, 0.0)) discard; }`, round: false, near: [40, 8], far: [12, 2], nearReach: 26, farReach: Infinity, uniforms: { uRibbon: { value: PALETTE.ribbonTip } } },
+  ribbon: { deform: RIBBON_DEFORM, surface: RIBBON_SURFACE, cutout: `${RIBBON_CUT}\nvoid cutout() { if (worn(vUv, vLocal, 0.0)) discard; }`, round: false, near: [48, 10], far: [12, 2], nearReach: 26, farReach: Infinity, uniforms: { uRibbon: { value: PALETTE.ribbonTip }, uRibbonGroove: { value: PALETTE.vermilionGroove } } },
   rope: { deform: ROOT_DEFORM, surface: ROOT_SURFACE, round: true, near: [30, 9], far: [11, 4], nearReach: 24, farReach: Infinity },
   moss: { deform: MOSS_DEFORM, surface: MOSS_SURFACE, cutout: `${MOSS_CUT}\nvoid cutout() { if (wisps(vUv, vLocal) < 0.5) discard; }`, round: false, near: [12, 2], far: [5, 1], nearReach: 16, farReach: 170 },
 };
@@ -145,7 +165,7 @@ function dress(strands: Strands, s: number, random: Random, out: number[]): void
   } else if (type === StrandType.rope) {
     strip(1, 0, 0, width * 1.5);
     for (let i = random.integer(2, 4); i > 0; i--) { const angle = random.range(0, 6.28); strip(random.range(0.3, 0.9), Math.cos(angle) * width * 0.8, Math.sin(angle) * width * 0.8, width * random.range(0.25, 0.6)); }
-  } else for (let i = Math.round(9 + width * 26); i > 0; i--) strip(random.range(0.3, 1), random.range(-0.75, 0.75) * width * 1.3, random.range(-0.04, 0.12), random.range(0.07, 0.15));
+  } else for (let i = Math.round(14 + width * 40); i > 0; i--) strip(random.range(0.4, 1), random.range(-0.75, 0.75) * width * 1.3, random.range(-0.02, 0.12), random.range(0.09, 0.18));
 }
 
 const normal = new Vector3(), side = new Vector3();
@@ -200,7 +220,7 @@ export class StrandsView {
       for (let i = 0; i < MAX_NODES; i++) {
         const a = to + Math.max(0, Math.min(i, nodes - 1) - 1) * 4, b = to + Math.min(nodes - 1, i + 1) * 4, x = out[b]! - out[a]!, y = out[b + 1]! - out[a + 1]!, z = out[b + 2]! - out[a + 2]!, along = (side.x * x + side.y * y + side.z * z) / (x * x + y * y + z * z + 1e-9);
         const sx = side.x - x * along, sy = side.y - y * along, sz = side.z - z * along, length = Math.sqrt(sx * sx + sy * sy + sz * sz); if (length > 0.05) side.set(sx / length, sy / length, sz / length);
-        const q = to + (MAX_NODES + i) * 4; out[q] = side.x; out[q + 1] = side.y; out[q + 2] = side.z;
+        const q = to + (MAX_NODES + i) * 4; out[q] = side.x; out[q + 1] = side.y; out[q + 2] = side.z; if (i < 3) out[q + 3] = normal.getComponent(i);
       }
     }
     this.textures[0].needsUpdate = true;

@@ -39,8 +39,8 @@ export class Wildlife {
     const sits = (roost: Roost): boolean => snapRoosts([roost], physics) === 1 && roost.normal.y > 0.55;
     this.roosts = createFixedRoosts(fixedRoosts).filter(sits);
     // Many places turn out to be a gap or the underside of something, so they are sought in several rounds.
-    for (let round = 0; round < 8 && this.roosts.length < ROOSTS; round++) for (const roost of createCreatureRoosts(frame, random)) {
-      if (this.roosts.length < ROOSTS && sits(roost) && !this.roosts.some((other) => other.frame === roost.frame && other.point.distanceTo(roost.point) < 0.8)) this.roosts.push(roost);
+    for (let round = 0; round < 14 && this.roosts.length < ROOSTS; round++) for (const roost of createCreatureRoosts(frame, random)) {
+      if (this.roosts.length < ROOSTS && sits(roost) && (round > 11 || this.hasView(roost)) && !this.roosts.some((other) => other.frame === roost.frame && other.point.distanceTo(roost.point) < 0.8)) this.roosts.push(roost);
     }
     // The body is open work: a strand that finds no stone where it was meant to hang is left out, and another takes its place.
     const found = createCreatureStrands(frame, Math.round(CREATURE_STRANDS * 1.4), random).filter((spec) => snapStrands([spec], physics) === 1), step = Math.max(1, found.length / CREATURE_STRANDS);
@@ -53,6 +53,17 @@ export class Wildlife {
     events.on('creature/stayDrawn', () => { this.loosened = true; }); events.on('world/structureBreak', () => { this.loosened = true; });
     // The silence may be skipped in development; whatever comes after it is just as empty.
     events.on('game/stage', ({ stage }) => { if (stage === 'choice') { this.birds.silence(); this.critters.silence(); } });
+  }
+
+  /** Birds like an open sky above them and an edge to drop from; in the middle of the deep moss they could not be seen either. */
+  private hasView({ point, normal, frame }: Roost): boolean {
+    const { physics } = this.stage, foot = origin.copy(point).addScaledVector(normal, 0.3).applyMatrix4(frame!.matrix).clone();
+    if (physics.raycast(foot, direction.set(0, 1, 0), 7, hit)) return false;
+    for (let side = 0; side < 6; side++) {
+      const angle = (side / 6) * Math.PI * 2; origin.set(foot.x + Math.cos(angle) * 0.6, foot.y + 0.4, foot.z + Math.sin(angle) * 0.6);
+      if (!physics.raycast(origin, direction.set(0, -1, 0), 1.6, hit)) return true;
+    }
+    return false;
   }
 
   /** Pilgrims' ribbons at the height of raised arms, roots and moss far above them. */

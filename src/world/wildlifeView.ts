@@ -51,8 +51,8 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
 const BIRD_SURFACE = /* glsl */ `
 void surface(inout Surface s, vec3 world, vec3 view) {
   float part = vSurface.y, trait = vSurface.z, away = distance(world, uCameraPosition), near = 1.0 - smoothstep(6.0, 22.0, away); vec3 p = vLocal;
-  vec3 white = mix(vec3(0.74, 0.715, 0.66), vec3(0.80, 0.79, 0.765), trait), ash = mix(vec3(0.50, 0.505, 0.51), vec3(0.60, 0.595, 0.58), trait);
-  s.roughness = 0.82; s.wrap = 0.22; s.sheen = 0.25; s.albedo = white; s.translucency = 0.12; s.transmission = vec3(0.7, 0.58, 0.4);
+  vec3 white = mix(vec3(0.60, 0.575, 0.525), vec3(0.68, 0.67, 0.645), trait), ash = mix(vec3(0.33, 0.335, 0.345), vec3(0.43, 0.43, 0.425), trait);
+  s.roughness = 0.90; s.wrap = 0.16; s.sheen = 0.12; s.albedo = white; s.translucency = 0.12; s.transmission = vec3(0.7, 0.58, 0.4);
   float barb = texture(uDetail, vec2(p.x + p.y, p.z * 0.35) * 9.0).b - 0.5;
   if (part == 1.0) {
     float span = vUv.x, chord = vUv.y, top = gl_FrontFacing ? 1.0 : 0.0; // flight feathers behind, rows of coverts in front
@@ -64,9 +64,12 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   else if (part == 3.0) s.albedo = vec3(0.20, 0.13, 0.075);
   else {
     s.ao = 0.72 + 0.28 * smoothstep(-0.07, 0.03, p.y);
-    float bill = smoothstep(0.226, 0.232, p.z), eye = length(vec3(abs(p.x) - 0.0335, p.yz - vec2(0.064, 0.199)));
+    float bill = smoothstep(0.226, 0.232, p.z), eye = abs(p.x) > 0.010 ? length(p.yz - vec2(0.064, 0.199)) : 1.0;
     s.albedo = mix(s.albedo, mix(vec3(0.36, 0.215, 0.07), vec3(0.05, 0.045, 0.04), smoothstep(0.285, 0.30, p.z)), bill); s.roughness = mix(s.roughness, 0.45, bill);
-    s.albedo = mix(s.albedo, vec3(0.10, 0.095, 0.09), 0.5 * smoothstep(0.016, 0.006, eye)); if (eye < 0.0062) { s.albedo = vec3(0.012); s.roughness = 0.12; }
+    s.albedo = mix(s.albedo, vec3(0.10, 0.095, 0.09), 0.55 * smoothstep(0.017, 0.007, eye));
+    // Small overlapping feathers, finer towards the head, and a grey mantle over the back.
+    float scale = mix(62.0, 105.0, smoothstep(0.05, 0.17, p.z)), rank = p.z * scale + barb, about = atan(p.x, p.y - 0.01) * 5.5 + 0.5 * floor(mod(rank, 2.0)); vec2 scallop = vec2(fract(about) - 0.5, fract(rank)); float lap = smoothstep(0.30, 0.0, scallop.y - 1.3 * scallop.x * scallop.x);
+    s.albedo = mix(s.albedo, ash, (1.0 - bill) * smoothstep(0.02, 0.055, p.y) * smoothstep(0.10, 0.03, p.z)); s.albedo *= 1.0 - 0.20 * lap * near * (1.0 - smoothstep(0.10, 0.165, p.z)); s.normal = normalize(s.normal + vec3(0.0, 0.0, 0.22 * (scallop.y - 0.5)) * near * (1.0 - smoothstep(0.10, 0.165, p.z))); s.translucency *= 1.0 - bill; if (eye < 0.0074) { s.translucency = 0.0; s.albedo = vec3(0.012); s.roughness = 0.12; }
   }
   s.albedo *= 1.0 + 0.30 * barb * near;
 }`;
