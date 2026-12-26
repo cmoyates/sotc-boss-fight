@@ -66,6 +66,8 @@ export interface TollCameraRig extends CameraRig {
   updatePhoto(dt: number, input: InputFrame, aux?: PhotoAuxInput): void;
   setAspect(aspect: number): void;
   reset(player: PlayerView, creature?: CreatureView, initialYaw?: number, initialPitch?: number): void;
+  /** What the story turns to, 0 weight for nothing. The view drifts there while the look stick rests. */
+  readonly regard: { yaw: number; pitch: number; weight: number };
   readonly debugState: CameraDebugState;
   dispose(): void;
 }
@@ -83,6 +85,8 @@ const MAX_RESCUE_RATE = 2.3; // rad/s, only while the climber cannot be seen at 
 const MIN_PITCH_RAD = -64 * DEG2RAD;
 const MAX_PITCH_NORMAL_RAD = 72 * DEG2RAD;
 const MAX_PITCH_UNDER_RAD = 85 * DEG2RAD;
+/** rad/s, how fast the view may be led towards something in the story. */
+const REGARD_RATE = 0.42;
 const FIXED_SUBSTEP = 1 / 120;
 
 const LIMB_BONES = ['footL', 'footR', 'handL', 'handR'] as const;
@@ -135,6 +139,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
   // Idle timer & auto-help state
   let timeSinceLookInput = 0;
+  const regard = { yaw: 0, pitch: 0, weight: 0 };
   let autoHelpBlend = 0;
   let highAltitudeClock = 0;
   let calmTime = 0;
@@ -499,7 +504,14 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     // --- 3b. Standpoint: while on the creature, drift to a side from which the climber can be seen ---
     // A mouse is always in hand, so it gets a longer grace and help only when the Ringer is hidden.
     const mouse = activeDevice !== 'gamepad';
-    if ((onCreature || (airborne && creatureHorizDist < 24)) && !input.focus && cfg.autoAlign !== 'off') {
+    const regarding = regard.weight > 0.01 && cfg.autoAlign !== 'off' && !input.focus && !hasManualLook ? regard.weight * smoothstep(1.4, 3.4, timeSinceLookInput) : 0;
+    if (regarding > 0) {
+      // Something the whole valley turns to. Slow, like a head that is raised, and gone at the first touch of the look stick.
+      const pace = REGARD_RATE * regarding * dt, yawLeft = shortestAngleDelta(orbitYaw, regard.yaw), pitchLeft = regard.pitch - orbitPitch;
+      orbitYaw = wrapAngle(orbitYaw + clamp(yawLeft * 1.1 * dt * regarding, -pace, pace));
+      orbitPitch = clamp(orbitPitch + clamp(pitchLeft * 0.9 * dt * regarding, -pace * 0.5, pace * 0.5), MIN_PITCH_RAD, maxPitch);
+    }
+    if (regarding === 0 && (onCreature || (airborne && creatureHorizDist < 24)) && !input.focus && cfg.autoAlign !== 'off') {
       standpoint.update(dt, world, pivot, orbitYaw, orbitPitch, distSpring.value, outward, isClimbing);
       const patience = mouse ? 1.2 : lerp(1.1, 0.4, standpoint.blocked);
       if (timeSinceLookInput > patience && (!mouse || standpoint.blocked > 0.5)) {
@@ -853,6 +865,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       return photoMode ? 1 : playerFade;
     },
 
+    regard,
     get fadedCreatureParts(): ReadonlyArray<string> {
       return fadedCreatureParts;
     },

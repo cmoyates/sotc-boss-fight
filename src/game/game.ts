@@ -7,7 +7,7 @@ import { windState } from '../core/wind';
 import { createCreature, type Creature } from '../creature';
 import type { Obstacle } from '../creature/gait';
 import { createEmptyInputFrame, createHaptics, createInput } from '../input';
-import { globals } from '../render/globals';
+import { globals, MOON_DIRECTION } from '../render/globals';
 import { createPlayer, type Player } from '../player';
 import { createPauseMenu, createSettings, type QualityPreset } from '../ui';
 import { showTitleCard } from '../ui/titleCard';
@@ -84,6 +84,8 @@ export class Game {
     this.practice = options.practiceStay ? new PracticeStay(options.practiceStay, this.creature, this.particles) : null;
     this.encounter = new Encounter(this.events, this.creature, this.player, this.creatureVisual, pipeline, options.places, this.practice, this.ruin);
     this.encounter.onTitle = (eyeOpen) => { const card = showTitleCard(eyeOpen); remember(eyeOpen ? 'leave' : 'remain'); setTimeout(() => card.hide(), 8500); };
+    const head = new Vector3(), moonHit: SurfaceHit = { point: new Vector3(), normal: new Vector3(), distance: 0, material: 'stone', grip: 0, frame: null };
+    this.encounter.seesMoon = (feet) => { head.copy(feet).y += 1.9; return !physics.raycast(head, MOON_DIRECTION, 500, moonHit); };
     this.wildlife = new Wildlife(this.events, this.stage, this.creature, this.player);
     this.menu = createPauseMenu({ settings: this.settings, onResume: () => this.setPaused(false), onRestart: () => location.reload() });
     this.input.onPause(() => this.setPaused(!this.paused)); this.input.onDeviceChange((device) => this.menu.setDevice(device));
@@ -158,6 +160,7 @@ export class Game {
     const alpha = this.accumulator / FIXED_STEP;
     this.creature.render(alpha, dt); this.player.render(alpha, dt);
     const { lookX, lookY } = this.lookInput; Object.assign(this.lookInput, this.frameInput); this.lookInput.lookX = lookX; this.lookInput.lookY = lookY;
+    this.rig.regard.yaw = Math.atan2(-MOON_DIRECTION.x, -MOON_DIRECTION.z); this.rig.regard.pitch = Math.asin(MOON_DIRECTION.y) * 0.62; this.rig.regard.weight = this.encounter.regard;
     if (this.rig.photoMode) this.rig.updatePhoto(realDelta, this.lookInput); else if (dt > 0) this.rig.update(dt, this.lookInput, this.player.view, this.creature.view);
     this.lookInput.lookX = this.lookInput.lookY = 0;
     this.encounter.render(dt, this.stage.pipeline.sky);

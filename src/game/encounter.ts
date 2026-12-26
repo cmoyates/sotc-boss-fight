@@ -26,6 +26,9 @@ const PLATES: Record<string, string> = { knee: 'plate_shin', shoulder: 'plate_ba
 
 export interface Places { spawn: Vector3; spawnYaw: number }
 
+/** Seconds from the moment the eye is in sight until it is open, and how long it waits in the silence to be seen. */
+const EYE_OPENS = 20, PATIENCE_OF_THE_EYE = 62;
+
 /**
  * The arc of the encounter. It never scripts the creature: it hands the player the stays, watches what has been drawn,
  * and turns the sky, the wind and the light to match. Everything here is a function of the drawn stays and of time.
@@ -122,7 +125,12 @@ export class Encounter {
       this.pelvisHeight = height;
       if (offered !== this.tongueOffered || this.stageTime < 0.1) this.player.setStays(this.available());
     }
-    if (this.stage === 'silence' && this.stageTime > 46) this.enter('choice');
+    if (this.stage === 'silence') {
+      // The eye waits until it can be seen. The body it belonged to may stand in the way, and then the light behind it is all there is, for a while.
+      if (this.watched > 1.2 || this.stageTime > PATIENCE_OF_THE_EYE) this.opening += dt;
+      else if (this.stageTime > 20) this.watched = this.seesMoon(position) ? this.watched + dt : 0;
+      if (this.opening > EYE_OPENS + 2) this.enter('choice');
+    }
     const pressed = input.interact && !this.interactWasDown; this.interactWasDown = input.interact; this.sinceStrike += dt;
     if (this.stage === 'choice' || this.stage === 'remain') {
       this.bell.setFromMatrixPosition(view.boneMatrix('bell'));
@@ -154,6 +162,11 @@ export class Encounter {
     }
     if (time > until) this.finished = true;
   }
+  /** Whether nothing stands between a head at this place and the moon. Set by the game. */
+  seesMoon: (feet: Vector3) => boolean = () => true;
+  private watched = 0; private opening = 0;
+  /** How much the opening of the eye asks to be looked at: it starts before the lids part, so that nobody has their back to it. */
+  get regard(): number { return this.stage === 'silence' ? smooth(0, 1.5, this.opening) : this.stage === 'choice' ? 1 - smooth(5, 10, this.stageTime) : 0; }
   private titled = false;
   onTitle: ((eyeOpen: boolean) => void) | null = null;
 
@@ -169,7 +182,7 @@ export class Encounter {
     windState.strength = ease(windState.strength, wind, over ? 1.6 : 0.9, dt);
     sky.cloudSpeed = this.weather.state.fall * Math.max(-1, Math.min(1, windState.strength * 1.1));
     const reopening = this.strikes > LULL.length ? 0 : 0.62 * smooth(0, PATIENCE, this.sinceStrike - (LULL[this.strikes - 1] ?? 0));
-    const opening = this.stage === 'silence' ? smooth(27, 45, t) : this.stage === 'choice' || this.stage === 'leave' ? 1 : 0;
+    const opening = this.stage === 'silence' ? smooth(4, EYE_OPENS, this.opening) : this.stage === 'choice' || this.stage === 'leave' ? 1 : 0;
     if (this.stage === 'choice' || this.stage === 'leave') this.moon = ease(this.moon, 1, 0.7, dt);
     else if (this.stage === 'remain') this.moon = this.sinceStrike < 3 ? this.moon : ease(this.moon, reopening, 0.55, dt);
     else this.moon = opening;

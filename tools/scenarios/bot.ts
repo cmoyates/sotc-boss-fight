@@ -45,6 +45,11 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
     const shaking = player.controller.shaken > 0.25; bot.alarm = shaking === bot.tense ? 0 : bot.alarm + dt;
     if (bot.alarm > reaction) { bot.tense = shaking; bot.alarm = 0; }
     const calm = !brace || !bot.tense;
+    // In the silence there is nothing to do but to walk out from under the body. Whoever has the eye before them stands still.
+    if (encounter.stage === 'silence' && encounter.stageTime > 9) {
+      if (encounter.regard === 0) { const { spawn } = game.options.places; walkTo(spawn, 6); if (bot.stuck > 1) input.jump = Math.floor(game.time * 2) % 2 === 0; progress(p.distanceTo(spawn), dt); }
+      return;
+    }
     if (encounter.stage === 'choice' || encounter.stage === 'remain') {
       if (ending === 'leave') { walkTo(game.options.places.spawn, 6); if (bot.stuck > 1) { input.jump = Math.floor(game.time * 2) % 2 === 0; input.grip = true; } }
       else { foot.setFromMatrixPosition(creature.view.boneMatrix('bell')); const flat = Math.hypot(foot.x - p.x, foot.z - p.z); if (flat > 7) walkTo(foot, 14); else input.interact = game.time % 1 < 0.2; }
