@@ -1,5 +1,6 @@
 /** Dresses the Ringer in the game's own materials: woven cloth that glows when backlit, shadows, and motion vectors. */
 import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, Vector3, type BufferGeometry, type Material, type Mesh } from 'three';
+import { KEEP_OUT_OF_LENS } from '../render/cutaway';
 import type { Scans } from '../render/scans';
 import type { PhysicsWorld } from '../contracts';
 import { dressMantle } from './ringer/mantle';
@@ -14,9 +15,7 @@ import { NEAR_LAYER, type Shadows } from '../render/shadows';
 const WEAVE = /* glsl */ `
 float weaveFade(vec2 threads) { return 1.0 - smoothstep(0.25, 0.7, max(fwidth(threads.x), fwidth(threads.y))); }
 float weave(vec2 threads) { vec2 cell = fract(threads), over = sin(cell * PI); float checker = mod(floor(threads.x) + floor(threads.y), 2.0); return mix(over.x * (0.55 + 0.45 * over.y), over.y * (0.55 + 0.45 * over.x), checker); }
-/** The figure dissolves when the lens is pushed into it. */
-void keepOutOfLens(vec3 world) { if (distance(uCameraPosition, world) < 0.30 + 0.35 * ditherNoise(gl_FragCoord.xy)) discard; }
-`;
+${KEEP_OUT_OF_LENS}`;
 const BODY = /* glsl */ `${WEAVE}
 void surface(inout Surface s, vec3 world, vec3 view) {
   keepOutOfLens(world);

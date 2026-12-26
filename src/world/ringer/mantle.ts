@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Mesh, RGBAFormat } from 'three';
 import type { PhysicsWorld } from '../../contracts';
+import { KEEP_OUT_OF_LENS } from '../../render/cutaway';
 import type { Player } from '../../player';
 import { createMaterial, trackMotion } from '../../render/materials';
 import { NEAR_LAYER, type Shadows } from '../../render/shadows';
@@ -56,9 +57,9 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   deformPass++;
 }`;
 
-const WOOL = /* glsl */ `${FIBRES}
+const WOOL = /* glsl */ `${FIBRES}${KEEP_OUT_OF_LENS}
 void surface(inout Surface s, vec3 world, vec3 view) {
-  if (distance(uCameraPosition, world) < .30 + .35 * ditherNoise(gl_FragCoord.xy)) discard;
+  keepOutOfLens(world);
   bool tail = vSurface.a > .5;
   vec2 size = tail ? vec2(.062,1.55) : vec2(1.40,.47);
   vec2 pattern = vUv * size;

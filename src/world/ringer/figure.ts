@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3 } from 'three';
+import { KEEP_OUT_OF_LENS } from '../../render/cutaway';
 import type { Scans } from '../../render/scans';
 import { inflate } from '../../core/tmsh';
 import { createMaterial } from '../../render/materials';
@@ -56,10 +57,10 @@ vec4 fibres(vec2 metres, float layer) {
 }
 `;
 
-const DRESS = /* glsl */ `${FIBRES}
+const DRESS = /* glsl */ `${FIBRES}${KEEP_OUT_OF_LENS}
 uniform sampler2D uDye, uRelief;
 void surface(inout Surface s, vec3 world, vec3 view) {
-  if (distance(uCameraPosition, world) < 0.30 + 0.35 * ditherNoise(gl_FragCoord.xy)) discard;
+  keepOutOfLens(world);
   vec4 relief = texture(uRelief, vUv);
   vec3 dye = texture(uDye, vUv).rgb;
   float kind = floor(vSurface.a * 255.0 + 0.5);

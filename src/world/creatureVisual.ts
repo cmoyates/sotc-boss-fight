@@ -68,7 +68,7 @@ void surface(inout Surface s, vec3 world, vec3 view) { vec3 d = normalize(vLocal
   float ring = exp(-pow((angle - size * 1.25) * 24.0, 2.0)); s.albedo = vec3(0.018, 0.015, 0.012); s.roughness = 0.18; s.emission = (vec3(17.0, 8.6, 2.7) * core + vec3(2.1, 0.72, 0.15) * halo + vec3(1.2, 0.5, 0.12) * ring) * uLamp * flicker * (0.7 + 0.8 * (1.0 - uAperture)); }`;
 
 const GHOST_SURFACE = /* glsl */ `uniform float uFade; ${CUTAWAY}${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
-void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, uFade, 2.1)) discard; stoneSurface(s, world, view); }`;
+void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, uFade, 2.1)) discard; stoneSurface(s, world, view); s.ao = mix(s.ao, max(s.ao, 0.7), uSeeThrough * uFade); }`; // with the wall before it gone, the inside is no longer a dark hollow
 
 /** The stay was sculpted with a short, thin root. What nobody sees until it is pulled is drawn out to the depth it really has. */
 function deepen(spike: BufferGeometry): void {
