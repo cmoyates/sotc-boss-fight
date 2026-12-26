@@ -106,23 +106,28 @@ export class Crawler {
 
   /**
    * Rolls an imaginary ball ahead and returns how far it gets along `goal`. With `goal` = up this answers "does this way lead
-   * anywhere?". The place it reached is left in `reached`.
+   * anywhere?". With a shorter `leg` it turns towards the goal after that distance. The place it reached is left in `reached`.
    */
-  lookAhead(centre: Vector3, smooth: Vector3, direction: Vector3, goal: Vector3, metres: number): number {
+  lookAhead(centre: Vector3, smooth: Vector3, direction: Vector3, goal: Vector3, metres: number, leg = metres): number {
     lookCentre.copy(centre); lookNormal.copy(smooth); lookDirection.copy(direction); lookStart.copy(centre);
-    let best = 0;
+    let best = 0; this.travelled = 0;
+    const turnAt = leg < metres ? Math.ceil((metres - leg) / LOOK_STEP) : -1;
     this.reached.copy(centre); this.reachedNormal.copy(smooth);
     for (let i = Math.ceil(metres / LOOK_STEP); i > 0; i--) {
       if (!this.roll(lookCentre, lookNormal, lookDirection, LOOK_STEP) || (this.hold.grip <= this.minimumGrip && !this.findHold(lookCentre, lookHold))) break;
       const gain = probe.copy(lookCentre).sub(lookStart).dot(goal);
+      this.travelled = Math.max(this.travelled, lookCentre.distanceTo(lookStart));
       if (gain > best) { best = gain; this.reached.copy(lookCentre); this.reachedNormal.copy(this.normal); }
       // The body turns with the surface, and the wanted direction with the body.
       lookNormal.lerp(this.normal, 0.22).normalize();
+      if (i === turnAt) { lookDirection.copy(goal); if (Math.abs(goal.dot(lookNormal)) > 0.97) lookDirection.copy(this.heading); }
       lookDirection.addScaledVector(lookNormal, -lookDirection.dot(lookNormal));
       if (lookDirection.lengthSq() < 0.01) lookDirection.copy(this.heading); lookDirection.normalize();
     }
     return best;
   }
+  /** Furthest the last look ahead got from where it began, in any direction. */
+  travelled = 0;
   readonly reached = new Vector3(); readonly reachedNormal = new Vector3();
 
   /** A free ball position with a hold within `reach`, as far as possible along `goal`, that can be got to in one long stretch. */
