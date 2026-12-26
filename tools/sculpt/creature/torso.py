@@ -44,7 +44,7 @@ def build_pelvis(seed=21):
         d = add(d, m, [2, 29, -7], [9.5, 36, 3.8], lambda s: bitten(s, crest(s), seed + 2, 2.4, .8, .56), .35); d = carve(d, inter(hip - 3.95, 2.0 - m[:, 0] * 1.0), .06)
         # cloister walk cut round the girdle at human height
         x, cell = fold(q[:, 0], 1.55); f = np.stack([x, y, w.d], 1).astype(F); gone = chance(cell, seed) < .1; walk = arch(f, 0, 28.95, 1.06, 1.8, 1.25, .6); d = np.where(gone, d, carve(d, walk, .04)).astype(F)
-        d = dress(p, d, w.theta * 6.2, y, seed, .8, 1.6, flat=(w.d < -1.35) & (y < 30.9)); t = union(course_moulding(q, 30.98, .32, .36), course_moulding(q, 28.75, .42, .4), carve(hood(f, 0, 28.95, 1.06, 1.8, .1, .17, .6), walk, .02), inter(balustrade(q, 31.72, .05, seed, .42), y - 33))
+        d = dress(p, d, w.theta * 6.2, y, seed, .8, 1.6, flat=(w.d < -1.35) & (y < 30.9)); t = union(course_moulding(q, 30.98, .32, .36), ledge(q, 28.75, .85, .36, seed + 8, .12, 1.15), carve(hood(f, 0, 28.95, 1.06, 1.8, .1, .17, .6), walk, .02), inter(balustrade(q, 31.72, .05, seed, .42), y - 33))
         arch_face = inter(np.abs(soffit - .26) - .26, w.d - .22, -w.d - .5, y - 30.4, 26.9 - y); rim = inter(np.hypot(hip - 4.15, np.minimum(w.d - .1, 0)) - .32, 26.6 - y, y - 32, w.d - .5); t = np.minimum(t, np.where(hip < 4.0, 9., np.minimum(arch_face, rim)))
         for z in (3.75, -5.0): t = union(t, box(p, [0, 29.0, z], [.55, 1.15, .5], .12, euler(-.12 if z > 0 else .12)))      # keystones
         return np.maximum(np.minimum(d, trim(p, t.astype(F), seed)), 3.72 - hip)

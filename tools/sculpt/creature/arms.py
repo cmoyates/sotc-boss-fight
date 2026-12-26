@@ -104,6 +104,7 @@ def build_finger(name, side, seed):
         for c in cuts: d = smax(d, .13 - np.hypot(np.abs(w.s - L * c - .05 * np.sin(w.theta * 2 + c * 9)) * 1.3, np.minimum(w.d + .02, 0)), .04)
         if not tip: d = np.minimum(d, inter(np.abs(w.s - L * .39) - .26, w.d - .13, .15 - np.sin(w.theta)))
         else: d = np.minimum(d, bitten(p, inter(np.abs(w.theta - F(np.pi / 2)) * r - .6, np.abs(w.s - L * .9) - .55, np.abs(w.d - .05) - .1), seed, .9, .3, .5))
+        if tip: d = np.minimum(d, inter(L * .5 - w.s, w.s - L * .5 - .9, w.d - .85 + .95 * np.clip(w.s - L * .5 - .3, 0, 1), .1 - np.sin(w.theta)))      # signet: the first step up when a hand hangs or lands
         return weather(p, d, seed, .6, 2.2, .1) + .5 * np.maximum(0, noise(p, .8, seed + 3) - .55)
     def bronze(p): w = loft.coords(p); c = L * (.9 if not tip else .17); return union(inter(np.abs(w.s - c) - .18, np.abs(w.d - .06) - .12), np.hypot(w.s - c, w.d - .15) - .1) + .015 * noise(p, .3, seed)
     return Piece(name + suffix(side), name + suffix(side), lo.tolist(), hi.tolist(), stone, bronze, seed=seed, flip=side < 0, moss=.4, voxel=.08, collision_voxel=.22, cushion=.07)
@@ -111,9 +112,9 @@ def build_finger(name, side, seed):
 def forearm_plate():
     seed = 340
     def stone(p):
-        w = FORE.coords(p); s = w.s; q = wall(p, w, -22); x = np.abs(q[:, 0]); outline = bitten(p, inter(x - 1.6 * (1 - .35 * smoothstep(8, 5.4, s)), s - 12.6 + .16 * x * x, 5.6 + .5 * x - s), seed, 1.9, .6, .5); z = 1.15; cell, _ = fold(s - 9.0, 1.5)
+        w = FORE.coords(p); s = w.s; q = wall(p, w, -22); x = np.abs(q[:, 0]); outline = bitten(p, inter(x - 1.9 * (1 - .35 * smoothstep(8, 5.4, s)), s - 13.4 + .22 * x * x, 5.6 + .5 * x - s), seed, 1.9, .6, .5); z = 1.15 + 1.5 * smoothstep(8.6, 13.4, s) ** 1.6; cell, _ = fold(s - 9.0, 1.5)
         raised = inter(union(np.abs(outline + .4) - .11, inter(np.abs(cell - x * .6 + .4) - .1, outline + .65)), w.d - z - .42, z - w.d); stubs = union(*[inter(np.hypot(q[:, 0], s - k) - .42, w.d - z, .1 - w.d) for k in (7.6, 10.8)]); return weather(p, union(smax(outline, np.abs(w.d - z) - .27, .1), raised, stubs), seed, .6, 2.4)
-    return [Piece("plate_forearmL1", "forearmL", [12.6, 19.6, -5.8], [20.0, 31.4, 6.0], stone, seed=seed, moss=.6)]
+    return [Piece("plate_forearmL1", "forearmL", [12.6, 19.6, -6.4], [21.2, 32.2, 6.0], stone, seed=seed, moss=.6)]
 
 def pieces():
     out = []

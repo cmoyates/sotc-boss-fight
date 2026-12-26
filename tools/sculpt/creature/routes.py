@@ -51,8 +51,14 @@ def main():
                 if to not in best: best[to] = max(best[at], graph.data[k]); came[to] = at; queue.append(to)
         reached = [g for g in goal if g in best]; soft = hold[capsule_mask(p, corridor) & (grip > .1)].mean()
         if not reached: print(f"FAIL {name}: crown not reached"); failed = True; continue
-        end = min(reached, key=best.get); steps, at = 0, end; worst = (0, 0)
-        while at != start: gap = graph[at, came[at]]; worst = max(worst, (gap, spots[tag == at][:, 1].min())); at = came[at]; steps += 1
-        failed |= best[end] > limit; print(f"{'ok  ' if best[end] <= limit else 'FAIL'} {name}: {steps} rests, longest climb between two {best[end]:.1f} m (near y = {worst[1]:.0f}), {soft:.0%} moss/root/timber")
+        end = min(reached, key=best.get); steps, at = 0, end; worst = (0, 0); gaps = []
+        while at != start:
+            gap, below = graph[at, came[at]], came[at]; worst = max(worst, (gap, spots[tag == at][:, 1].min())); steps += 1
+            if gap > limit - .8:      # say where to build: the nearest pair of points on the two rests
+                top = spots[tag == at]
+                if below == start: point = top[top[:, 1].argmin()]; gaps.append(f"    {gap:.1f} m from the ground to {point.round(1)}")
+                else: low = spots[tag == below]; far, k = cKDTree(low).query(top); i = far.argmin(); gaps.append(f"    {gap:.1f} m from {low[k[i]].round(1)} to {top[i].round(1)}")
+            at = below
+        failed |= best[end] > limit; print(f"{'ok  ' if best[end] <= limit else 'FAIL'} {name}: {steps} rests, longest climb between two {best[end]:.1f} m (near y = {worst[1]:.0f}), {soft:.0%} moss/root/timber"); print(*reversed(gaps), sep="\n")
     sys.exit(failed)
 main()
