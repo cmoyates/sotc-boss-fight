@@ -15,7 +15,7 @@ export interface CreatureOptions {
   events: EventBus;
   scene: Object3D;
   circuit?: number[][];
-  obstacles?: Obstacle[];
+  obstacles?: (Obstacle | { x: number; z: number; r: number })[];
   player: () => PlayerView;
 }
 
@@ -34,7 +34,9 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
   };
   if (!circuit.length) circuit = circuitDefault;
   const [x, z] = circuit[0], next = circuit[1] ?? circuit[0];
-  const gait = new Gait(world, events, obstacles, x, z, Math.atan2(next[0] - x, next[1] - z));
+  // The baked layout abbreviates radius to r. Normalise once before steering.
+  const circles = obstacles.map(item => 'radius' in item ? item : { x: item.x, z: item.z, radius: item.r });
+  const gait = new Gait(world, events, circles, x, z, Math.atan2(next[0] - x, next[1] - z));
   const senses = new Senses(view, world, events);
   const brain = new Brain(view, events, gait, senses, circuit);
   const body = new Body(rig, brain);
