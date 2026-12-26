@@ -92,7 +92,7 @@ def build_hand(side, seed):
     def bronze(p):
         w = PALM.coords(p); return union(inter(np.abs(w.s - 4.4) - .24, np.abs(w.d - .1) - .17), *[np.hypot(w.s - s, w.d - .24) - .1 for s in (4.15, 4.65)]) + .018 * noise(p, .4, seed)
     ropes = [(PALM.path([(6.0, 150, .1), (4.4, 160, .35), (3.0, 178, .4), (1.4, 196, .3)]), .26, 4), (PALM.path([(6.0, 20, .1), (4.2, 34, .35), (2.4, 48, .4), (.6, 60, .3)]), .24, 4), (PALM.path([(6.0, -80, .1), (4.6, -60, .3), (3.0, -30, .35), (1.2, -8, .3)]), .24, 3)]
-    return Piece("hand" + suffix(side), "hand" + suffix(side), [8.4, 9.0, .6], [17.6, 18.6, 8.2], stone, bronze, lambda p: sinew(p, ropes, seed, 1.0), seed=seed, flip=side < 0, moss=.68, voxel=.085, collision_voxel=.25, trails=[(PALM.path([(.4, 74, .3), (3.0, 84, .3), (6.0, 70, .2)]), 1.4), (PALM.path([(.6, -100, .2), (3.0, -95, .2), (6.0, -90, .1)]), 1.0)])
+    return Piece("hand" + suffix(side), "hand" + suffix(side), [8.4, 9.0, .6], [17.6, 18.6, 8.2], stone, bronze, lambda p: sinew(p, ropes, seed, 1.0), seed=seed, flip=side < 0, moss=.68, voxel=.062, collision_voxel=.25, trails=[(PALM.path([(.4, 74, .3), (3.0, 84, .3), (6.0, 70, .2)]), 1.4), (PALM.path([(.6, -100, .2), (3.0, -95, .2), (6.0, -90, .1)]), 1.0)])
 
 def build_finger(name, side, seed):
     """Phalanx: a stack of squared blocks, broad as a gatepost; the last one wears down to a blunt chisel."""
@@ -109,7 +109,7 @@ def build_finger(name, side, seed):
     def bronze(p): w = loft.coords(p); c = L * (.9 if not tip else .17); return union(inter(np.abs(w.s - c) - .18, np.abs(w.d - .06) - .12), np.hypot(w.s - c, w.d - .15) - .1) + .015 * noise(p, .3, seed)
     # The hand it leans on is the way up, and the first place where arms give out: green before and behind, so there is somewhere to wait.
     green = [] if name.startswith("thumb") else [(loft.path([(L * .12, angle, .05), (L * .5, angle, .05), (L * .9, angle, .05)]), 1.0) for angle in (90, -90)]
-    return Piece(name + suffix(side), name + suffix(side), lo.tolist(), hi.tolist(), stone, bronze, seed=seed, flip=side < 0, moss=.58, voxel=.08, collision_voxel=.22, cushion=.07, trails=green)
+    return Piece(name + suffix(side), name + suffix(side), lo.tolist(), hi.tolist(), stone, bronze, seed=seed, flip=side < 0, moss=.58, voxel=.058, collision_voxel=.22, cushion=.07, trails=green)
 
 def forearm_plate():
     seed = 340

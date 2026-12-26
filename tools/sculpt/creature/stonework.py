@@ -25,6 +25,8 @@ def _ashlar(x, y, z, course, length, seed, joint, depth, relief, missing, out):
         block = _h(row, col, 2, seed); lift = (_h(row, col, 9, seed) - .5) * 2 * relief
         e = min(ex, ey); g = min(max((e - joint * .4) / (joint * .9), 0.), 1.); g = 1 - g * g * (3 - 2 * g)
         pillow = max(0., 1 - e / .34); d = lift * (1 - g) + g * depth + pillow * pillow * .045
+        chip = .20 * (_n(x[i] * 1.9, y[i] * 1.9, block * 40, seed + 5) + .5 * _n(x[i] * 5.1, y[i] * 5.1, block * 40, seed + 6) - .12) - e  # corners and edges that have been knocked off
+        if chip > 0: d += (1 - g) * min(chip * .9, .11)
         if block < missing: d += (1 - g) * (.16 + 2.2 * block / missing * .13)
         out[i] = d
 def ashlar(x, y, course=.95, length=1.8, seed=0, joint=.12, depth=.085, relief=.045, missing=.035):
@@ -33,9 +35,25 @@ def ashlar(x, y, course=.95, length=1.8, seed=0, joint=.12, depth=.085, relief=.
 def fissures(p, scale=3.4, depth=.11, width=.1, seed=0):
     """Long cracks that start and stop, never a full net."""
     return cracks(p, scale, depth, width, seed) * smoothstep(.02, .3, noise(p, scale * 1.9, seed + 11))
+@jit
+def _facets(p, scale, seed, out):
+    for i in range(len(p)):
+        x, y, z = p[i, 0] / scale, p[i, 1] / scale * 1.35, p[i, 2] / scale; a, b, c = int(np.floor(x)), int(np.floor(y)), int(np.floor(z)); best = 9.; value = 0.
+        for u in range(a - 1, a + 2):
+            for v in range(b - 1, b + 2):
+                for w in range(c - 1, c + 2):
+                    dx = x - u - _h(u, v, w, seed); dy = y - v - _h(u, v, w, seed + 1); dz = z - w - _h(u, v, w, seed + 2); r = dx * dx + dy * dy + dz * dz
+                    if r < best: best = r; value = dx * (_h(u, v, w, seed + 3) - .5) + dy * (_h(u, v, w, seed + 4) - .5) + dz * (_h(u, v, w, seed + 5) - .5) + .35 * (_h(u, v, w, seed + 6) - .5)
+        out[i] = value
+def facets(p, scale=1.0, seed=0):
+    """Stone breaks in planes: every cell of a 3D mosaic gets a plane of its own, leaning its own way. About -0.5..0.5."""
+    out = np.empty(len(p), F); _facets(np.ascontiguousarray(p, F), float(scale), int(seed), out); return out
+def split(p, seed=0):
+    """Large and small breaks, strong in some places and absent where the stone is still smooth from the rain."""
+    rough = smoothstep(-.35, .30, noise(p, 4.5, seed + 71)); return rough * (.18 * facets(p, 1.25, seed + 72) + .07 * facets(p, .5, seed + 73))
 def weather(p, d, seed=0, amount=1.0, crack_scale=4.2, crack_depth=.13):
     """Rain, frost and time on any stone: slow swells, faint strata, long cracks. Kept low so carved planes stay planes."""
-    return d + amount * (.09 * fbm(p, 4.6, 2, seed=seed + 40) + .022 * erosion(p, 1.3, seed + 41) + .012 * noise(p, .3, seed + 42)) + fissures(p, crack_scale, crack_depth, .1, seed + 43)
+    return d + amount * (.09 * fbm(p, 4.6, 2, seed=seed + 40) + .022 * erosion(p, 1.3, seed + 41) + .012 * noise(p, .3, seed + 42) + split(p, seed)) + fissures(p, crack_scale, crack_depth, .1, seed + 43)
 def dress(p, d, x, y, seed=0, course=.95, length=1.8, relief=.04, amount=1.0, missing=.03, worn=.6, flat=None):
     """Ashlar that has partly weathered back to living rock, so the eye gets somewhere to rest. `flat` masks
     floors and meadows, where wall joints would run together like slices of cake."""
