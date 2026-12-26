@@ -136,6 +136,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     Scan veined = scanAround(SCAN_MARBLE_CLIFF_05, 1.0, p, px, py, w, 8.5); float pitted = smoothstep(0.40, 0.60, broad.a * 0.55 + large.y * 0.45 + (veined.height - 0.5) * 0.25), close = smoothstep(150.0, 90.0, distanceToEye);
     Scan rough = scanAround(SCAN_ROCK_PITTED_MOSSY, close * pitted, p + 0.7, px, py, w, 1.9), worn = scanAround(SCAN_WORN_ROCK_NATURAL_01, close * (1.0 - pitted), p, px, py, w, 2.6);
     vec3 tint = mix(vec3(1.0), veined.tint, 0.85) * rough.tint * worn.tint; tint = mix(vec3(luminance(tint)), tint, 0.45); relief = 0.5 + (veined.height - 0.5) * 0.4 + (rough.height - 0.5) + (worn.height - 0.5); tilt = veined.tilt * 0.5 + rough.tilt * 0.6 + worn.tilt * 0.6; open = veined.open * rough.open * worn.open;
+    // What the fingers find: pores and crystals, only within reach of the lens.
+    float touching = smoothstep(7.5, 3.0, distanceToEye); if (touching > 0.0) { Scan pores = scanAround(SCAN_ROCK_PITTED_MOSSY, touching, p * 1.03 + 0.37, px, py, w, 0.46); tint *= mix(1.0, luminance(pores.tint), 0.7); relief += (pores.height - 0.5) * 0.35; tilt += pores.tilt * 0.55; open *= mix(1.0, pores.open, 0.7); }
     // Limestone: warm cream to cold grey, rain streaks, soot in the recesses, bleached edges.
     vec3 stone = mix(vec3(0.55, 0.485, 0.385), vec3(0.415, 0.405, 0.38), smoothstep(0.30, 0.72, broad.a)); stone *= uStoneTint;
     float streak = smoothstep(0.42, 0.86, texture(uDetail, vec2(dot(p.xz, vec2(0.23, 0.19)), p.y * 0.012)).a) * (1.0 - abs(ln.y));

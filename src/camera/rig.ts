@@ -754,16 +754,12 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     }
 
     // In front of a limb or beyond it, never inside. Beyond may be farther out than wanted, as long as nothing solid stands there.
-    let reach = effectiveDesiredDist, buried = false, through = false;
+    let reach = effectiveDesiredDist, buried = false;
     if (onCreature || occ.occludingFrameIds.length > 0) {
       const beyond = occ.safeStaticDistance < effectiveDesiredDist - 0.01 ? occ.safeStaticDistance : effectiveDesiredDist + 4;
       const open = occlusion.openDistance(world, pivot, camBack, targetSafeDist, beyond);
-      through = occlusion.through;
       if (Math.abs(open - targetSafeDist) > 0.01) { targetSafeDist = open; reach = Math.max(reach, open); buried = true; }
     }
-    // A limb that only sweeps past gets the small window; one that stays is taken away.
-    throughTime = through ? Math.min(0.6, throughTime + dt) : Math.max(0, throughTime - dt * 1.5);
-    seeThrough = smoothstep(0.2, 0.6, throughTime);
     reach = Math.max(reach, Math.min(occDistSpring.value, effectiveDesiredDist + 4));
 
     if (buried) occDistSpring.step(targetSafeDist, 0.11, dt);
@@ -783,6 +779,13 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     // Final penetration guarantee (terrain + static meshes + moving 12 m/s creature colliders)
     occlusion.resolvePenetration(world, resolvedPos, pivot);
+
+    // A limb that only sweeps past gets the small window; one that hides both chest and head and stays is taken away.
+    const through = (onCreature || occ.occludingFrameIds.length > 0) &&
+      occlusion.covered(world, resolvedPos, liftGoal.copy(player.renderPosition).addScaledVector(player.up, 1)) &&
+      occlusion.covered(world, resolvedPos, liftGoal.copy(player.renderPosition).addScaledVector(player.up, 1.5));
+    throughTime = through ? Math.min(0.6, throughTime + dt) : Math.max(0, throughTime - dt * 1.5);
+    seeThrough = smoothstep(0.2, 0.6, throughTime);
 
     // Track camera velocity for next step's predictive whiskers
     if (dt > 1e-5) {

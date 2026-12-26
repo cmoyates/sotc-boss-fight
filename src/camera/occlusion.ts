@@ -293,8 +293,12 @@ export class OcclusionSolver {
     return res;
   }
 
-  /** True when the last distance chosen has a part of the creature between it and the climber. */
-  through = false;
+  /** Whether a part of the creature stands between the lens and `point`. What lies within arm's length of the point is what the climber holds on to. */
+  covered(world: PhysicsWorld, lens: Vector3, point: Vector3): boolean {
+    this.probeDir.copy(point).sub(lens); const reach = this.probeDir.length() - 0.5; if (reach < 0.1) return false;
+    return world.raycast(lens, this.probeDir.normalize(), reach, this.hit) && this.hit.frame !== null;
+  }
+
   private readonly enters: number[] = [];
   private readonly leaves: number[] = [];
 
@@ -317,7 +321,7 @@ export class OcclusionSolver {
     this.probeTarget.copy(pivot).addScaledVector(direction, farthest); this.candDir.copy(direction).multiplyScalar(-1);
     this.crossings(world, this.probeTarget, this.candDir, farthest, this.leaves);
     for (let i = 0; i < this.leaves.length; i++) this.leaves[i] = farthest - this.leaves[i]!;
-    this.through = false; if (this.enters.length + this.leaves.length === 0) return wanted;
+    if (this.enters.length + this.leaves.length === 0) return wanted;
     let best = wanted, cost = Infinity;
     const consider = (distance: number) => {
       if (distance < 1.1 || distance > farthest) return;
@@ -331,7 +335,6 @@ export class OcclusionSolver {
       for (const at of this.enters) consider(at - 0.4);
       for (const at of this.leaves) consider(at + 0.5);
     }
-    const between = (at: number) => at > 0.35 && at < best; this.through = this.enters.some(between) || this.leaves.some(between);
     return best;
   }
 
