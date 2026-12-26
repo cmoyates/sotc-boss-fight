@@ -6,6 +6,21 @@ import kit
 
 folder = pathlib.Path('public/assets/ruins')
 original_ao = kit.ambient_occlusion
+original_encode = kit._encode
+
+
+def remove_flecks(part,voxel,full):
+    """Keep intentional islands like keys and drums, cull disconnected grit."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    vertices,normals,attrs,tris=original_encode(part,voxel,full)
+    graph=coo_matrix((np.ones(tris.size,np.uint8),(tris.ravel(),np.roll(tris,1,1).ravel())),
+                     (len(vertices),len(vertices)))
+    _,labels=connected_components(graph,directed=False)
+    sizes=np.bincount(labels)
+    keep=sizes[labels]>=min(sizes.max(),96 if full else 36)
+    indices=np.cumsum(keep)-1
+    return vertices[keep],normals[keep],attrs[keep],indices[tris[keep[tris[:,0]]]]
 
 
 def sampled_ao(field,p,n,radius,*args):
@@ -60,6 +75,7 @@ def index():
 
 if __name__=='__main__':
     kit.ambient_occlusion = sampled_ao
+    kit._encode = remove_flecks
     if sys.argv[1]=='view':
         from views import render
         render(*sys.argv[2:])

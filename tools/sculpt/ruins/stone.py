@@ -33,8 +33,9 @@ def damage(p, seed):
     # Bedding, local losses and a wandering fracture across several courses.
     grit = noise(p,.23,seed)
     bed = noise(p,.83,seed+3)
-    fault = joint(x+.41*y-.57*z+.49*bed+.1*grit+seed, 7.7)
-    return .039*grit + .067*bed + .33*mx(0,bed+.38*grit-.44) + .17*smoothstep(.125,.016,fault)
+    strike = .51*sin(seed*2.364)
+    fault = joint(x+strike*y-.57*z+.49*bed+.1*grit+seed+1.4*noise(p,3,seed+4), 10.7)
+    return .039*grit + .067*bed + .33*mx(0,bed+.38*grit-.44) + .16*smoothstep(.128,.012,fault)
 
 
 def bond(x,y,scale=1):
