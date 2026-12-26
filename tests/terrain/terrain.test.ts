@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { loadTerrain } from '../../src/world/terrainData';
 import layout from '../../public/assets/layout.json';
 
@@ -19,17 +20,27 @@ test('baked samples round trip at lattice points', () => {
 
 test('slopes across a swept 13 by 7 m footprint including turns', () => {
   let steepest = 0;
-  for (const [i,[a,b]] of layout.circuit.entries()) {
-    const [c,d] = layout.circuit[(i+1)%layout.circuit.length];
-    const steps = Math.ceil(Math.hypot(c-a,d-b)*2);
-    for (let t=0;t<=steps;t++) for (let dx=-7.5;dx<=7.5;dx+=.5)
+  const circuit = layout.circuit.map(([x,z]) => new Vector3(x,0,z));
+  const curve = new CatmullRomCurve3(circuit,true);
+  function sweep(cx:number,cz:number) {
+    for (let dx=-7.5;dx<=7.5;dx+=.5)
       for (let dz=-7.5;dz<=7.5;dz+=.5) {
         if (dx*dx+dz*dz>56.25) continue;
-        const x=a+(c-a)*t/steps+dx, z=b+(d-b)*t/steps+dz;
+        const x=cx+dx, z=cz+dz;
         steepest=Math.max(steepest,Math.hypot(height(x+.1,z)-height(x-.1,z),
           height(x,z+.1)-height(x,z-.1))/.2);
       }
   }
+  for (const [i,[a,b]] of layout.circuit.entries()) {
+    const [c,d] = layout.circuit[(i+1)%layout.circuit.length];
+    const steps = Math.ceil(Math.hypot(c-a,d-b)*2);
+    for (let t=0;t<=steps;t++) {
+      sweep(a+(c-a)*t/steps,b+(d-b)*t/steps);
+      const point = curve.getPoint((i+t/steps)/circuit.length);
+      sweep(point.x,point.z);
+    }
+  }
+  console.info('Steepest footprint grade',Math.atan(steepest)*180/Math.PI);
   expect(Math.atan(steepest)*180/Math.PI).toBeLessThan(18);
 });
 
