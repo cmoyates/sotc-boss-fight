@@ -84,7 +84,7 @@ export async function measure({ starts = 30, seconds = 10, walking = false, shak
  * Draws one simulated step very slowly: the simulation is frozen, alpha goes from 0 to 1 while the walking creature's part turns, and
  * every planted hand and foot is compared with where it was on the rock at alpha 0. Catches anything smoothed or solved out of order.
  */
-export async function scrub(): Promise<{ holds: number; worst: number; rockMoved: number; draws: number; keyWorst: number }> {
+export async function scrub(): Promise<{ holds: number; worst: number; rockMoved: number; draws: number; keyWorst: number; /** Farthest a wrist was from the shaft once the hands had it. */ emptyHanded: number }> {
   const { world, events, creature } = await stage(), rig = creature.debug.rig, player = new PlayerController(world, events, createParams()), animator = new PlayerAnimator(player, world, events);
   Object.assign(player.params, { staminaMoss: 1e5, staminaStone: 1e5 });
   const input: InputFrame = { moveX: 0, moveY: 1, lookX: 0, lookY: 0, jump: false, grip: true, slide: false, sprint: false, focus: false, interact: false };
@@ -111,18 +111,21 @@ export async function scrub(): Promise<{ holds: number; worst: number; rockMoved
     }
   }
   // --- the key hooked over a stay: ring and shaft belong to the rock as it is drawn, like the feet beside them
-  let keyWorst = 0; player.stays = STAYS.map((stay) => ({ name: stay.name, frame: rig.bones[stay.bone]!.frame, localPosition: new Vector3(...stay.pos).sub(new Vector3(...BONE_BY_NAME[stay.bone]!.head)), localDirection: new Vector3(...stay.dir).normalize(), length: stay.length, progress: 0 }));
+  let keyWorst = 0, emptyHanded = 0; player.stays = STAYS.map((stay) => ({ name: stay.name, frame: rig.bones[stay.bone]!.frame, localPosition: new Vector3(...stay.pos).sub(new Vector3(...BONE_BY_NAME[stay.bone]!.head)), localDirection: new Vector3(...stay.dir).normalize(), length: stay.length, progress: 0 }));
   for (const stay of player.stays) {
     inward.copy(stay.localDirection).transformDirection(stay.frame!.matrix); const yaw = Math.atan2(inward.x, inward.z); input.moveY = 0;
     player.teleport(now.copy(stay.localPosition).applyMatrix4(stay.frame!.matrix).addScaledVector(inward, 0.8).add(moved.set(0.6, -0.4, 0)), yaw); animator.reset(); player.stamina = 1;
-    for (let i = 0; i < 240; i++) { creature.step(DT); world.refreshMovers(); player.step(DT, input, yaw); player.stamina = 1; creature.render(1, DT); animator.update(1, DT); }
+    for (let i = 0; i < 240; i++) { creature.step(DT); world.refreshMovers(); player.step(DT, input, yaw); player.stamina = 1; creature.render(1, DT); animator.update(1, DT);
+      if (player.mode !== 'draw' || player.modeTime < 0.3) continue; inward.set(0, 1, 0).applyQuaternion(animator.keyRotation);
+      for (const hand of [BONE_INDEX.handL, BONE_INDEX.handR]) { now.copy(animator.rig.position[hand]!).sub(animator.keyPosition); emptyHanded = Math.max(emptyHanded, now.addScaledVector(inward, -now.dot(inward)).length()); }
+    }
     if (player.mode !== 'draw') continue; draws++;
     for (let i = 0; i <= 40; i++) {
       creature.render(i / 40, 1e-7); animator.update(i / 40, 1e-7); now.set(0.07, 0.57, 0).applyQuaternion(animator.keyRotation).add(animator.keyPosition).applyMatrix4(toRock.copy(rig.bones[stay.frame!.id]!.mesh.matrixWorld).invert());
       if (i === 0) rock.copy(now); else keyWorst = Math.max(keyWorst, now.distanceTo(rock));
     }
   }
-  return { holds, worst, rockMoved, draws, keyWorst };
+  return { holds, worst, rockMoved, draws, keyWorst, emptyHanded };
 }
 
 /** Runs the measurement in several processes and adds the results up. */

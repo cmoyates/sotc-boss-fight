@@ -47,10 +47,11 @@ for (const doing of ['standing', 'walking', 'shaking'] as const) {
 }
 
 test('between two simulated steps, however slowly they are drawn, a hold stays within half a millimetre', async () => {
-  const { holds, worst, rockMoved, draws, keyWorst } = await scrub();
+  const { holds, worst, rockMoved, draws, keyWorst, emptyHanded } = await scrub();
   expect(holds).toBeGreaterThan(40);
   expect(rockMoved).toBeGreaterThan(0.004); // the rock really was moving
   expect(worst).toBeLessThan(0.0005);
   expect(draws).toBeGreaterThan(1);
   expect(keyWorst).toBeLessThan(0.0005);
+  expect(emptyHanded).toBeLessThan(0.16);
 }, 30_000);
