@@ -34,6 +34,12 @@ void main() {
     if (kind == 0) { float billow = saturate((noise - 0.5) * 2.6 + 0.62 - 0.55 * r), torn = vLook.x * vLook.x * 0.6; body = smoothstep(torn, torn + 0.5, billow) * (1.0 - smoothstep(0.55, 1.0, r)); }
     alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, kind == 0 ? 0.8 : 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise) + (kind == 0 ? (noise - 0.5) * 2.4 * uSunDirection : vec3(0))); if (kind == 1) alpha = smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7; }
   else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = kind == 2 ? vec3(0.42, 0.37, 0.29) : vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
+  // Saturated ground throws a low veil of grey spray instead of dry ochre dust.
+  if (kind == 0) {
+    float soaked = uWeather.z * smoothstep(0.02, 0.55, uWeather.y);
+    alpha *= 1.0 - 0.76 * soaked;
+    albedo = mix(albedo, vec3(0.51, 0.54, 0.56), soaked);
+  }
   alpha *= soft * close; if (alpha < 0.004) discard;
   float shadow = sunShadowHard(vWorld) * cloudShadow(vWorld); vec3 d = normalize(vWorld - uCameraPosition); float mu = dot(d, uSunDirection); float phase = 0.55 + 1.5 * pow(saturate(mu * 0.5 + 0.5), 7.0);
   vec3 light = uSunColor * shadow * (0.30 + 0.70 * saturate(dot(n, uSunDirection) * 0.6 + 0.4)) * phase / PI + ambientLight(n); vec3 c = aerialPerspective(albedo * light, uCameraPosition, vWorld); outColor = vec4(c * alpha, alpha);
