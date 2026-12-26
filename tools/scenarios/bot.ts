@@ -38,8 +38,12 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
     // Why did it leave the body? Remember the last few changes of mode.
     if (mode !== bot.mode) { bot.trail.push(`${mode}@${support?.id ?? '-'} ${p.y.toFixed(0)}m s${view.stamina.toFixed(2)} a${player.controller.frameAcceleration.length().toFixed(0)}`); if (bot.trail.length > 6) bot.trail.shift(); bot.mode = mode; }
     const stay = current(), walkTo = (goal: any, sprint = 8) => {
-      const dx = goal.x - p.x, dz = goal.z - p.z, flat = Math.hypot(dx, dz); turn(Math.atan2(-dx, -dz), 4, dt); input.moveY = 1; input.moveX = bot.side * (bot.sideTime > 0 ? 0.9 : 0); input.sprint = flat > sprint; return flat;
+      const dx = goal.x - p.x, dz = goal.z - p.z, flat = Math.hypot(dx, dz); turn(Math.atan2(-dx, -dz), 4, dt);
+      const detour = bot.sideTime > 0 && stay?.name === 'tongue';
+      input.moveY = detour && bot.stuck > 2 ? -0.75 : detour && bot.stuck > 1 ? 0.15 : 1;
+      input.moveX = bot.side * (bot.sideTime > 0 ? 0.9 : 0); input.sprint = flat > sprint && input.moveY > 0.5; return flat;
     };
+    if (!held) bot.breather = false;
     bot.sideTime -= dt;
     // A person notices the shaking a third of a second late, holds still, and goes on a third of a second after it has passed.
     const shaking = player.controller.shaken > 0.25; bot.alarm = shaking === bot.tense ? 0 : bot.alarm + dt;
@@ -57,7 +61,16 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
       else { foot.setFromMatrixPosition(creature.view.boneMatrix('bell')); const flat = Math.hypot(foot.x - p.x, foot.z - p.z); if (flat > 7) walkTo(foot, 14); else input.interact = game.time % 1 < 0.2; }
       progress(p.distanceTo(ending === 'leave' ? game.options.places.spawn : foot), dt); return;
     }
-    if (!stay) { foot.setFromMatrixPosition(creature.view.boneMatrix('pelvis')); if (!onBody && Math.hypot(foot.x - p.x, foot.z - p.z) > 45) walkTo(foot); return; }
+    if (!stay) {
+      foot.setFromMatrixPosition(creature.view.boneMatrix('pelvis'));
+      const flat = Math.hypot(foot.x - p.x, foot.z - p.z);
+      if (!onBody && flat > 45) walkTo(foot);
+      else if (!onBody && creature.view.mood === 'shelter' && flat < 24) {
+        away.copy(p).sub(foot).setY(0); if (away.lengthSq() < 1) away.set(1, 0, 0);
+        walkTo(before.copy(p).addScaledVector(away.normalize(), 12));
+      }
+      return;
+    }
     socket.copy(stay.localPosition); if (stay.frame) socket.applyMatrix4(stay.frame.matrix);
     target.copy(socket).sub(p); target.y -= 1.1;
     if (stay.name === 'practice') { const flat = walkTo(socket, 99); input.grip = flat < 4.5; input.moveX = 0; if (flat < 0.8 && mode === 'ground') input.moveY = 0; return; }
@@ -65,12 +78,13 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
     if (stay.name === 'tongue') {
       // Walk to the open hand, stand still in the palm while it lifts, then take hold.
       if (target.length() < 2) { input.grip = true; return; }
+      if (mode === 'hang') { input.slide = Math.floor(game.time * 2) % 2 === 0; return; }
       const palm = creature.view.boneMatrix('handR'); foot.set(0, -4.9, 3.75).applyMatrix4(palm); before.set(-9, -4.9, 3.75).applyMatrix4(palm);
       const inHand = /^(hand|finger|thumb).*R$/.test(support?.id ?? ''), flat = Math.hypot(foot.x - p.x, foot.z - p.z);
-      if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { input.jump = bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(away, dt); return; } }
+      const canJump = mode === 'ground' || mode === 'slide';
+      if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { input.jump = bot.stuck > 0 && canJump && Math.floor(game.time * 2) % 2 === 0; progress(away, dt); return; } }
       if (inHand && flat < 1.6) return;
-      if (mode === 'hang') { input.slide = Math.floor(game.time * 2) % 2 === 0; return; }
-      walkTo(foot, 12); input.moveY = flat < 3 ? 0.5 : 1; input.jump = !inHand && bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
+      walkTo(foot, 12); input.moveY = flat < 3 ? 0.5 : 1; input.jump = !inHand && bot.stuck > 0 && canJump && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
     }
     if (!onBody) {
       // Run at whichever limb is planted and near, then grab it.
