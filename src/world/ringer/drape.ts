@@ -1,4 +1,4 @@
-import { Vector3, type Quaternion } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { PhysicsWorld } from '../../contracts';
 import { WIND_DIRECTION, gustAt, windAt } from '../../core/wind';
 import { makeHit } from '../../physics/world';
@@ -36,6 +36,10 @@ export class Drape {
   private readonly previous = new Float32Array(COUNT * 3);
   private readonly goal = new Float32Array(COUNT * 3);
   private readonly lastRoot = new Vector3();
+  private readonly shoulder = [new Quaternion(), new Quaternion()];
+  private readonly fall = new Vector3();
+  private readonly opened = new Vector3();
+  private readonly shoulderWeight = new Float32Array(MANTLE);
   private readonly scratch = new Vector3();
   private readonly tangent = new Vector3();
   private readonly width = new Vector3();
@@ -72,6 +76,8 @@ export class Drape {
     };
     for (let c = 0; c < COLUMNS; c++) for (let r = 0; r < ROWS; r++) {
       const i = c * ROWS + r;
+      const across = Math.min(1, Math.max(0, (Math.abs(rest[i*3]) - 650)/1550));
+      this.shoulderWeight[i] = across * across * (3-2*across);
       this.patch[i] = (c >> 3) * 2 + (r < 8 ? 0 : 1);
       if (r) link(i - 1, i, 1);
       if (c) link(i - ROWS, i, .93);
@@ -88,8 +94,25 @@ export class Drape {
     if (!reset && dt <= 0) return;
     const rotation = rig.rotation[chest], centre = rig.position[chest], point = this.scratch;
     const { position, previous, goal, rest } = this;
-    for (let i = 0; i < MANTLE * 3; i += 3)
-      point.fromArray(rest, i).multiplyScalar(.0001).applyQuaternion(rotation).add(centre).toArray(goal, i);
+    // Carry the shoulder panel over the sleeve as the elbow swings. A fast
+    // backswing can cross the whole panel between collision projections.
+    this.fall.set(0,-1,0).applyQuaternion(rotation);
+    for (let side = 0; side < 2; side++) {
+      const joint = side ? BONE_INDEX.upperArmR : BONE_INDEX.upperArmL;
+      const direction = point.subVectors(rig.position[joint+1],rig.position[joint]).normalize();
+      this.shoulder[side].setFromUnitVectors(this.fall,direction);
+    }
+    for (let i = 0; i < MANTLE * 3; i += 3) {
+      point.fromArray(rest,i).multiplyScalar(.0001).applyQuaternion(rotation).add(centre);
+      const weight = this.shoulderWeight[i/3];
+      if (weight) {
+        const side = rest[i] < 0 ? 1 : 0;
+        const pivot = rig.position[side ? BONE_INDEX.upperArmR : BONE_INDEX.upperArmL];
+        this.opened.subVectors(point,pivot).applyQuaternion(this.shoulder[side]).add(pivot);
+        point.lerp(this.opened,weight*.76);
+      }
+      point.toArray(goal,i);
+    }
     for (let tail = 0; tail < 2; tail++) {
       const base = (MANTLE + tail * TAIL) * 3;
       point.set(tail ? -.074 : -.014, tail ? .111 : .133, -.158).applyQuaternion(rotation).add(centre).toArray(goal, base);
@@ -157,7 +180,7 @@ export class Drape {
         ? speed * (Math.cos(phase*.73) * 2.38 * along + (i >= MANTLE + TAIL ? -.52 : .45))
         : Math.cos(phase*.73) * speed * along * .35;
       const catchAir = drag * (ribbon ? 3.6 + along : .22 + 2.7 * along ** 2);
-      const memory = ribbon ? 0 : .21 * (1 - along) ** 3 + .009;
+      const memory = ribbon ? 0 : .21 * (1 - along) ** 3 + .009 + .049*this.shoulderWeight[i];
       const keep = ribbon ? .979 : .945;
       for (let axis = 0; axis < 3; axis++) {
         const k = offset + axis, now = position[k];
