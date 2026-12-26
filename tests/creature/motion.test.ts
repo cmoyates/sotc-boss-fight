@@ -114,7 +114,10 @@ test('a knee pad and the two hands reach the floor before surrender, then the to
   expect(creature.view.mood).toBe('surrender');
   for (const side of sides) {
     expect(body.legs[side].lower.position.y).toBeWithin(3.1, 3.6);
-    expect(body.arms[side].tip.y).toBeWithin(0.45, 1.1);
+    const { tip, wrist } = body.arms[side];
+    expect(tip.y).toBeWithin(0.45, 1.1);
+    expect(tip.z - wrist.z).toBeGreaterThan(11);
+    expect((wrist.y - tip.y) / (tip.z - wrist.z)).toBeLessThan(0.65);
   }
   creature.setDrawn('tongue');
   run(creature, 24);
@@ -168,6 +171,8 @@ test('mixed ten-minute sequences preserve finite frames and legal limb extension
   const moods: CreatureMood[] = ['patrol', 'inspect', 'shake', 'kneel', 'drink', 'reach', 'stomp',
     'curious', 'wary', 'scrape', 'brush', 'rest', 'watchMoon', 'stagger', 'toll', 'shelter'];
   const rotation = new Quaternion();
+  const lastAngular = rig.ordered.map(() => new Vector3());
+  let peak = 0;
   for (let second = 0; second < 600; second++) {
     if (second % 10 === 0) creature.force(moods[second / 10 % moods.length]);
     if (second % 80 === 0) creature.setDrawn('knee', !creature.view.drawn.knee);
@@ -176,11 +181,18 @@ test('mixed ten-minute sequences preserve finite frames and legal limb extension
     player.headPosition.copy(player.position).y += 1.7;
     for (let tick = 0; tick < 120; tick++) {
       creature.step(dt);
-      for (const joint of rig.ordered) {
+      for (let index = 0; index < rig.ordered.length; index++) {
+        const joint = rig.ordered[index];
+        const angular = joint.frame.angularVelocity;
+        const acceleration = lastAngular[index].distanceTo(angular) / dt;
+        if (acceleration > 28) throw new Error(joint.spec.name + ' at ' + second + 's tick ' + tick + ': ' + acceleration);
+        peak = Math.max(peak, acceleration);
+        lastAngular[index].copy(angular);
         rotation.setFromRotationMatrix(joint.frame.matrix);
         if (!(Math.abs(rotation.lengthSq() - 1) < 1e-6 && Number.isFinite(joint.position.lengthSq())))
           throw new Error(joint.spec.name + ' at ' + second + ' seconds');
       }
     }
   }
+  expect(peak).toBeLessThan(28);
 }, 30000);

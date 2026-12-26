@@ -9,7 +9,7 @@ export const circuitDefault: number[][] = [
 ];
 export const durations: Record<CreatureMood, number> = {
   dormant: 14, patrol: Infinity, drink: 21, rest: 22, toll: 9, watchMoon: 19, curious: 17, inspect: 12,
-  wary: 8, brush: 10, shake: 6, stomp: 6, scrape: 18, reach: 10, stagger: 4.5, kneel: 19,
+  wary: 8, brush: 10, shake: 6, stomp: 6, scrape: 27, reach: 10, stagger: 4.5, kneel: 19,
   shelter: 11, surrender: Infinity, dying: 25, dead: Infinity,
 };
 export const tower = new Vector3(-125, 51, -98);
@@ -171,6 +171,7 @@ export class Brain {
     const { gait, drive } = this;
     heading.set(x - gait.centre.x, 0, z - gait.centre.z).normalize();
     for (const obstacle of gait.obstacles) {
+      if (Math.hypot(obstacle.x - x, obstacle.z - z) < obstacle.radius) continue;
       const dx = obstacle.x - gait.centre.x, dz = obstacle.z - gait.centre.z;
       const ahead = dx * heading.x + dz * heading.z;
       const across = dx * heading.z - dz * heading.x;
@@ -244,9 +245,11 @@ export class Brain {
       this.steer(this.target.x, this.target.z, distance > 39 ? 3.5 : 0);
     } else if (mood === 'rest' || mood === 'scrape') {
       const distance = Math.hypot(tower.x - origin.x, tower.z - origin.z);
-      const approach = distance > (mood === 'rest' ? 28 : 17) && this.elapsed < 8;
-      this.steer(tower.x, tower.z, approach ? 4 : 0);
-      if (!approach && mood === 'scrape') drive.heading += Math.PI;
+      // Back into the stone instead of spending the entire respite turning around.
+      if (mood === 'scrape') {
+        drive.heading = Math.atan2(origin.x - tower.x, origin.z - tower.z);
+        if (distance > 17 && this.elapsed < 21) drive.speed = -3.5;
+      } else this.steer(tower.x, tower.z, distance > 30 && this.elapsed < 12 ? 4 : 0);
     }
     this.target.copy(this.forced || mood === 'surrender' ? player.position : senses.memory);
     if (!this.forced) {

@@ -34,8 +34,8 @@ const resize = () => {
 resize();
 window.addEventListener('resize', resize);
 
-const spawn = () => createCreature({ scene, world, events, player: () => set.player,
-  circuit: [[0, 0], [0, 160], [-85, 140], [-110, -65], [0, -120]],
+const spawn = (byTower = false) => createCreature({ scene, world, events, player: () => set.player,
+  circuit: byTower ? [[-100, -70], [-125, -98]] : [[0, 0], [0, 160], [-85, 140], [-110, -65], [0, -120]],
   obstacles: [{ x: -125, z: -98, radius: 8 }] });
 let creature = spawn(), drawEyes = lamps(creature);
 let paused = false, slow = false, tracking = true, bumpy = false, accumulator = 0;
@@ -44,28 +44,33 @@ const fixed = 1 / 120;
 const keys = new Set<string>();
 const target = new Vector3(), delta = new Vector3(), last = new Vector3();
 const perspectives: Record<string, number[]> = {
-  side: [112, 16, 31], front: [16, 18, 112], below: [19, 2, 45], far: [99, 36, 171],
-  orbit: [80, 19, 85], face: [17, 42, 37],
+  side: [121, 16, 32], front: [16, 18, 119], below: [19, 2, 45], far: [99, 36, 171],
+  orbit: [85, 16, 92], face: [17, 42, 37], low: [16, 4, 72],
 };
 function cameraView(name: string) {
   const eye = perspectives[name] ?? perspectives.orbit;
-  camera.fov = name === 'below' ? 76 : 39;
+  camera.fov = name === 'below' ? 76 : name === 'low' ? 57 : 39;
   camera.updateProjectionMatrix();
   target.copy(creature.debug.gait.centre);
   last.copy(target);
   camera.position.copy(target).add(delta.fromArray(eye));
   controls.target.copy(target);
-  controls.target.y += name === 'face' ? 48 : name === 'below' ? 24 : 30;
+  controls.target.y += name === 'face' ? 48 : name === 'below' ? 24 : name === 'low' ? 21 : 31;
   controls.update();
   tracking = true;
 }
 cameraView(query.get('view') ?? 'orbit');
-function reset() {
+function reset(byTower = false) {
   creature.dispose();
-  creature = spawn();
+  creature = spawn(byTower);
   drawEyes = lamps(creature);
   if (sculpted && parts) creature.attachParts(parts);
   sequence = '';
+  for (const property of ['speed', 'turn'] as const) {
+    const slider = document.getElementById(property) as HTMLInputElement;
+    slider.value = String(creature.params[property]);
+    slider.nextElementSibling!.textContent = slider.value;
+  }
   sequenceAge = accumulator = 0;
   cameraView(query.get('view') ?? 'orbit');
 }
@@ -147,6 +152,8 @@ function button(section: string, label: string, action: (element: HTMLButtonElem
 }
 const force = (mood: CreatureMood | null) => {
   sequence = '';
+  if ((mood === 'scrape' || mood === 'rest') && creature.debug.gait.centre.distanceTo(new Vector3(-125, 0, -98)) > 48)
+    reset(true);
   creature.force(mood);
 };
 button('moods', 'Auto', () => force(null));
@@ -209,7 +216,7 @@ for (const name of ['COM', 'Support', 'Steps', 'Contacts', 'Senses']) button('ov
 button('playback', 'Pause', element => { paused = !paused; element.textContent = paused ? 'Play' : 'Pause'; });
 button('playback', '¼ speed', element => { slow = !slow; element.classList.toggle('active', slow); });
 button('playback', '+1 tick', () => { paused = true; tick(); });
-button('playback', 'Reset', reset);
+button('playback', 'Reset', () => reset());
 window.onkeydown = event => {
   keys.add(event.code);
   if (event.code === 'KeyH') document.body.classList.toggle('clean');

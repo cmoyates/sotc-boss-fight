@@ -1,0 +1,1569 @@
+/**
+ * The simulated body: a small vehicle driven by InputFrame + PhysicsWorld at 120 Hz. It knows nothing about animation; the
+ * animator reads its public state. Everything that touches a moving thing is stored in that thing's local space and carried
+ * by its exact matrix each step, so holding on never drifts.
+ */
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import type { EventBus, InputFrame, MovingFrame, PhysicsWorld, PlayerMode, SurfaceHit, SurfaceMaterial } from '../contracts';
+import { copyHit, makeHit } from '../physics/world';
+import { DEGREES, WORLD_UP, approach, clamp, flatten, lerp, saturate, smoothstep } from './math';
+import type { PlayerParams } from './params';
+
+export interface Stay {
+  name: string;
+  frame: MovingFrame | null;
+  localPosition: Vector3;
+  /** Unit, points out of the body: the way the spike travels. */
+  localDirection: Vector3;
+  length: number;
+  progress: number;
+}
+
+export type VaultKind = 'vault' | 'mantle' | 'step';
+/** Finer-grained description of what the body is doing in the air, for animation. */
+export type AirKind = 'jump' | 'fall' | 'scramble' | 'wallJump' | 'leap' | 'thrown';
+
+/** Pelvis height above the feet: the point the body pivots about. */
+export const CENTRE = 0.97;
+/** Hanging pendulum: hands to chest, chest to lower legs; the chest mass sits this far above the pelvis. */
+export const UPPER_LINK = 0.76, LOWER_LINK = 0.9, CHEST_ABOVE_CENTRE = 0.28;
+
+const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
+const forwardScratch = new Vector3(), sideScratch = new Vector3(), frameVelocity = new Vector3(), relative = new Vector3();
+const contactPoint = new Vector3(), contactNormal = new Vector3(), pendulumHold = new Vector3(), centreScratch = new Vector3();
+const headScratch = new Vector3(), oldNormal = new Vector3();
+const carry = new Matrix4(), inversePrevious = new Matrix4();
+const turn = new Quaternion();
+const rayHit = makeHit(), rayHit2 = makeHit(), nearHit = makeHit(), probeHit = makeHit();
+const DOWN = new Vector3(0, -1, 0);
+
+export class PlayerController {
+  // ---- body state, world space
+  readonly position = new Vector3();
+  readonly previousPosition = new Vector3();
+  readonly velocity = new Vector3();
+  readonly relativeVelocity = new Vector3();
+  readonly facing = new Vector3(0, 0, -1);
+  readonly up = new Vector3(0, 1, 0);
+  readonly previousUp = new Vector3(0, 1, 0);
+  readonly previousFacing = new Vector3(0, 0, -1);
+  mode: PlayerMode = 'air';
+  previousMode: PlayerMode = 'air';
+  modeTime = 0;
+  /** Where the stick points in the world, length 0..1. */
+  readonly wish = new Vector3();
+  time = 0;
+
+  // ---- support
+  readonly supportHit = makeHit();
+  hasSupport = false;
+  readonly groundNormal = new Vector3(0, 1, 0);
+  frame: MovingFrame | null = null;
+  readonly frameVelocityNow = new Vector3();
+  private readonly frameVelocityBefore = new Vector3();
+  private frameTracked: MovingFrame | null = null;
+  /** Filtered acceleration of the thing we are attached to, and its rotation speed. */
+  readonly frameAcceleration = new Vector3();
+  frameSpin = 0;
+  /** 0..1: how hard it is to keep standing. */
+  unsteady = 0;
+  /** 0..1: crouched on a moving surface with a hand down. */
+  bracing = 0;
+  crouch = 0;
+  waterDepth = 0;
+  heightAboveGround = 0;
+
+  // ---- things the animator reacts to: counters only ever increase
+  landings = 0; landingImpact = 0; landedRolling = false;
+  jumps = 0; grabs = 0; lastGrabOneHanded = false; heaves = 0; hits = 0;
+  readonly lastHitDirection = new Vector3();
+  /** Seconds until predicted ground contact while airborne, or Infinity. */
+  timeToLand = Infinity;
+  readonly landingNormal = new Vector3(0, 1, 0);
+  airKind: AirKind = 'fall';
+  /** Skidding against the current velocity before pushing off the other way. */
+  skid = 0;
+
+  // ---- roll and vault
+  rollProgress = 0; rollDuration = 0.6;
+  readonly rollDirection = new Vector3(0, 0, -1);
+  vaultKind: VaultKind = 'vault';
+  vaultProgress = 0; vaultDuration = 0.4; vaultHeight = 1;
+  private readonly vaultStart = new Vector3(); private readonly vaultEdge = new Vector3(); private readonly vaultEnd = new Vector3();
+  private vaultFrame: MovingFrame | null = null;
+  private readonly vaultExitVelocity = new Vector3();
+
+  // ---- climbing (local to `frame`)
+  readonly anchorLocal = new Vector3(); readonly normalLocal = new Vector3(); readonly upLocal = new Vector3();
+  standoffNow = 0.3;
+  /** World-space climbing velocity relative to the surface. */
+  readonly climbVelocity = new Vector3();
+  /** Distance wheel for climbing; one unit is one hand reach. */
+  climbPhase = 0;
+  climbGrip = 1;
+  climbMaterial: SurfaceMaterial = 'stone';
+  stamina = 1; strain = 0;
+  /** 0 = both hands hold, 1 = one hand is swinging free. */
+  handLoose = 0;
+  looseHand: 'L' | 'R' = 'R';
+  private loadFiltered = 0; private overloadTime = 0; private regrabDelay = 0;
+
+  // ---- hanging: two-link pendulum in world space
+  readonly chest = new Vector3(); readonly legs = new Vector3();
+  readonly chestVelocity = new Vector3(); readonly legsVelocity = new Vector3();
+  ledge = false;
+  /** Horizontal, out of the wall below a held ledge. */
+  readonly ledgeWall = new Vector3();
+  private readonly ledgeWallLocal = new Vector3();
+
+  // ---- tumble
+  readonly tumbleSpin = new Vector3(); readonly tumbleRotation = new Quaternion();
+  private restTime = 0;
+
+  // ---- drawing a stay
+  stays: Stay[] = [];
+  drawing: Stay | null = null;
+  drawPulsePhase = 0;
+  /** 0..1 effort within the current heave. */
+  drawEffort = 0;
+  /** World position of the head of the spike, where the hands go, and the direction it travels. */
+  readonly drawGrip = new Vector3();
+  readonly drawAxis = new Vector3();
+  onDraw: (name: string, delta: number) => void = () => {};
+
+  /** Visual-only correction for discontinuities such as stair steps; decays in the renderer. */
+  readonly smoothing = new Vector3();
+
+  private airTime = 0; private jumpBuffered = 0; private slideBuffered = 0;
+  private jumpWasDown = false; private slideWasDown = false; private gripWasDown = false;
+  private jumpHeld = false; private rising = false; private scrambles = 0; private slideCooldown = 0; private ledgeCooldown = 0;
+  private slideStuck = 0; private wasInWater = false; private standCheck = 0; private standing = true; private surroundingsTick = 0;
+  private catchSide: 'L' | 'R' = 'L';
+  private input: InputFrame = {
+    moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, grip: false, slide: false, sprint: false, focus: false, interact: false,
+  };
+  private readonly cameraForward = new Vector3(); private readonly cameraRight = new Vector3();
+
+  constructor(readonly world: PhysicsWorld, readonly events: EventBus, readonly params: PlayerParams) {}
+
+  // ================================================================ step
+
+  step(dt: number, input: InputFrame, cameraYaw: number): void {
+    this.time += dt; this.modeTime += dt;
+    this.input = input;
+    this.previousPosition.copy(this.position); this.previousUp.copy(this.up); this.previousFacing.copy(this.facing);
+    this.cameraForward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+    this.cameraRight.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+    this.wish.set(0, 0, 0).addScaledVector(this.cameraRight, input.moveX).addScaledVector(this.cameraForward, input.moveY);
+    if (this.wish.lengthSq() > 1) this.wish.normalize();
+
+    const jumpPressed = input.jump && !this.jumpWasDown, slidePressed = input.slide && !this.slideWasDown;
+    this.jumpWasDown = input.jump; this.slideWasDown = input.slide;
+    this.jumpBuffered = jumpPressed ? this.params.jumpBuffer : Math.max(0, this.jumpBuffered - dt);
+    this.slideBuffered = slidePressed ? this.params.rollWindow : Math.max(0, this.slideBuffered - dt);
+    this.regrabDelay = Math.max(0, this.regrabDelay - dt);
+    this.slideCooldown = Math.max(0, this.slideCooldown - dt);
+    this.ledgeCooldown = Math.max(0, this.ledgeCooldown - dt);
+    if (!input.jump) this.jumpHeld = false;
+
+    switch (this.mode) {
+      case 'ground': case 'swim': this.stepGround(dt); break;
+      case 'slide': this.stepSlide(dt); break;
+      case 'roll': this.stepRoll(dt); break;
+      case 'air': this.stepAir(dt); break;
+      case 'climb': this.stepClimb(dt); break;
+      case 'hang': this.stepHang(dt); break;
+      case 'vault': this.stepVault(dt); break;
+      case 'tumble': this.stepTumble(dt); break;
+      case 'draw': this.stepDraw(dt); break;
+      case 'dead': break;
+    }
+    this.gripWasDown = input.grip;
+    this.updateStamina(dt);
+    this.updateSurroundings(dt);
+    this.guard();
+  }
+
+  private setMode(mode: PlayerMode): void {
+    if (mode === this.mode) return;
+    if (this.mode === 'slide' || mode === 'slide') {
+      this.events.emit('player/slide', { position: this.position, material: this.supportHit.material, active: mode === 'slide' });
+    }
+    this.previousMode = this.mode; this.mode = mode; this.modeTime = 0;
+    if (mode !== 'ground') this.skid = 0;
+    if (mode === 'air' || mode === 'tumble') { this.airTime = 0; this.hasSupport = false; this.frame = null; this.climbVelocity.set(0, 0, 0); }
+    if (mode === 'ground' || mode === 'slide' || mode === 'roll') { this.scrambles = 0; this.handLoose = 0; }
+  }
+
+  /** Last line of defence: bad numbers must never leave the player. */
+  private guard(): void {
+    const p = this.position, v = this.velocity;
+    if (Number.isFinite(p.x + p.y + p.z + v.x + v.y + v.z + this.up.x + this.facing.x)) return;
+    p.copy(this.previousPosition); v.set(0, 0, 0); this.up.set(0, 1, 0); this.facing.set(0, 0, -1);
+    this.setMode('air');
+  }
+
+  teleport(position: Vector3, yaw: number): void {
+    this.setMode('air'); this.airKind = 'fall'; this.airTime = 1;
+    this.position.copy(position); this.velocity.set(0, 0, 0); this.relativeVelocity.set(0, 0, 0);
+    this.facing.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.up.set(0, 1, 0);
+    this.smoothing.set(0, 0, 0); this.stamina = 1; this.strain = 0; this.drawing = null; this.ledge = false; this.unsteady = 0; this.crouch = 0;
+    if (this.probeGround(0.6)) {
+      this.position.copy(rayHit.point); this.takeSupport(); this.setMode('ground');
+      this.trackFrame(1 / 120, rayHit.point); this.velocity.copy(this.frameVelocityNow);
+    }
+    this.previousPosition.copy(this.position); this.previousUp.copy(this.up); this.previousFacing.copy(this.facing);
+  }
+
+  applyImpulse(impulse: Vector3): void {
+    const strength = impulse.length();
+    if (strength < 1e-6) return;
+    this.velocity.add(impulse);
+    this.hits++; this.lastHitDirection.copy(impulse).divideScalar(strength);
+    this.unsteady = Math.max(this.unsteady, saturate(strength / 6));
+    if (strength > 7.5) { this.enterTumble(); return; }
+    if (this.mode === 'climb' || this.mode === 'hang') {
+      this.chestVelocity.add(impulse); this.legsVelocity.add(impulse);
+      this.loadFiltered += strength * 9;
+    } else if ((this.mode === 'ground' || this.mode === 'slide') && impulse.y > 2) this.leaveGround();
+  }
+
+  // ================================================================ frames
+
+  /** Moves the body exactly with the rigid frame since the last step, and measures how that frame accelerates here. */
+  private carryWithFrame(dt: number): void {
+    const frame = this.frame;
+    if (frame) {
+      carry.multiplyMatrices(frame.matrix, inversePrevious.copy(frame.previousMatrix).invert());
+      this.position.applyMatrix4(carry);
+      this.supportHit.point.applyMatrix4(carry);
+      this.groundNormal.transformDirection(carry);
+      this.facing.transformDirection(carry);
+    }
+    this.trackFrame(dt, this.supportHit.point);
+  }
+  private trackFrame(dt: number, at: Vector3): void {
+    const frame = this.frame;
+    if (frame) frame.velocityAt(at, this.frameVelocityNow); else this.frameVelocityNow.set(0, 0, 0);
+    if (frame !== this.frameTracked) {
+      this.frameTracked = frame; this.frameVelocityBefore.copy(this.frameVelocityNow); this.frameAcceleration.multiplyScalar(0.3);
+    }
+    v0.copy(this.frameVelocityNow).sub(this.frameVelocityBefore).divideScalar(dt);
+    if (v0.lengthSq() > 160000) v0.setLength(400);
+    this.frameAcceleration.lerp(v0, approach(22, dt));
+    this.frameVelocityBefore.copy(this.frameVelocityNow);
+    this.frameSpin = lerp(this.frameSpin, frame ? frame.angularVelocity.length() : 0, approach(10, dt));
+  }
+  private static hitVelocity(hit: SurfaceHit, out: Vector3): Vector3 {
+    return hit.frame ? hit.frame.velocityAt(hit.point, out) : out.set(0, 0, 0);
+  }
+
+  // ================================================================ ground probing and collision
+
+  /** Finds the floor under the body. Result in rayHit; the normal is a fitted slope rather than one noisy triangle. */
+  private probeGround(below: number): boolean {
+    const above = 0.62, radius = 0.17, distance = above + below;
+    v0.copy(this.position).addScaledVector(WORLD_UP, above);
+    const centre = this.world.raycast(v0, DOWN, distance, rayHit);
+    forwardScratch.set(this.facing.x, 0, this.facing.z);
+    if (forwardScratch.lengthSq() < 1e-6) forwardScratch.set(0, 0, 1); else forwardScratch.normalize();
+    sideScratch.crossVectors(WORLD_UP, forwardScratch);
+    let sides = 0, bestHeight = -Infinity;
+    let front = NaN, back = NaN, left = NaN, right = NaN;
+    const normalSum = v3.set(0, 0, 0);
+    for (let i = 0; i < 4; i++) {
+      v1.copy(v0).addScaledVector(i < 2 ? forwardScratch : sideScratch, i % 2 ? -radius : radius);
+      if (!this.world.raycast(v1, DOWN, distance, rayHit2)) continue;
+      sides++;
+      const height = rayHit2.point.y;
+      if (i === 0) front = height; else if (i === 1) back = height; else if (i === 2) left = height; else right = height;
+      normalSum.add(rayHit2.normal);
+      if (height > bestHeight) { bestHeight = height; if (!centre) copyHit(rayHit2, nearHit); }
+    }
+    if (!centre) {
+      if (sides < 2) return false;
+      copyHit(nearHit, rayHit);
+      rayHit.point.set(this.position.x, bestHeight, this.position.z);
+    }
+    normalSum.addScaledVector(rayHit.normal, 2).normalize();
+    // The slope fitted to four heights spikes on stairs and rubble, so trust it only when it agrees with the faces.
+    const forwardGrade = (front - back) / (2 * radius), sideGrade = (left - right) / (2 * radius);
+    if (!Number.isNaN(forwardGrade + sideGrade)) {
+      v2.copy(WORLD_UP).addScaledVector(forwardScratch, -forwardGrade).addScaledVector(sideScratch, -sideGrade).normalize();
+      if (v2.dot(normalSum) > 0.93) normalSum.lerp(v2, 0.6).normalize();
+    }
+    rayHit.normal.copy(normalSum);
+    return true;
+  }
+
+  /** Adopts rayHit as the support. */
+  private takeSupport(): void {
+    copyHit(rayHit, this.supportHit);
+    this.groundNormal.copy(rayHit.normal);
+    this.hasSupport = true;
+    this.frame = rayHit.frame;
+  }
+
+  /** Pushes the capsule out of everything and removes inward velocity. Returns the hardest impact speed. */
+  private collideBody(low: number, high: number, radius: number): number {
+    let impact = 0;
+    const count = high - low > radius * 1.6 ? 3 : 2;
+    for (let i = 0; i < count; i++) {
+      const height = low + ((high - low) * i) / (count - 1);
+      for (let iteration = 0; iteration < 2; iteration++) {
+        v0.copy(this.position).addScaledVector(WORLD_UP, height);
+        const contacts = this.world.sphereContacts(v0, radius, 0.02);
+        let moved = false;
+        for (let c = 0; c < contacts.count; c++) {
+          const hit = contacts.hits[c]!;
+          if (hit.distance > 0) continue;
+          // Floors belong to the ground probe, which handles steps smoothly.
+          if (i === 0 && hit.normal.y > 0.7 && hit.distance > -0.12) continue;
+          const depth = Math.min(-hit.distance, 0.6);
+          this.position.addScaledVector(hit.normal, depth);
+          PlayerController.hitVelocity(hit, v1);
+          const inward = v2.copy(this.velocity).sub(v1).dot(hit.normal);
+          if (inward < 0) {
+            this.velocity.addScaledVector(hit.normal, -inward);
+            if (-inward > impact) { impact = -inward; contactPoint.copy(hit.point); contactNormal.copy(hit.normal); }
+          }
+          moved = true;
+          for (let later = c + 1; later < contacts.count; later++) {
+            const next = contacts.hits[later]!;
+            next.distance += depth * hit.normal.dot(next.normal);
+          }
+        }
+        if (!moved) break;
+      }
+    }
+    return impact;
+  }
+
+  private canStand(): boolean {
+    if (this.crouch < 0.2 && !this.input.slide) return true;
+    if (--this.standCheck <= 0) {
+      this.standCheck = 8;
+      v0.copy(this.position).addScaledVector(WORLD_UP, 0.5);
+      this.standing = !this.world.raycast(v0, WORLD_UP, this.params.height - 0.5, rayHit2);
+    }
+    return this.standing;
+  }
+
+  /** Moves the body with this.velocity taken as relative to the ground, colliding with walls. */
+  private integrateOverGround(dt: number, low: number, high: number): void {
+    const pieces = Math.min(6, Math.max(1, Math.ceil((this.velocity.length() * dt) / 0.16)));
+    this.velocity.add(this.frameVelocityNow); // collisions work in world velocities
+    for (let i = 0; i < pieces; i++) {
+      v0.copy(this.velocity).sub(this.frameVelocityNow);
+      this.position.addScaledVector(v0, dt / pieces);
+      const impact = this.collideBody(low, high, this.params.radius);
+      if (impact > 13 && contactNormal.y < 0.6) { this.hurt(impact, contactPoint); this.enterTumble(); return; }
+    }
+    this.velocity.sub(this.frameVelocityNow);
+  }
+
+  /** Follows the floor, or decides that the body has left it. Expects this.velocity relative to the ground. */
+  private finishGrounded(dt: number, speed: number): void {
+    if (this.mode === 'tumble') return;
+    const p = this.params, before = this.position.y;
+    oldNormal.copy(this.groundNormal);
+    const fast = speed > 6.5;
+    if (this.probeGround(p.snapDistance + speed * dt)) {
+      const gap = before - rayHit.point.y, agreement = rayHit.normal.dot(oldNormal);
+      // A crest throws you when the ground falls away faster than gravity can follow.
+      const separation = this.velocity.dot(rayHit.normal);
+      const launches = fast && gap > 0.012 && separation > (this.mode === 'slide' ? 1.6 : 2.1) && agreement < 0.995;
+      // A floor dropping away faster than free fall leaves us behind unless we hold on.
+      const dropping = this.frame !== null && rayHit.frame === this.frame && !this.input.grip
+        && this.frameAcceleration.y < -p.gravity * 1.7 && this.frameVelocityNow.y < -2;
+      if (!launches && !dropping && -gap < p.stepHeight + 0.2 && rayHit.normal.y > 0.16) {
+        const changed = rayHit.frame !== this.frame;
+        copyHit(rayHit, this.supportHit);
+        this.frame = rayHit.frame;
+        if (changed) {
+          v1.copy(this.velocity).add(this.frameVelocityNow);
+          this.trackFrame(dt, rayHit.point);
+          this.velocity.copy(v1).sub(this.frameVelocityNow);
+        }
+        this.groundNormal.lerp(rayHit.normal, approach(28, dt)).normalize();
+        this.position.y = rayHit.point.y;
+        // Stair-like jumps are hidden from the eye, not from the simulation.
+        const allowance = speed * dt * 1.2 + 0.004;
+        if (Math.abs(gap) > allowance) this.smoothing.y += gap - Math.sign(gap) * allowance;
+        relative.copy(this.velocity);
+        const kept = relative.length();
+        flatten(relative, this.groundNormal);
+        // Curved ground redirects speed instead of eating it.
+        const after = relative.length();
+        if (after > 0.01 && fast && agreement > 0.8) relative.multiplyScalar(lerp(1, kept / after, 0.92));
+        this.relativeVelocity.copy(relative);
+        this.velocity.copy(relative).add(this.frameVelocityNow);
+        this.hasSupport = true;
+        this.up.lerp(WORLD_UP, approach(16, dt)).normalize();
+        return;
+      }
+    }
+    this.position.y = before;
+    this.relativeVelocity.copy(this.velocity);
+    this.velocity.add(this.frameVelocityNow);
+    this.leaveGround();
+  }
+
+  private leaveGround(): void { this.setMode('air'); this.airKind = 'fall'; this.rising = false; }
+
+  // ================================================================ ground
+
+  private stepGround(dt: number): void {
+    const p = this.params;
+    this.carryWithFrame(dt);
+    const normal = this.groundNormal;
+    relative.copy(this.velocity).sub(this.frameVelocityNow);
+    flatten(relative, normal);
+
+    const steep = normal.y < Math.cos(p.walkableDegrees * DEGREES);
+    if (this.input.grip && this.regrabDelay <= 0) {
+      const stay = this.findStay();
+      if (stay) { this.enterDraw(stay); return; }
+      if ((steep || this.wallAhead()) && this.tryGrab()) return;
+    }
+    if (steep && relative.y < 1.5) { this.enterSlide(false); return; }
+
+    // --- intent
+    const stick = this.wish.length();
+    const crouching = (this.input.slide && relative.length() < 4) || !this.canStand();
+    const shaking = saturate((this.frameAcceleration.length() - 9) / 22);
+    this.bracing = lerp(this.bracing, this.input.grip && this.frame ? Math.max(shaking, saturate(this.frameSpin * 1.2 - 0.2)) : 0, approach(10, dt));
+    this.crouch = lerp(this.crouch, crouching ? 1 : this.bracing * 0.9, approach(14, dt));
+    let target = stick < 0.02 ? 0
+      : this.input.sprint && stick > 0.6 ? p.sprintSpeed * stick
+        : stick < 0.45 ? p.walkSpeed * (stick / 0.45) : lerp(p.walkSpeed, p.jogSpeed, smoothstep(0.45, 0.95, stick));
+    target *= lerp(1, 0.32, this.crouch) * lerp(1, 0.42, smoothstep(0.12, 0.95, this.waterDepth));
+    v4.copy(this.wish); flatten(v4, normal);
+    const wishLength = v4.length();
+    if (wishLength > 1e-4) v4.divideScalar(wishLength);
+    const grade = wishLength > 1e-4 ? v4.y : 0; // rise per metre along the wish
+    if (grade > 0) target *= 1 - p.slopeUphillCost * smoothstep(0.08, 0.75, grade);
+
+    // --- slope pull: standing feet hold, moving feet are carried
+    let speed = relative.length();
+    const carried = smoothstep(1.5, 5, speed);
+    v5.copy(WORLD_UP).multiplyScalar(-p.gravity); flatten(v5, normal);
+    const downhill = speed > 0.1 ? v5.dot(relative) / speed : 0;
+    relative.addScaledVector(v5, dt * carried * (downhill > 0 && stick > 0.1 ? p.slopeGain : 0.35));
+
+    // --- steering
+    speed = relative.length();
+    if (wishLength > 1e-4 && target > 0) {
+      const along = relative.dot(v4), opposing = speed > 2.5 && along < -0.35 * speed;
+      this.skid = lerp(this.skid, opposing ? 1 : 0, approach(opposing ? 26 : 12, dt));
+      if (opposing) relative.addScaledVector(v4, Math.min(p.reverseAcceleration * dt, target - along));
+      else {
+        // Rotate the velocity towards the wish at little cost, then change its length.
+        if (speed > 0.3) {
+          v3.copy(relative).divideScalar(speed);
+          const cosine = clamp(v3.dot(v4), -1, 1), angle = Math.acos(cosine);
+          const amount = Math.min(1, (p.turnRate * lerp(1, 0.42, smoothstep(5, 16, speed)) * dt) / Math.max(angle, 1e-3));
+          v3.lerp(v4, amount);
+          if (v3.lengthSq() > 1e-6) relative.copy(v3.normalize()).multiplyScalar(speed * (1 - 0.35 * (1 - cosine) * amount));
+        }
+        speed = relative.length();
+        if (speed < target) {
+          const rate = speed < p.jogSpeed ? p.groundAcceleration * lerp(1, 0.62, smoothstep(1.5, p.jogSpeed, speed)) : p.sprintAcceleration;
+          relative.addScaledVector(speed > 0.3 ? v3.copy(relative).normalize() : v4, Math.min(rate * (0.35 + 0.65 * stick) * dt, target - speed));
+        } else {
+          // Above running pace momentum is precious and bleeds slowly; below it, legs simply brake.
+          const excess = speed - target, fast = smoothstep(p.jogSpeed + 0.5, p.sprintSpeed + 0.5, speed);
+          const drag = lerp(p.brakeAcceleration * 0.45, p.overspeedDrag + p.overspeedDragSquared * excess * excess, fast);
+          relative.multiplyScalar(Math.max(target, speed - drag * dt) / speed);
+        }
+      }
+    } else {
+      this.skid = lerp(this.skid, speed > 4 ? 0.6 : 0, approach(12, dt));
+      const drop = p.brakeAcceleration * lerp(1, 0.7, smoothstep(6, 16, speed)) * dt;
+      relative.multiplyScalar(speed > drop ? (speed - drop) / speed : 0);
+    }
+    speed = relative.length();
+    if (speed > p.topSpeed) { relative.multiplyScalar(p.topSpeed / speed); speed = p.topSpeed; }
+
+    // --- a surface that accelerates harder than feet can push slips away underneath
+    v3.copy(this.frameAcceleration); flatten(v3, normal);
+    const slip = v3.length() - (this.input.grip ? 160 : 58);
+    if (slip > 0) relative.addScaledVector(v3.normalize(), -slip * dt * 0.8);
+    this.unsteady = lerp(this.unsteady, this.frame ? saturate(this.frameAcceleration.length() / 30 + this.frameSpin * 0.35 - 0.06) : 0, approach(5, dt));
+    this.velocity.copy(this.frameVelocityNow).add(relative);
+    if (slip > 30 && !this.input.grip) { this.enterTumble(); return; }
+
+    this.turnFacing(relative, speed, dt);
+
+    if (this.jumpBuffered > 0 && this.modeTime > 0.02) { this.jump(relative); return; }
+    if (this.slideBuffered > 0 && (speed > 3.2 || (normal.y < 0.97 && speed > 1.5))) { this.slideBuffered = 0; this.enterSlide(true); return; }
+    if (speed > 3.4 && stick > 0.5 && this.tryVault(relative, speed)) return;
+
+    this.velocity.copy(relative);
+    const oldX = this.position.x, oldZ = this.position.z;
+    this.integrateOverGround(dt, 0.7, 1.46);
+    if (this.mode !== 'ground' && this.mode !== 'swim') return;
+    if (speed > 5.5 && stick > 0.6 && Math.hypot(this.position.x - oldX, this.position.z - oldZ) / dt < speed * 0.4) {
+      this.velocity.add(this.frameVelocityNow);
+      if (this.tryScramble(speed)) return;
+      this.velocity.sub(this.frameVelocityNow);
+    }
+    this.finishGrounded(dt, speed);
+  }
+
+  /** Holding grip while pressing into a wall, or grabbing at one, takes hold of it from the ground. */
+  private wallAhead(): boolean {
+    if (this.gripWasDown && this.wish.dot(this.facing) < 0.4) return false;
+    v0.copy(this.position).addScaledVector(WORLD_UP, 1.2);
+    forwardScratch.copy(this.facing).setY(0).normalize();
+    return this.world.raycast(v0, forwardScratch, 0.75, rayHit2) && rayHit2.normal.y < 0.66 && rayHit2.grip > this.params.minimumGrip;
+  }
+
+  private turnFacing(velocity: Vector3, speed: number, dt: number): void {
+    v3.set(velocity.x, 0, velocity.z);
+    const flat = v3.length();
+    // While skidding the body keeps facing where it was going, then whips round with the push.
+    if (this.skid > 0.35 && speed > 1.6) return;
+    const wants = this.wish.lengthSq() > 0.01;
+    if (flat > 0.6) v3.divideScalar(flat); else if (wants) v3.copy(this.wish).normalize(); else return;
+    if (wants && flat <= 5) { v3.lerp(v4.copy(this.wish).normalize(), 0.65); if (v3.lengthSq() < 0.01) v3.copy(v4); v3.normalize(); }
+    this.turnToward(v3, lerp(13, 17, saturate(speed / 6)), 16, dt);
+  }
+  /** Yaw the body towards a horizontal unit direction. */
+  private turnToward(direction: Vector3, rate: number, limit: number, dt: number): void {
+    this.facing.y = 0;
+    if (this.facing.lengthSq() < 1e-4) this.facing.copy(direction);
+    this.facing.normalize();
+    const angle = Math.atan2(this.facing.z * direction.x - this.facing.x * direction.z, clamp(this.facing.dot(direction), -1, 1));
+    this.facing.applyQuaternion(turn.setFromAxisAngle(WORLD_UP, clamp(angle * approach(rate, dt), -limit * dt, limit * dt))).normalize();
+  }
+
+  // ================================================================ jumping
+
+  private jump(relativeGround: Vector3): void {
+    const p = this.params;
+    this.jumpBuffered = 0; this.jumpHeld = true; this.rising = true;
+    const flatSpeed = Math.hypot(relativeGround.x, relativeGround.z);
+    this.velocity.copy(this.frameVelocityNow).add(relativeGround);
+    // A rising slope adds its lift; running downhill does not steal height.
+    if (relativeGround.y < 0) this.velocity.y -= relativeGround.y * 0.75;
+    v3.copy(this.groundNormal).multiplyScalar(0.3).addScaledVector(WORLD_UP, 0.7).normalize();
+    this.velocity.addScaledVector(v3, p.jumpVelocity * (this.mode === 'slide' ? 1 : lerp(1, 0.8, this.crouch)));
+    if (flatSpeed > 1) this.velocity.addScaledVector(v4.copy(relativeGround).setY(0).normalize(), p.jumpForward);
+    this.jumps++;
+    this.events.emit('player/jump', { position: this.position, power: saturate(0.5 + flatSpeed / 18) });
+    this.setMode('air'); this.airKind = 'jump'; this.modeTime = 0;
+    this.airTime = 1; // no coyote jump after a real one
+    this.regrabDelay = 0.16; this.crouch = 0;
+  }
+
+  // ================================================================ air
+
+  private stepAir(dt: number): void {
+    const p = this.params;
+    this.airTime += dt;
+    if (this.jumpBuffered > 0 && this.airTime < p.coyoteTime && this.airKind === 'fall') {
+      relative.copy(this.relativeVelocity); relative.y = Math.max(0, relative.y);
+      this.frameVelocityNow.copy(this.velocity).sub(this.relativeVelocity);
+      this.frameVelocityNow.y = Math.max(0, this.frameVelocityNow.y);
+      this.jump(relative); return;
+    }
+    if (this.velocity.y < 0) this.rising = false;
+    const cut = this.rising && !this.jumpHeld && this.airKind !== 'leap' && this.velocity.y > 1.5;
+    this.velocity.y = Math.max(-p.terminalVelocity, this.velocity.y - p.gravity * (cut ? p.shortHopGravity : 1) * dt);
+
+    // Air control changes direction and builds a little speed but never takes momentum away for free.
+    if (this.wish.lengthSq() > 0.01) {
+      v3.set(this.velocity.x, 0, this.velocity.z);
+      const limit = Math.max(p.airTopSpeed, v3.length());
+      v3.addScaledVector(this.wish, p.airAcceleration * dt);
+      if (v3.length() > limit) v3.setLength(limit);
+      this.velocity.x = v3.x; this.velocity.z = v3.z;
+      if (this.airKind !== 'scramble') {
+        v4.copy(this.wish).normalize();
+        if (v3.length() > 3) { v4.lerp(v3.normalize(), 0.5); if (v4.lengthSq() < 0.01) v4.copy(this.facing); v4.normalize(); }
+        this.turnToward(v4, 5, 9, dt);
+      }
+    }
+    this.up.lerp(WORLD_UP, approach(7, dt));
+    if (this.up.lengthSq() < 0.01) this.up.copy(WORLD_UP); this.up.normalize();
+    flatten(this.facing, this.up);
+    if (this.facing.lengthSq() < 1e-4) this.facing.copy(this.cameraForward); this.facing.normalize();
+
+    if (this.input.grip && this.regrabDelay <= 0) {
+      const stay = this.findStay(); if (stay) { this.enterDraw(stay); return; }
+      if (this.tryGrab()) return;
+    }
+    if (this.regrabDelay <= 0 && this.ledgeCooldown <= 0 && this.tryLedge()) return;
+    if (this.jumpBuffered > 0 && this.tryWallJump()) return;
+
+    const flatBefore = Math.hypot(this.velocity.x, this.velocity.z);
+    const pieces = Math.min(6, Math.max(1, Math.ceil((this.velocity.length() * dt) / 0.16)));
+    for (let i = 0; i < pieces; i++) {
+      this.position.addScaledVector(this.velocity, dt / pieces);
+      const impact = this.collideBody(0.36, 1.46, p.radius);
+      if (impact > 15) { this.hurt(impact, contactPoint); this.enterTumble(); return; }
+    }
+    if (this.wish.lengthSq() > 0.25 && flatBefore > 3 && Math.hypot(this.velocity.x, this.velocity.z) < flatBefore * 0.55 && this.tryScramble(flatBefore)) return;
+    this.tryLand(dt);
+  }
+
+  private tryLand(dt: number): void {
+    const p = this.params;
+    if (this.airKind !== 'fall' && this.modeTime < 0.05) return;
+    if (!this.probeGround(0.02) || rayHit.normal.y < 0.3) return;
+    PlayerController.hitVelocity(rayHit, frameVelocity);
+    relative.copy(this.velocity).sub(frameVelocity);
+    const normal = rayHit.normal, impact = -relative.dot(normal), gap = this.position.y - rayHit.point.y;
+    if (impact < 0.05 || gap > Math.max(0.02, impact * dt) || gap < -0.55) return;
+    const before = relative.length();
+    flatten(relative, normal);
+    const along = relative.length(), alignment = before > 0.1 ? along / before : 1;
+    this.position.y = rayHit.point.y; this.smoothing.y += Math.min(0, gap + impact * dt);
+    this.takeSupport(); this.trackFrame(dt, rayHit.point);
+    this.landings++; this.landingImpact = impact; this.landedRolling = false;
+    const rolls = this.slideBuffered > 0 && normal.y > 0.8 && impact > 4;
+    this.events.emit('player/land', { position: this.position, material: rayHit.material, impact, rolled: rolls });
+    if (rolls) {
+      this.slideBuffered = 0; this.landedRolling = true;
+      // The roll turns part of the fall into forward speed.
+      const saved = Math.min(p.topSpeed, Math.max(along, 5.5) + Math.min(3, impact * 0.12));
+      if (along > 0.5) relative.multiplyScalar(saved / along); else relative.copy(this.facing).multiplyScalar(saved);
+      this.velocity.copy(frameVelocity).add(relative);
+      if (impact > 27) this.hurt(impact, this.position);
+      this.enterRoll(relative);
+      return;
+    }
+    // A slam into flat ground costs speed; meeting a slope along its surface costs nothing.
+    const loss = smoothstep(p.softImpact, p.hardImpact, impact) * (1 - smoothstep(0.55, 0.92, alignment));
+    relative.multiplyScalar(1 - 0.82 * loss);
+    this.relativeVelocity.copy(relative);
+    this.velocity.copy(frameVelocity).add(relative);
+    if (impact > p.tumbleImpact && alignment < 0.75) { this.hurt(impact, this.position); this.enterTumble(); return; }
+    if (normal.y < Math.cos(p.walkableDegrees * DEGREES) || (this.input.slide && along > 3)) this.enterSlide(false); else this.setMode('ground');
+  }
+
+  private hurt(impact: number, position: Vector3): void {
+    this.events.emit('player/hurt', { position, severity: saturate((impact - 10) / 25) });
+  }
+
+  private tryWallJump(): boolean {
+    v0.copy(this.position).addScaledVector(WORLD_UP, 1.0);
+    if (!this.world.closestSurface(v0, 0.62, nearHit) || Math.abs(nearHit.normal.y) > 0.5 || nearHit.distance < 0) return false;
+    const p = this.params;
+    PlayerController.hitVelocity(nearHit, frameVelocity);
+    v3.copy(nearHit.normal).setY(0).normalize();
+    this.velocity.sub(frameVelocity);
+    const into = this.velocity.dot(v3);
+    this.velocity.addScaledVector(v3, -into + p.wallJumpOut + Math.min(3, Math.max(0, -into) * 0.35));
+    this.velocity.y = Math.max(this.velocity.y * 0.35, 0) + p.wallJumpUp;
+    this.facing.copy(this.velocity).setY(0).normalize();
+    this.velocity.add(frameVelocity);
+    this.jumpBuffered = 0; this.jumpHeld = true; this.rising = true; this.jumps++; this.modeTime = 0; this.airKind = 'wallJump'; this.airTime = 1;
+    this.regrabDelay = 0.2; this.ledgeCooldown = 0.2; this.scrambles = Math.min(this.scrambles, 1);
+    this.events.emit('player/jump', { position: this.position, power: 0.8 });
+    return true;
+  }
+
+  /** Running at a wall turns speed into height: up to two kicks. */
+  private tryScramble(speed: number): boolean {
+    if (this.scrambles >= 2) return false;
+    v0.copy(this.position).addScaledVector(WORLD_UP, 0.9);
+    v3.copy(this.wish).setY(0);
+    if (v3.lengthSq() < 0.1) return false;
+    v3.normalize();
+    if (!this.world.raycast(v0, v3, 0.75, rayHit2) || Math.abs(rayHit2.normal.y) > 0.45 || v3.dot(rayHit2.normal) > -0.6) return false;
+    // No point kicking up something low enough to step on.
+    v0.y = this.position.y + 1.5;
+    if (!this.world.raycast(v0, v3, 0.8, rayHit)) return false;
+    const lift = this.scrambles === 0 ? Math.min(3.2 + speed * 0.52, 8.2) : 4.4;
+    this.scrambles++;
+    PlayerController.hitVelocity(rayHit2, frameVelocity);
+    this.ledgeWall.copy(rayHit2.normal).setY(0).normalize();
+    const kept = this.scrambles;
+    this.setMode('air'); this.scrambles = kept;
+    this.airKind = 'scramble'; this.modeTime = 0; this.rising = false; this.airTime = 1; this.jumpHeld = true;
+    this.velocity.set(
+      frameVelocity.x - this.ledgeWall.x * 0.8,
+      Math.max(this.velocity.y - frameVelocity.y, 0) * 0.3 + lift + frameVelocity.y,
+      frameVelocity.z - this.ledgeWall.z * 0.8);
+    this.facing.copy(this.ledgeWall).multiplyScalar(-1);
+    this.jumps++;
+    this.events.emit('player/jump', { position: this.position, power: 0.45 });
+    return true;
+  }
+
+  // ================================================================ slide and roll
+
+  private enterSlide(voluntary: boolean): void {
+    this.setMode('slide');
+    this.slideStuck = 0;
+    if (!voluntary || this.slideCooldown > 0) return;
+    v3.copy(this.velocity).sub(this.frameVelocityNow); flatten(v3, this.groundNormal);
+    const speed = v3.length();
+    if (speed > 0.5 && speed < 12) this.velocity.addScaledVector(v3.divideScalar(speed), this.params.slideBoost);
+    this.slideCooldown = 0.9;
+  }
+
+  private stepSlide(dt: number): void {
+    const p = this.params;
+    this.carryWithFrame(dt);
+    const normal = this.groundNormal;
+    relative.copy(this.velocity).sub(this.frameVelocityNow);
+    flatten(relative, normal);
+    this.crouch = lerp(this.crouch, 1, approach(14, dt));
+    this.unsteady = lerp(this.unsteady, 0.15, approach(5, dt));
+
+    v5.copy(WORLD_UP).multiplyScalar(-p.gravity); flatten(v5, normal);
+    relative.addScaledVector(v5, dt);
+    let speed = relative.length();
+    const friction = p.slideFriction * p.gravity * Math.max(0.15, normal.y) + p.slideDrag * speed * speed;
+    if (speed > 1e-3) relative.multiplyScalar(Math.max(0, speed - friction * dt) / speed);
+    speed = relative.length();
+    if (this.wish.lengthSq() > 0.02 && speed > 0.5) {
+      v4.copy(this.wish); flatten(v4, normal);
+      if (v4.lengthSq() > 1e-4) {
+        v4.normalize(); v3.copy(relative).divideScalar(speed);
+        const angle = Math.acos(clamp(v3.dot(v4), -1, 1));
+        if (angle < 2.4) relative.copy(v3.lerp(v4, Math.min(1, (p.slideSteer * dt) / Math.max(angle, 1e-3))).normalize()).multiplyScalar(speed);
+        else relative.multiplyScalar(1 - 1.4 * dt);
+      }
+    }
+    if (speed > p.topSpeed) { relative.multiplyScalar(p.topSpeed / speed); speed = p.topSpeed; }
+    v3.set(relative.x, 0, relative.z);
+    if (v3.lengthSq() > 0.5) this.turnToward(v3.normalize(), 8, 12, dt);
+    this.velocity.copy(this.frameVelocityNow).add(relative);
+    if (this.input.grip && this.regrabDelay <= 0) {
+      const stay = this.findStay(); if (stay) { this.enterDraw(stay); return; }
+      if (normal.y < 0.68 && this.tryGrab()) return;
+    }
+    if (this.jumpBuffered > 0) { this.jump(relative); return; }
+
+    this.velocity.copy(relative);
+    this.integrateOverGround(dt, 0.62, 0.8);
+    if (this.mode !== 'slide') return;
+    this.finishGrounded(dt, speed);
+    if (this.mode !== 'slide') return;
+    const walkable = normal.y > Math.cos((p.walkableDegrees - 4) * DEGREES);
+    this.slideStuck = speed < 1.4 ? this.slideStuck + dt : 0;
+    if (walkable && this.modeTime > 0.22 && (!this.input.slide || this.slideStuck > 0.15) && this.canStand()) this.setMode('ground');
+  }
+
+  private enterRoll(direction: Vector3): void {
+    this.setMode('roll');
+    this.rollProgress = 0;
+    this.rollDirection.copy(direction).setY(0);
+    if (this.rollDirection.lengthSq() < 0.01) this.rollDirection.copy(this.facing);
+    this.rollDirection.normalize(); this.facing.copy(this.rollDirection);
+    this.rollDuration = clamp(0.74 - direction.length() * 0.016, 0.48, 0.7);
+  }
+
+  private stepRoll(dt: number): void {
+    this.carryWithFrame(dt);
+    relative.copy(this.velocity).sub(this.frameVelocityNow); flatten(relative, this.groundNormal);
+    v5.copy(WORLD_UP).multiplyScalar(-this.params.gravity); flatten(v5, this.groundNormal);
+    relative.addScaledVector(v5, dt * 0.8).multiplyScalar(1 - 0.25 * dt);
+    let speed = relative.length();
+    if (this.wish.lengthSq() > 0.1 && speed > 1) {
+      v3.copy(relative).normalize().lerp(v4.copy(this.wish).normalize(), 1.6 * dt);
+      relative.copy(flatten(v3, this.groundNormal).normalize()).multiplyScalar(speed);
+      this.rollDirection.copy(relative).setY(0).normalize(); this.facing.copy(this.rollDirection);
+    }
+    speed = relative.length();
+    this.rollProgress = Math.min(1, this.rollProgress + dt / this.rollDuration);
+    this.crouch = 1;
+    this.velocity.copy(relative);
+    this.integrateOverGround(dt, 0.62, 0.8);
+    if (this.mode !== 'roll') return;
+    this.finishGrounded(dt, speed);
+    if (this.mode !== 'roll') return;
+    if (this.jumpBuffered > 0 && this.rollProgress > 0.7) { relative.copy(this.relativeVelocity); this.jump(relative); return; }
+    if (this.rollProgress >= 1) { this.setMode(this.input.slide && speed > 3 ? 'slide' : 'ground'); this.crouch = 0.75; }
+  }
+
+  // ================================================================ vault, mantle, ledges
+
+  /** Looks for something waist-high in the way that can be cleared. */
+  private tryVault(relativeGround: Vector3, speed: number): boolean {
+    v3.copy(relativeGround).setY(0).normalize();
+    if (v3.dot(v4.copy(this.wish).normalize()) < 0.7) return false;
+    v0.copy(this.position).addScaledVector(WORLD_UP, 0.52);
+    if (!this.world.raycast(v0, v3, 0.5 + speed * 0.105, rayHit2)) return false;
+    if (rayHit2.normal.y > 0.5 || v3.dot(rayHit2.normal) > -0.72) return false;
+    const distance = rayHit2.distance;
+    v1.copy(v0).addScaledVector(v3, distance + 0.14); v1.y = this.position.y + 1.75;
+    if (!this.world.raycast(v1, DOWN, 1.4, rayHit)) return false;
+    const height = rayHit.point.y - this.position.y;
+    if (height < 0.5 || height > 1.32 || rayHit.normal.y < 0.6) return false;
+    const frame = rayHit.frame;
+    v2.copy(rayHit.point); // edge
+    // Is the far side lower (go over) or level (go onto)?
+    const over = distance + 0.95 + speed * 0.06;
+    v1.copy(this.position).addScaledVector(v3, over); v1.y = this.position.y + 1.75;
+    let kind: VaultKind = 'vault', endY = this.position.y - 0.1;
+    if (this.world.raycast(v1, DOWN, 3.4, rayHit)) {
+      if (rayHit.point.y < v2.y - 0.3) endY = Math.max(rayHit.point.y, this.position.y - 0.25);
+      else { kind = 'step'; endY = rayHit.point.y; }
+    }
+    if (endY > v2.y + 0.5) return false;
+    v0.copy(v2).addScaledVector(WORLD_UP, 0.32);
+    if (this.world.raycast(v0, v3, 0.7, rayHit2)) return false;
+    v1.set(this.position.x + v3.x * over, endY, this.position.z + v3.z * over);
+    const duration = Math.max(0.27, (over / Math.max(speed, 4.5)) * (kind === 'vault' ? 1.02 : 1.15));
+    this.vaultExitVelocity.copy(v3).multiplyScalar(Math.max(speed * (kind === 'vault' ? 0.97 : 0.82), 3.5));
+    this.facing.copy(v3);
+    this.startVault(kind, frame, v2, v1, duration, height);
+    return true;
+  }
+
+  private startVault(kind: VaultKind, frame: MovingFrame | null, edge: Vector3, end: Vector3, duration: number, height: number): void {
+    this.setMode('vault');
+    this.vaultKind = kind; this.vaultProgress = 0; this.vaultDuration = duration; this.vaultFrame = frame; this.vaultHeight = height;
+    this.frame = frame; this.hasSupport = false; this.ledge = false;
+    this.vaultStart.copy(this.position); this.vaultEdge.copy(edge); this.vaultEnd.copy(end);
+    this.events.emit('player/grab', { position: edge, material: rayHit.material, oneHanded: kind === 'vault' });
+    if (frame) { this.vaultStart.applyMatrix4(frame.inverse); this.vaultEdge.applyMatrix4(frame.inverse); this.vaultEnd.applyMatrix4(frame.inverse); }
+    this.grabs++; this.lastGrabOneHanded = kind === 'vault';
+  }
+  /** World position of the edge the hands are planted on. */
+  vaultEdgeWorld(out: Vector3): Vector3 {
+    out.copy(this.vaultEdge); return this.vaultFrame ? out.applyMatrix4(this.vaultFrame.matrix) : out;
+  }
+
+  private stepVault(dt: number): void {
+    const frame = this.vaultFrame;
+    this.vaultProgress = Math.min(1, this.vaultProgress + dt / this.vaultDuration);
+    const t = this.vaultProgress;
+    v3.copy(this.vaultStart); v4.copy(this.vaultEdge); v5.copy(this.vaultEnd);
+    if (frame) { v3.applyMatrix4(frame.matrix); v4.applyMatrix4(frame.matrix); v5.applyMatrix4(frame.matrix); }
+    if (this.vaultKind === 'mantle') {
+      // Up first, then over: pull, press, step through.
+      const rise = smoothstep(0, 0.74, t), across = smoothstep(0.4, 1, t);
+      this.position.set(lerp(v3.x, v5.x, across), lerp(v3.y, v5.y, rise), lerp(v3.z, v5.z, across));
+    } else {
+      // Quadratic through the start, a clearance above the edge, and the end: a hop with a hand on top.
+      const top = v4.y + (this.vaultKind === 'vault' ? 0.1 : 0.03), peak = 0.5;
+      const a = (v5.y - v3.y - (top - v3.y) / peak) / (1 - peak), b = (top - v3.y) / peak - a * peak;
+      this.position.set(lerp(v3.x, v5.x, t), v3.y + b * t + a * t * t, lerp(v3.z, v5.z, t));
+    }
+    this.trackFrame(dt, this.position);
+    this.velocity.copy(this.position).sub(this.previousPosition).divideScalar(dt);
+    this.up.lerp(WORLD_UP, approach(14, dt)).normalize();
+    this.relativeVelocity.copy(this.velocity).sub(this.frameVelocityNow);
+    this.crouch = lerp(this.crouch, this.vaultKind === 'mantle' ? 0.8 : 0.3, approach(12, dt));
+    if (t < 1) return;
+    this.velocity.copy(this.frameVelocityNow).add(this.vaultExitVelocity);
+    this.relativeVelocity.copy(this.vaultExitVelocity);
+    if (this.probeGround(0.3)) {
+      this.smoothing.y += this.position.y - rayHit.point.y;
+      this.position.y = rayHit.point.y; this.takeSupport(); this.setMode('ground');
+      if (this.vaultKind === 'vault') { this.landings++; this.landingImpact = 3; this.landedRolling = false; }
+    } else { this.velocity.y -= 1; this.leaveGround(); }
+  }
+
+  /** Finds a graspable edge in front of the head and shoulders, and takes it. */
+  private tryLedge(): boolean {
+    if (!this.input.grip && this.wish.dot(this.facing) < 0.35) return false;
+    v3.copy(this.facing).setY(0).normalize();
+    let wall = false;
+    for (let i = 0; i < 3 && !wall; i++) {
+      v0.copy(this.position).addScaledVector(WORLD_UP, i === 0 ? 1.25 : i === 1 ? 0.75 : 1.7);
+      wall = this.world.raycast(v0, v3, 0.72, rayHit2) && Math.abs(rayHit2.normal.y) < 0.5 && v3.dot(rayHit2.normal) < -0.5;
+    }
+    if (!wall) return false;
+    v5.copy(rayHit2.normal).setY(0).normalize();
+    const highest = 2.32, lowest = 1.15;
+    if (this.world.raycast(headScratch.copy(this.position).addScaledVector(WORLD_UP, 1.6), WORLD_UP, 0.6, rayHit)) return false;
+    v1.copy(this.position).addScaledVector(v3, rayHit2.distance + 0.1); v1.y = this.position.y + highest;
+    if (!this.world.raycast(v1, DOWN, highest - lowest, rayHit) || rayHit.normal.y < 0.7 || rayHit.grip < 0.05) return false;
+    const height = rayHit.point.y - this.position.y;
+    if (this.world.raycast(v0.copy(rayHit.point).addScaledVector(WORLD_UP, 0.15), WORLD_UP, 0.5, probeHit)) return false;
+    PlayerController.hitVelocity(rayHit, frameVelocity);
+    const rise = this.velocity.y - frameVelocity.y;
+    if (rise > 2.4) return false; // still going up: let the jump carry on
+    v2.copy(rayHit.point).addScaledVector(v3, -0.09); // the lip itself
+    this.climbGrip = Math.max(0.5, rayHit.grip); this.climbMaterial = rayHit.material;
+    this.enterHangAt(v2, v5, rayHit.frame, true, rise < -7.5 || height > 2.12);
+    return true;
+  }
+
+  private startMantle(): boolean {
+    this.anchorWorld(v0);
+    v3.copy(this.ledgeWall).multiplyScalar(-1);
+    v1.copy(v0).addScaledVector(v3, 0.42); v1.y += 1.2;
+    if (!this.world.raycast(v1, DOWN, 1.9, rayHit) || rayHit.normal.y < 0.6) return false;
+    v2.copy(rayHit.point);
+    if (this.world.raycast(v1.copy(v2).addScaledVector(WORLD_UP, 0.2), WORLD_UP, 0.9, rayHit2)) return false;
+    const height = v2.y - this.position.y;
+    this.facing.copy(v3);
+    this.vaultExitVelocity.copy(v3).multiplyScalar(this.wish.lengthSq() > 0.3 ? 2.6 : 0.6);
+    this.startVault('mantle', this.frame, v0, v2, clamp(0.4 + height * 0.18, 0.5, 0.85), height);
+    return true;
+  }
+
+  // ================================================================ climbing
+
+  private centreOf(out: Vector3): Vector3 { return out.copy(this.position).addScaledVector(this.up, CENTRE); }
+  /** Point on the surface that the body, or the hands when hanging, are fixed to. */
+  anchorWorld(out: Vector3): Vector3 { out.copy(this.anchorLocal); return this.frame ? out.applyMatrix4(this.frame.matrix) : out; }
+  normalWorld(out: Vector3): Vector3 { out.copy(this.normalLocal); return this.frame ? out.transformDirection(this.frame.matrix) : out; }
+  private storeAnchor(point: Vector3, normal: Vector3, up: Vector3): void {
+    this.anchorLocal.copy(point); this.normalLocal.copy(normal); this.upLocal.copy(up);
+    if (!this.frame) return;
+    this.anchorLocal.applyMatrix4(this.frame.inverse);
+    this.normalLocal.transformDirection(this.frame.inverse); this.upLocal.transformDirection(this.frame.inverse);
+  }
+
+  /** Average surface direction around a point, so rough stone does not make the body twitch. */
+  private surfaceNormal(at: Vector3, up: Vector3, fallback: Vector3, frame: MovingFrame | null, out: Vector3): Vector3 {
+    sideScratch.crossVectors(up, fallback).normalize();
+    forwardScratch.set(0, 0, 0);
+    for (let i = 0; i < 5; i++) {
+      v0.copy(at);
+      if (i === 1) v0.addScaledVector(up, 0.42); else if (i === 2) v0.addScaledVector(up, -0.42);
+      else if (i === 3) v0.addScaledVector(sideScratch, 0.26); else if (i === 4) v0.addScaledVector(sideScratch, -0.26);
+      if (!this.world.closestSurface(v0, 0.95, probeHit) || probeHit.normal.dot(fallback) < -0.2) continue;
+      const weight = (i === 0 ? 1.6 : 1) * (probeHit.frame === frame ? 1 : 0.35) * smoothstep(0.95, 0.3, Math.abs(probeHit.distance));
+      forwardScratch.addScaledVector(probeHit.normal, weight);
+    }
+    if (forwardScratch.lengthSq() < 1e-4) forwardScratch.copy(fallback);
+    return out.copy(forwardScratch).normalize();
+  }
+
+  /** Tries to take hold of whatever is within reach: first in front, then anywhere near, then overhead. */
+  private tryGrab(): boolean {
+    const p = this.params;
+    if (this.stamina < 0.04) return false;
+    this.centreOf(v1).addScaledVector(this.up, 0.28);
+    v2.copy(v1).addScaledVector(this.facing, 0.25);
+    const walkable = Math.cos((p.walkableDegrees - 1) * DEGREES);
+    const holds = () => nearHit.grip > p.minimumGrip && nearHit.normal.y <= walkable;
+    // Standing on something that has just become too steep: the hands go down to it.
+    const reach = this.hasSupport && this.groundNormal.y < walkable ? 1.4 : p.reach;
+    let found = this.world.closestSurface(v2, reach, nearHit) && holds();
+    if (!found) found = this.world.closestSurface(v1, reach, nearHit) && holds();
+    if (!found && !this.hasSupport) found = this.world.closestSurface(v2.addScaledVector(WORLD_UP, 0.75), 0.6, nearHit) && holds();
+    if (!found) return false;
+    PlayerController.hitVelocity(nearHit, frameVelocity);
+    const relativeSpeed = v3.copy(this.velocity).sub(frameVelocity).length();
+    this.attach(nearHit, relativeSpeed > 9 || (!this.hasSupport && Math.abs(nearHit.distance) > 0.66));
+    return true;
+  }
+
+  private attach(hit: SurfaceHit, oneHanded: boolean): void {
+    const p = this.params, frame = hit.frame;
+    this.climbGrip = hit.grip; this.climbMaterial = hit.material;
+    contactPoint.copy(hit.point);
+    v4.copy(hit.normal);
+    v5.copy(this.up); flatten(v5, v4);
+    if (v5.lengthSq() < 0.05) { v5.copy(this.facing); flatten(v5, v4); }
+    if (v5.lengthSq() < 0.01) { v5.copy(this.cameraRight); flatten(v5, v4); }
+    v5.normalize();
+    this.surfaceNormal(v2.copy(contactPoint).addScaledVector(v4, 0.3), v5, v4, frame, contactNormal);
+    if (contactNormal.y < p.hangEnter) {
+      // Overhead: take it with the hands.
+      v2.copy(this.position).addScaledVector(this.up, 1.75);
+      if (this.world.closestSurface(v2, 0.9, nearHit) && nearHit.grip > p.minimumGrip && nearHit.normal.y < -0.2) contactPoint.copy(nearHit.point);
+      this.enterHangAt(contactPoint, contactNormal, frame, false, oneHanded);
+      return;
+    }
+    this.centreOf(centreScratch);
+    const relativeStart = v3.copy(this.velocity).sub(PlayerController.hitVelocity(hit, frameVelocity));
+    this.setMode('climb'); this.frame = frame; this.ledge = false; this.hasSupport = false;
+    this.climbVelocity.copy(flatten(relativeStart, contactNormal)).multiplyScalar(0.35);
+    if (this.climbVelocity.length() > 2.5) this.climbVelocity.setLength(2.5);
+    v5.copy(WORLD_UP); flatten(v5, contactNormal);
+    if (v5.lengthSq() < 0.03) { v5.copy(this.up); flatten(v5, contactNormal); }
+    v5.normalize();
+    this.storeAnchor(contactPoint, contactNormal, v5);
+    this.standoffNow = clamp(v0.copy(centreScratch).sub(contactPoint).dot(contactNormal), 0.1, 0.9);
+    this.grabs++; this.lastGrabOneHanded = oneHanded;
+    this.handLoose = oneHanded ? 1 : 0; this.looseHand = this.catchSide; this.catchSide = this.catchSide === 'L' ? 'R' : 'L';
+    this.crouch = 0; this.overloadTime = 0; this.loadFiltered = 0;
+    this.trackFrame(1 / 120, contactPoint);
+    this.placeOnSurface(1 / 120, centreScratch);
+    this.events.emit('player/grab', { position: contactPoint, material: this.climbMaterial, oneHanded });
+  }
+
+  /** Puts the body at its standing-off distance from the anchor; `keep` is where the centre was, for visual smoothing. */
+  private placeOnSurface(dt: number, keep: Vector3 | null): void {
+    this.anchorWorld(v0); this.normalWorld(v1);
+    v2.copy(this.upLocal); if (this.frame) v2.transformDirection(this.frame.matrix);
+    this.standoffNow = lerp(this.standoffNow, this.params.standoff, approach(11, dt));
+    const blend = keep ? 0.25 : approach(13, dt);
+    // Rotate with the surface first, so a spinning hold does not leave the body lagging behind.
+    if (this.frame && !keep) {
+      carry.multiplyMatrices(this.frame.matrix, inversePrevious.copy(this.frame.previousMatrix).invert());
+      this.up.transformDirection(carry); this.facing.transformDirection(carry);
+    }
+    if (this.up.dot(v2) < -0.95) this.up.addScaledVector(this.facing, 0.3);
+    this.up.lerp(v2, blend).normalize();
+    v3.copy(v1).multiplyScalar(-1);
+    if (this.facing.dot(v3) < -0.95) this.facing.addScaledVector(v4.crossVectors(this.up, this.facing), 0.3);
+    this.facing.lerp(v3, keep ? 0.3 : blend);
+    flatten(this.facing, this.up); if (this.facing.lengthSq() < 1e-4) this.facing.copy(v3); this.facing.normalize();
+    // The anchor sits a little above the pelvis.
+    v3.copy(v0).addScaledVector(v1, this.standoffNow).addScaledVector(v2, -0.16);
+    if (keep) this.smoothing.add(v4.copy(keep).sub(v3));
+    this.position.copy(v3).addScaledVector(this.up, -CENTRE);
+  }
+
+  private stepClimb(dt: number): void {
+    const p = this.params;
+    if (!this.input.grip) { this.release('fall'); return; }
+    const stay = this.findStay();
+    if (stay) { this.enterDraw(stay); return; }
+    this.anchorWorld(contactPoint); this.trackFrame(dt, contactPoint);
+    const normal = this.normalWorld(contactNormal);
+    if (this.updateHold(dt, normal)) return;
+    const up = v5.copy(this.upLocal); if (this.frame) up.transformDirection(this.frame.matrix);
+
+    // --- directions on the surface: "forward" is up the wall, turning into camera-forward as the wall lies down
+    forwardScratch.copy(WORLD_UP); flatten(forwardScratch, normal);
+    const upness = smoothstep(0.12, 0.5, forwardScratch.length());
+    if (forwardScratch.lengthSq() > 1e-6) forwardScratch.normalize();
+    v3.copy(this.cameraForward); flatten(v3, normal); if (v3.lengthSq() > 1e-6) v3.normalize();
+    forwardScratch.multiplyScalar(upness).addScaledVector(v3, 1 - upness);
+    if (forwardScratch.lengthSq() < 1e-6) forwardScratch.copy(up);
+    forwardScratch.normalize();
+    v2.crossVectors(v3.copy(normal).multiplyScalar(-1), forwardScratch); // right hand when facing the wall
+    sideScratch.copy(this.cameraRight); flatten(sideScratch, normal);
+    // On near-horizontal undersides the camera's right is the honest answer.
+    if (!(upness < 0.5 && sideScratch.length() > 0.6)) sideScratch.copy(v2);
+    sideScratch.normalize();
+
+    const stick = Math.min(1, Math.hypot(this.input.moveX, this.input.moveY));
+    if (this.jumpBuffered > 0 && this.modeTime > 0.08) { this.leapFromSurface(normal, forwardScratch, sideScratch, stick); return; }
+
+    // --- velocity: each reach is a pull, so speed swells and fades with the wheel
+    v4.set(0, 0, 0).addScaledVector(forwardScratch, this.input.moveY * (this.input.moveY > 0 ? p.climbUp : p.climbDown))
+      .addScaledVector(sideScratch, this.input.moveX * p.climbSide);
+    const pull = 0.62 + 0.72 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
+    v4.multiplyScalar((0.55 + 0.45 * this.climbGrip) * (0.55 + 0.45 * smoothstep(0, 0.35, this.stamina)) * pull
+      * (this.input.sprint ? 1.35 : 1) * (1 - 0.8 * this.handLoose));
+    this.climbVelocity.lerp(v4, approach(12, dt));
+    if (stick < 0.05 && this.climbVelocity.lengthSq() < 0.0009) this.climbVelocity.set(0, 0, 0);
+    flatten(this.climbVelocity, normal);
+    const speed = this.climbVelocity.length();
+    this.climbPhase += (speed * dt) / 0.46;
+
+    if (speed > 0) {
+      // Slide the body, then find where that puts us on the real surface.
+      v4.copy(contactPoint).addScaledVector(normal, 0.3).addScaledVector(this.climbVelocity, dt);
+      if (!this.world.closestSurface(v4, 0.95, nearHit)) { this.release('fall'); return; }
+      if (nearHit.grip > p.minimumGrip) {
+        const frame = nearHit.frame, changed = frame !== this.frame;
+        contactPoint.copy(nearHit.point); this.climbMaterial = nearHit.material;
+        this.climbGrip = lerp(this.climbGrip, nearHit.grip, approach(10, dt));
+        this.surfaceNormal(v4, up, normal, frame, v3);
+        normal.lerp(v3, approach(9, dt)).normalize();
+        // Body up: world up where that means something, otherwise the way we are going.
+        v3.copy(WORLD_UP); flatten(v3, normal);
+        if (v3.length() > 0.35) v3.normalize(); else { v3.copy(this.climbVelocity).normalize(); if (v3.dot(up) < -0.2) v3.copy(up); }
+        flatten(up, normal).normalize(); up.lerp(v3, approach(5, dt)); flatten(up, normal).normalize();
+        this.frame = frame;
+        if (changed) this.trackFrame(dt, contactPoint);
+        this.storeAnchor(contactPoint, normal, up);
+      } else this.climbVelocity.multiplyScalar(0.2);
+    } else {
+      // At rest nothing is re-queried, so nothing can drift. Only the body's up settles.
+      v3.copy(WORLD_UP); flatten(v3, normal);
+      if (v3.length() > 0.35) {
+        v3.normalize(); if (v3.dot(up) < -0.95) v3.crossVectors(normal, up);
+        up.lerp(v3, approach(2.5, dt)); flatten(up, normal).normalize();
+        this.upLocal.copy(up); if (this.frame) this.upLocal.transformDirection(this.frame.inverse);
+      }
+    }
+    centreScratch.copy(up);
+    this.placeOnSurface(dt, null);
+    this.resolveIntrusion(normal, dt);
+    this.velocity.copy(this.frameVelocityNow).add(this.climbVelocity);
+    this.relativeVelocity.copy(this.climbVelocity);
+
+    if (this.input.moveY > 0.4 && speed > 0.2 && normal.y > -0.35 && normal.y < 0.6 && this.tryTopOut(normal, centreScratch)) return;
+    if (this.input.moveY < -0.3 && normal.y > -0.2) {
+      // Feet found the floor on the way down.
+      v0.copy(this.position).addScaledVector(WORLD_UP, 0.45).addScaledVector(normal, 0.1);
+      if (this.world.raycast(v0, DOWN, 0.5, rayHit) && rayHit.normal.y > 0.7 && this.standUp()) { this.regrabDelay = 0.3; return; }
+    }
+    if (normal.y > Math.cos((p.walkableDegrees - 4) * DEGREES)) this.standUp();
+    else if (normal.y < p.hangEnter) {
+      this.centreOf(v4).addScaledVector(centreScratch, 0.62).addScaledVector(normal, 0.05);
+      if (this.world.closestSurface(v4, 0.8, nearHit) && nearHit.grip > p.minimumGrip) contactPoint.copy(nearHit.point);
+      this.enterHangAt(contactPoint, normal, this.frame, false, false);
+    }
+  }
+
+  /** Other body parts can close in on us; get pushed along rather than swallowed. */
+  private resolveIntrusion(normal: Vector3, dt: number): void {
+    this.centreOf(v0);
+    const contacts = this.world.sphereContacts(v0, 0.2, 0);
+    for (let i = 0; i < contacts.count; i++) {
+      const hit = contacts.hits[i]!;
+      if (hit.frame === this.frame || hit.distance > 0) continue;
+      if (hit.distance < -0.3 && hit.grip > this.params.minimumGrip) {
+        // Swallowed: change hosts.
+        this.frame = hit.frame; contactPoint.copy(hit.point); v3.copy(hit.normal);
+        v4.copy(this.up); flatten(v4, v3); if (v4.lengthSq() < 0.01) { v4.copy(this.facing); flatten(v4, v3); }
+        this.storeAnchor(contactPoint, v3, v4.normalize());
+        return;
+      }
+      v1.copy(hit.normal).multiplyScalar(Math.min(-hit.distance, 6 * dt)); flatten(v1, normal);
+      this.anchorWorld(v2).add(v1);
+      this.anchorLocal.copy(v2); if (this.frame) this.anchorLocal.applyMatrix4(this.frame.inverse);
+    }
+  }
+
+  /** A flat top just above the hands: pull up onto it. */
+  private tryTopOut(normal: Vector3, up: Vector3): boolean {
+    v3.copy(normal).setY(0);
+    if (v3.lengthSq() < 0.05) return false;
+    v3.normalize();
+    this.centreOf(v0).addScaledVector(up, 0.62);
+    v1.copy(v0).addScaledVector(v3, -(this.params.standoff + 0.3)); v1.y += 0.45;
+    if (!this.world.raycast(v1, DOWN, 0.75, rayHit) || rayHit.normal.y < 0.8 || rayHit.frame !== this.frame) return false;
+    // The wall must really end here: nothing in front of the head.
+    v2.copy(v0); v2.y = rayHit.point.y + 0.22;
+    if (this.world.raycast(v2, v4.copy(v3).multiplyScalar(-1), 0.8, rayHit2)) return false;
+    this.ledgeWall.copy(v3);
+    v2.copy(this.anchorLocal);
+    this.anchorLocal.copy(rayHit.point).addScaledVector(v3, 0.18); if (this.frame) this.anchorLocal.applyMatrix4(this.frame.inverse);
+    if (this.startMantle()) return true;
+    this.anchorLocal.copy(v2);
+    return false;
+  }
+
+  private standUp(): boolean {
+    this.centreOf(centreScratch);
+    this.anchorWorld(v4); v5.copy(this.position);
+    this.position.copy(this.input.moveY < -0.3 ? v5 : v4); this.position.y += 0.1;
+    if (!this.probeGround(0.6)) { this.position.copy(v5); return false; }
+    this.position.y = rayHit.point.y;
+    this.takeSupport();
+    this.smoothing.add(v1.copy(centreScratch).sub(this.centreOf(v4)));
+    this.facing.setY(0); if (this.facing.lengthSq() < 0.02) this.facing.copy(this.cameraForward); this.facing.normalize();
+    this.setMode('ground'); this.crouch = 0.9;
+    this.trackFrame(1 / 120, rayHit.point);
+    this.velocity.copy(this.frameVelocityNow).add(this.climbVelocity); this.climbVelocity.set(0, 0, 0);
+    return true;
+  }
+
+  private release(kind: AirKind): void {
+    if (this.frame) this.frame.velocityAt(this.centreOf(v1), frameVelocity); else frameVelocity.set(0, 0, 0);
+    if (this.mode === 'hang') this.velocity.copy(this.chestVelocity).lerp(this.legsVelocity, 0.45);
+    else this.velocity.copy(frameVelocity).add(this.climbVelocity).addScaledVector(this.normalWorld(v1), 0.8);
+    this.regrabDelay = Math.max(this.regrabDelay, 0.14); this.ledgeCooldown = 0.35;
+    this.setMode('air'); this.airKind = kind; this.rising = false; this.ledge = false; this.airTime = 1;
+  }
+
+  private leapFromSurface(normal: Vector3, upward: Vector3, sideways: Vector3, stick: number): void {
+    const p = this.params, x = this.input.moveX, y = this.input.moveY;
+    this.jumpBuffered = 0;
+    const n = v3.copy(normal), u = v4.copy(upward), s = v5.copy(sideways);
+    this.release('leap'); // leaves the velocity of the hold in frameVelocity
+    this.velocity.copy(frameVelocity);
+    if (stick < 0.3 || y < -0.5) {
+      this.velocity.addScaledVector(n, p.leapOut + 0.6).addScaledVector(WORLD_UP, 5.6 * saturate(1 + n.y));
+      v1.copy(n).setY(0); if (v1.lengthSq() > 0.05) this.facing.copy(v1.normalize());
+      this.airKind = 'wallJump'; this.regrabDelay = 0.35;
+    } else {
+      // Along the surface: mostly up, or sideways with a hop. Peels off slightly so the next grab is a real catch.
+      this.velocity.addScaledVector(u, Math.max(0, y) * p.leapUp + Math.abs(x) * 3.2)
+        .addScaledVector(s, x * p.leapSide).addScaledVector(n, 0.9 + Math.abs(x) * 0.5);
+      this.regrabDelay = 0.26; this.stamina = Math.max(0, this.stamina - 0.05 * (1.4 - this.climbGrip));
+    }
+    this.jumps++; this.ledgeCooldown = 0.25;
+    this.events.emit('player/jump', { position: this.position, power: 0.75 });
+  }
+
+  /** Load on the hands. Returns true when the player has been thrown. */
+  private updateHold(dt: number, normal: Vector3): boolean {
+    const p = this.params;
+    // What the hands feel: acceleration of the hold, less when it presses us into the surface.
+    const pressing = Math.max(0, this.frameAcceleration.dot(normal));
+    const load = Math.max(0, this.frameAcceleration.length() - pressing * 0.55);
+    this.loadFiltered = lerp(this.loadFiltered, load, approach(12, dt));
+    const hold = (0.55 + 0.45 * this.climbGrip) * (0.5 + 0.5 * smoothstep(0, 0.4, this.stamina)) * (this.climbVelocity.lengthSq() > 0.2 ? 0.8 : 1);
+    if (this.loadFiltered > p.handLooseAcceleration * hold && this.handLoose < 0.1) {
+      this.handLoose = 1; this.looseHand = Math.floor(this.climbPhase) % 2 ? 'R' : 'L';
+      this.events.emit('player/gripLost', { position: this.position });
+    }
+    if (this.loadFiltered < p.handLooseAcceleration * hold * 0.6) this.handLoose = Math.max(0, this.handLoose - dt / 0.42);
+    this.overloadTime = this.loadFiltered > p.throwAcceleration * hold ? this.overloadTime + dt : Math.max(0, this.overloadTime - dt * 2);
+    this.unsteady = lerp(this.unsteady, saturate(this.loadFiltered / 45), approach(8, dt));
+    if (this.overloadTime < 0.22 && this.stamina > 0) return false;
+    this.events.emit('player/gripLost', { position: this.position });
+    this.release('thrown'); this.regrabDelay = 0.55;
+    return true;
+  }
+
+  // ================================================================ hanging
+
+  private enterHangAt(point: Vector3, normal: Vector3, frame: MovingFrame | null, ledge: boolean, oneHanded: boolean): void {
+    contactPoint.copy(point); contactNormal.copy(normal);
+    this.centreOf(centreScratch);
+    if (frame) frame.velocityAt(centreScratch, frameVelocity); else frameVelocity.set(0, 0, 0);
+    // Seed the pendulum from where the body actually is and how it moves.
+    this.chest.copy(centreScratch).addScaledVector(this.up, CHEST_ABOVE_CENTRE);
+    this.legs.copy(centreScratch).addScaledVector(this.up, CHEST_ABOVE_CENTRE - LOWER_LINK);
+    if (this.mode === 'climb') this.chestVelocity.copy(frameVelocity).add(this.climbVelocity); else this.chestVelocity.copy(this.velocity);
+    this.legsVelocity.copy(this.chestVelocity);
+    this.setMode('hang'); this.frame = frame; this.hasSupport = false; this.ledge = ledge; this.crouch = 0;
+    if (ledge) {
+      this.ledgeWall.copy(contactNormal).setY(0).normalize(); this.facing.copy(this.ledgeWall).multiplyScalar(-1);
+      this.ledgeWallLocal.copy(this.ledgeWall); if (frame) this.ledgeWallLocal.transformDirection(frame.inverse);
+    }
+    v0.copy(this.facing); flatten(v0, contactNormal); if (v0.lengthSq() < 0.01) { v0.copy(this.up); flatten(v0, contactNormal); }
+    this.storeAnchor(contactPoint, contactNormal, v0.normalize());
+    this.grabs++; this.lastGrabOneHanded = oneHanded; this.handLoose = oneHanded ? 1 : 0;
+    this.looseHand = this.catchSide; this.catchSide = this.catchSide === 'L' ? 'R' : 'L';
+    this.overloadTime = 0; this.loadFiltered = 0; this.climbVelocity.set(0, 0, 0);
+    this.trackFrame(1 / 120, contactPoint);
+    this.solvePendulum(1 / 120, pendulumHold.copy(contactPoint));
+    this.smoothing.add(centreScratch.sub(this.centreOf(v0)));
+    this.events.emit('player/grab', { position: contactPoint, material: this.climbMaterial, oneHanded });
+  }
+
+  private solvePendulum(dt: number, hold: Vector3): void {
+    const chestBefore = v1.copy(this.chest), legsBefore = v2.copy(this.legs);
+    const damping = approach(this.ledge ? 2.6 : 0.75, dt);
+    this.chestVelocity.y -= this.params.gravity * dt; this.legsVelocity.y -= this.params.gravity * dt;
+    // Muscles and air resist motion relative to the hold, not to the world.
+    this.chestVelocity.addScaledVector(v3.copy(this.chestVelocity).sub(this.frameVelocityNow), -damping);
+    this.legsVelocity.addScaledVector(v3.copy(this.legsVelocity).sub(this.frameVelocityNow), -damping);
+    if (!this.ledge && this.wish.lengthSq() > 0.02) this.legsVelocity.addScaledVector(this.wish, 5.5 * dt); // pump the swing
+    this.chest.addScaledVector(this.chestVelocity, dt); this.legs.addScaledVector(this.legsVelocity, dt);
+    for (let i = 0; i < 4; i++) {
+      v3.copy(this.chest).sub(hold); const upper = v3.length();
+      if (upper > 1e-5) this.chest.addScaledVector(v3, (UPPER_LINK - upper) / upper);
+      v3.copy(this.legs).sub(this.chest); const lower = v3.length();
+      if (lower > 1e-5) {
+        const correction = (LOWER_LINK - lower) / lower;
+        this.legs.addScaledVector(v3, correction * 0.6); this.chest.addScaledVector(v3, -correction * 0.4);
+      }
+      // The spine does not fold: keep the lower link within about 60 degrees of the upper one.
+      v3.copy(hold).sub(this.chest).normalize(); v4.copy(this.chest).sub(this.legs).normalize();
+      const bend = v3.dot(v4);
+      if (bend < 0.5) this.legs.copy(this.chest).addScaledVector(v4.lerp(v3, (0.5 - bend) * 0.7).normalize(), -LOWER_LINK);
+      this.pushOut(this.chest, 0.24); this.pushOut(this.legs, this.ledge ? 0.17 : 0.2);
+    }
+    this.chestVelocity.copy(this.chest).sub(chestBefore).divideScalar(dt); this.legsVelocity.copy(this.legs).sub(legsBefore).divideScalar(dt);
+    if (this.chestVelocity.length() > 45) this.chestVelocity.setLength(45);
+    if (this.legsVelocity.length() > 45) this.legsVelocity.setLength(45);
+    this.up.copy(this.chest).sub(this.legs).normalize();
+    this.position.copy(this.chest).addScaledVector(this.up, -(CENTRE + CHEST_ABOVE_CENTRE));
+  }
+  private pushOut(point: Vector3, radius: number): void {
+    const contacts = this.world.sphereContacts(point, radius, 0);
+    for (let i = 0; i < contacts.count; i++) {
+      const hit = contacts.hits[i]!;
+      if (hit.distance < 0) point.addScaledVector(hit.normal, Math.min(-hit.distance, 0.5));
+    }
+  }
+
+  private stepHang(dt: number): void {
+    const p = this.params;
+    if (!this.ledge && !this.input.grip) { this.release('fall'); return; }
+    if (this.ledge && this.slideBuffered > 0) { this.slideBuffered = 0; this.release('fall'); this.ledgeCooldown = 0.6; return; }
+    if (this.input.grip) { const stay = this.findStay(); if (stay) { this.enterDraw(stay); return; } }
+    const hold = this.anchorWorld(contactPoint); this.trackFrame(dt, hold);
+    const normal = this.normalWorld(contactNormal);
+    // The body's own swing already carries what the frame does; the hands still feel all of it.
+    if (this.updateHold(dt, normal)) return;
+    if (this.ledge ? this.moveAlongLedge(dt, hold) : this.moveUnderCeiling(dt, hold, normal)) return;
+
+    pendulumHold.copy(hold).addScaledVector(normal, 0.025);
+    this.solvePendulum(dt, pendulumHold);
+    flatten(this.facing, this.up);
+    if (this.facing.lengthSq() < 0.01) { this.facing.copy(this.cameraForward); flatten(this.facing, this.up); }
+    this.facing.normalize();
+    this.velocity.copy(this.chestVelocity).lerp(this.legsVelocity, 0.4);
+    this.relativeVelocity.copy(this.velocity).sub(this.frameVelocityNow);
+    if (this.ledge || normal.y < p.hangLeave) return;
+
+    // The hold has turned back into a wall.
+    nearHit.point.copy(contactPoint); nearHit.normal.copy(normal); nearHit.frame = this.frame; nearHit.grip = this.climbGrip; nearHit.material = this.climbMaterial;
+    this.centreOf(v1).addScaledVector(this.up, 0.15);
+    if (this.world.closestSurface(v1, 1.1, probeHit) && probeHit.grip > p.minimumGrip && probeHit.normal.y > -0.6) copyHit(probeHit, nearHit);
+    this.velocity.lerp(this.frameVelocityNow, 0.6);
+    this.attach(nearHit, false);
+  }
+
+  private moveAlongLedge(dt: number, hold: Vector3): boolean {
+    this.ledgeWall.copy(this.ledgeWallLocal); if (this.frame) this.ledgeWall.transformDirection(this.frame.matrix);
+    this.ledgeWall.setY(0).normalize();
+    this.facing.copy(this.ledgeWall).multiplyScalar(-1);
+    sideScratch.crossVectors(WORLD_UP, this.ledgeWall); // the climber's right when facing the wall
+    const along = this.wish.dot(sideScratch), into = -this.wish.dot(this.ledgeWall);
+    if (this.modeTime > 0.22 && (this.jumpBuffered > 0 ? into > -0.3 : into > 0.55) && this.startMantle()) { this.jumpBuffered = 0; return true; }
+    if (this.jumpBuffered > 0) { this.leapFromSurface(this.ledgeWall, WORLD_UP, sideScratch, 0); return true; }
+    const pull = 0.35 + 1.1 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
+    this.climbVelocity.lerp(v3.copy(sideScratch).multiplyScalar(Math.abs(along) > 0.35 ? along * 1.25 * pull : 0), approach(10, dt));
+    const speed = this.climbVelocity.length();
+    if (speed < 0.01) return false;
+    this.climbPhase += (speed * dt) / 0.4;
+    v0.copy(hold).addScaledVector(this.climbVelocity, dt).addScaledVector(this.ledgeWall, 0.35); v0.y -= 0.12;
+    v4.copy(this.ledgeWall).multiplyScalar(-1);
+    if (this.world.raycast(v0, v4, 0.8, rayHit2) && Math.abs(rayHit2.normal.y) < 0.5) {
+      v1.copy(rayHit2.point).addScaledVector(v4, 0.1); v1.y += 0.5;
+      if (this.world.raycast(v1, DOWN, 0.8, rayHit) && rayHit.normal.y > 0.65) {
+        hold.set(rayHit2.point.x, rayHit.point.y, rayHit2.point.z).addScaledVector(v4, 0.01);
+        this.ledgeWall.lerp(v3.copy(rayHit2.normal).setY(0).normalize(), approach(12, dt)).normalize();
+        this.frame = rayHit.frame; this.storeAnchor(hold, this.ledgeWall, WORLD_UP);
+        this.ledgeWallLocal.copy(this.ledgeWall); if (this.frame) this.ledgeWallLocal.transformDirection(this.frame.inverse);
+        return false;
+      }
+    }
+    this.climbVelocity.set(0, 0, 0); // the ledge ends
+    return false;
+  }
+
+  /** Hand over hand, camera relative. */
+  private moveUnderCeiling(dt: number, hold: Vector3, normal: Vector3): boolean {
+    if (this.jumpBuffered > 0 && this.modeTime > 0.1) {
+      this.jumpBuffered = 0; this.release('leap');
+      this.velocity.addScaledVector(this.wish, 3.4); this.velocity.y += 4.2; this.jumps++; this.regrabDelay = 0.3;
+      this.events.emit('player/jump', { position: this.position, power: 0.6 });
+      return true;
+    }
+    const pull = 0.3 + 1.2 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
+    v3.copy(this.wish); flatten(v3, normal);
+    this.climbVelocity.lerp(v3.multiplyScalar(1.45 * pull * (1 - this.handLoose)), approach(9, dt));
+    if (this.wish.lengthSq() > 0.05) this.facing.lerp(v3.copy(this.wish).normalize(), approach(3.5, dt));
+    const speed = this.climbVelocity.length();
+    if (speed < 0.02) return false;
+    this.climbPhase += (speed * dt) / 0.44;
+    v4.copy(hold).addScaledVector(normal, 0.22).addScaledVector(this.climbVelocity, dt);
+    if (!this.world.closestSurface(v4, 0.7, nearHit) || nearHit.grip <= this.params.minimumGrip) { this.climbVelocity.set(0, 0, 0); return false; }
+    hold.copy(nearHit.point); this.climbGrip = nearHit.grip; this.climbMaterial = nearHit.material; this.frame = nearHit.frame;
+    v5.copy(this.climbVelocity).normalize();
+    this.surfaceNormal(v4, v5, normal, this.frame, v3);
+    normal.lerp(v3, approach(9, dt)).normalize();
+    this.storeAnchor(hold, normal, flatten(v5, normal).normalize());
+    return false;
+  }
+
+  // ================================================================ stamina
+
+  private updateStamina(dt: number): void {
+    const p = this.params, climbing = this.mode === 'climb' || this.mode === 'hang';
+    if (climbing) {
+      const base = 1 / lerp(p.staminaStone, p.staminaMoss, smoothstep(0.35, 1, this.climbGrip));
+      const overhang = this.mode === 'hang' ? (this.ledge ? 0.8 : 1.7) : 1 + 0.9 * saturate(-this.normalWorld(v0).y * 2);
+      const moving = 1 + 0.45 * saturate(this.climbVelocity.length() / 1.5) * (this.input.sprint ? 2 : 1);
+      this.stamina = Math.max(0, this.stamina - dt * base * overhang * moving * (1 + this.loadFiltered / 38));
+    } else if (this.mode === 'draw') this.stamina = Math.max(0.12, this.stamina - dt / 30);
+    else if (this.hasSupport) this.stamina = Math.min(1, this.stamina + dt / p.staminaRecovery);
+    const goal = climbing || this.mode === 'draw' ? saturate(smoothstep(0.5, 0.08, this.stamina) + this.loadFiltered / 110) : 0;
+    this.strain = lerp(this.strain, goal, approach(5, dt));
+  }
+
+  // ================================================================ drawing a stay
+
+  private stayWorld(stay: Stay, position: Vector3, direction: Vector3): void {
+    position.copy(stay.localPosition); direction.copy(stay.localDirection);
+    if (stay.frame) { position.applyMatrix4(stay.frame.matrix); direction.transformDirection(stay.frame.matrix); }
+  }
+  private findStay(): Stay | null {
+    if (this.stays.length === 0 || this.regrabDelay > 0) return null;
+    this.centreOf(v0).addScaledVector(this.up, 0.25);
+    let best: Stay | null = null, nearest = this.params.drawReach;
+    for (const stay of this.stays) {
+      if (stay.progress >= 1) continue;
+      this.stayWorld(stay, v1, v2);
+      const distance = v0.distanceTo(v1);
+      if (distance < nearest) { nearest = distance; best = stay; }
+    }
+    return best;
+  }
+
+  private enterDraw(stay: Stay): void {
+    this.centreOf(centreScratch);
+    this.setMode('draw'); this.drawing = stay; this.frame = stay.frame; this.hasSupport = false; this.drawPulsePhase = 0; this.drawEffort = 0;
+    this.stayWorld(stay, contactPoint, v2); this.trackFrame(1 / 120, contactPoint);
+    this.grabs++; this.lastGrabOneHanded = false; this.handLoose = 0; this.loadFiltered = 0; this.climbVelocity.set(0, 0, 0);
+    this.poseForDraw(1 / 120, centreScratch);
+    this.events.emit('player/grab', { position: contactPoint, material: 'bronze', oneHanded: false });
+  }
+
+  /**
+   * Feet braced on the surface, body leaning out along the spike, hands on its ring. The hands travel with the spike as it
+   * comes; the body throws its weight back with each heave.
+   */
+  private poseForDraw(dt: number, keep: Vector3 | null): void {
+    const stay = this.drawing!;
+    this.stayWorld(stay, v1, this.drawAxis);
+    const axis = this.drawAxis;
+    this.drawGrip.copy(v1).addScaledVector(axis, 0.12 + stay.length * stay.progress);
+    // Up along the surface; on level ground, the side away from where we face.
+    v3.copy(WORLD_UP); flatten(v3, axis);
+    if (v3.length() < 0.35) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
+    if (v3.lengthSq() < 1e-4) v3.set(1, 0, 0);
+    v3.normalize();
+    const flat = smoothstep(0.55, 0.9, axis.y);
+    // On a wall the body hangs out from it, feet below the hands; on a floor it stands beside the spike.
+    const lean = 0.35 + 0.3 * this.drawEffort, blend = keep ? 0.3 : approach(10, dt);
+    v4.copy(v3).multiplyScalar(1 - flat * 0.75).addScaledVector(axis, lerp(lean, 1, flat)).normalize();
+    this.up.lerp(v4, blend).normalize();
+    this.facing.lerp(v5.copy(axis).multiplyScalar(flat - 1).addScaledVector(v3, -flat), blend);
+    flatten(this.facing, this.up); if (this.facing.lengthSq() < 1e-4) this.facing.copy(this.cameraForward); this.facing.normalize();
+    v5.copy(this.drawGrip).addScaledVector(v3, lerp(-0.42, 0.42 + 0.1 * this.drawEffort, flat))
+      .addScaledVector(axis, lerp(0.34 + 0.14 * this.drawEffort, 0.62 + 0.12 * this.drawEffort - 0.6 * stay.length * stay.progress, flat));
+    if (keep) this.smoothing.add(v0.copy(keep).sub(v5));
+    this.position.copy(v5).addScaledVector(this.up, -CENTRE);
+  }
+
+  private stepDraw(dt: number): void {
+    const stay = this.drawing, p = this.params;
+    if (!stay || !this.input.grip || stay.progress >= 1) { this.leaveDraw(false); return; }
+    this.stayWorld(stay, contactPoint, v2); this.trackFrame(dt, contactPoint);
+    this.loadFiltered = lerp(this.loadFiltered, this.frameAcceleration.length(), approach(12, dt));
+    this.unsteady = lerp(this.unsteady, saturate(this.loadFiltered / 45), approach(8, dt));
+    if (this.loadFiltered > p.drawBreakAcceleration) { this.events.emit('player/gripLost', { position: this.position }); this.leaveDraw(false); return; }
+    // Set, heave, breathe. The spike only gives during the heave, a little more each time.
+    if (this.modeTime > 0.45) {
+      const before = this.drawPulsePhase;
+      this.drawPulsePhase += dt / p.drawPulse;
+      const cycle = this.drawPulsePhase % 1;
+      this.drawEffort = smoothstep(0.08, 0.4, cycle) * (1 - smoothstep(0.66, 0.92, cycle));
+      if (before === 0 || Math.floor(before) !== Math.floor(this.drawPulsePhase)) {
+        this.heaves++; this.events.emit('player/heave', { position: this.drawGrip, progress: stay.progress });
+      }
+      const give = smoothstep(0.24, 0.64, cycle) - smoothstep(0.24, 0.64, Math.max(0, cycle - dt / p.drawPulse));
+      if (give > 0) {
+        const delta = Math.min((give * (0.74 + 0.55 * stay.progress)) / p.drawPulses, 1 - stay.progress);
+        stay.progress += delta; this.onDraw(stay.name, delta);
+      }
+    }
+    this.poseForDraw(dt, null);
+    this.velocity.copy(this.frameVelocityNow); this.relativeVelocity.set(0, 0, 0);
+    if (stay.progress >= 0.9995) { stay.progress = 1; this.leaveDraw(true); }
+  }
+
+  private leaveDraw(finished: boolean): void {
+    this.drawing = null; this.drawEffort = 0;
+    v5.copy(this.drawAxis); v4.copy(this.frameVelocityNow);
+    if (finished) {
+      // The last pull comes free all at once and carries us with it.
+      this.setMode('air'); this.airKind = 'thrown'; this.airTime = 1; this.regrabDelay = 0.3;
+      this.velocity.copy(v4).addScaledVector(v5, 2.6).addScaledVector(WORLD_UP, 2.4);
+      return;
+    }
+    this.regrabDelay = 0.12;
+    this.centreOf(v1);
+    if (this.input.grip && this.world.closestSurface(v1, 1.2, nearHit) && nearHit.grip > this.params.minimumGrip && nearHit.normal.y < 0.68) {
+      PlayerController.hitVelocity(nearHit, this.velocity); this.attach(nearHit, false); return;
+    }
+    this.setMode('air'); this.airKind = 'fall'; this.airTime = 1; this.velocity.copy(v4).addScaledVector(v5, 0.6);
+  }
+
+  // ================================================================ tumble
+
+  private enterTumble(): void {
+    if (this.mode === 'tumble') return;
+    if (this.frame) this.frame.velocityAt(this.position, v1); else v1.set(0, 0, 0);
+    this.setMode('tumble'); this.drawing = null; this.ledge = false;
+    this.tumbleRotation.identity(); this.restTime = 0; this.crouch = 0.6; this.regrabDelay = 0.3;
+    v2.copy(this.velocity).sub(v1);
+    this.tumbleSpin.crossVectors(WORLD_UP, v2).multiplyScalar(0.9);
+    if (this.tumbleSpin.length() < 2) this.tumbleSpin.addScaledVector(sideScratch.crossVectors(WORLD_UP, this.facing), 3.5);
+    if (this.tumbleSpin.length() > 13) this.tumbleSpin.setLength(13);
+  }
+
+  private stepTumble(dt: number): void {
+    const p = this.params, ball = 0.36;
+    this.velocity.y -= p.gravity * dt;
+    if (this.velocity.length() > p.terminalVelocity) this.velocity.setLength(p.terminalVelocity);
+    const pieces = Math.min(8, Math.max(1, Math.ceil((this.velocity.length() * dt) / 0.15)));
+    let touching = false; let touchFrame: MovingFrame | null = null;
+    for (let piece = 0; piece < pieces; piece++) {
+      this.position.addScaledVector(this.velocity, dt / pieces);
+      v0.copy(this.position).addScaledVector(WORLD_UP, ball);
+      const contacts = this.world.sphereContacts(v0, ball, 0.03);
+      for (let i = 0; i < contacts.count; i++) {
+        const hit = contacts.hits[i]!;
+        if (hit.distance > 0.02) continue;
+        if (hit.normal.y > 0.45) { touching = true; touchFrame = hit.frame; this.groundNormal.copy(hit.normal); copyHit(hit, this.supportHit); }
+        if (hit.distance < 0) this.position.addScaledVector(hit.normal, Math.min(-hit.distance, 0.6));
+        PlayerController.hitVelocity(hit, v1);
+        relative.copy(this.velocity).sub(v1);
+        const inward = relative.dot(hit.normal);
+        if (inward >= 0) continue;
+        relative.addScaledVector(hit.normal, -inward * (inward < -4 ? 1.28 : 1));
+        if (inward < -6) {
+          this.events.emit('player/land', { position: this.position, material: hit.material, impact: -inward, rolled: false });
+          this.landings++; this.landingImpact = -inward; this.landedRolling = false;
+        }
+        flatten(v2.copy(relative), hit.normal);
+        relative.addScaledVector(v2, -Math.min(1, (3.2 - inward * 1.5) * dt));
+        // Rolling contact: spin follows the ground speed.
+        this.tumbleSpin.lerp(v3.crossVectors(hit.normal, v2).divideScalar(ball * 1.25), Math.min(1, 9 * dt));
+        this.velocity.copy(relative).add(v1);
+      }
+    }
+    const spin = this.tumbleSpin.length();
+    if (spin > 1e-4) this.tumbleRotation.premultiply(turn.setFromAxisAngle(v3.copy(this.tumbleSpin).divideScalar(spin), spin * dt)).normalize();
+    this.up.lerp(WORLD_UP, approach(3, dt)); if (this.up.lengthSq() < 0.01) this.up.copy(WORLD_UP); this.up.normalize();
+    if (touchFrame) (touchFrame as MovingFrame).velocityAt(this.position, v1); else v1.set(0, 0, 0);
+    const slow = relative.copy(this.velocity).sub(v1).length();
+    this.relativeVelocity.copy(relative);
+    if (touching) this.velocity.addScaledVector(relative, -Math.min(1, 1.1 * dt));
+    this.restTime = touching && slow < 3.4 ? this.restTime + dt : 0;
+    if (this.input.grip && this.modeTime > 0.35 && this.regrabDelay <= 0 && this.tryGrab()) return;
+    const choosesTo = touching && this.modeTime > 0.35 && slow < 12 && (this.slideBuffered > 0 || this.jumpBuffered > 0);
+    const canRise = (this.restTime > 0.2 || choosesTo) && this.groundNormal.y > 0.66;
+    if (!canRise && !(touching && this.modeTime > 4)) return;
+    if (!this.probeGround(0.5)) return;
+    this.position.y = rayHit.point.y; this.takeSupport(); this.trackFrame(dt, rayHit.point);
+    if (slow > 3.5 || choosesTo) {
+      this.slideBuffered = 0; this.jumpBuffered = 0;
+      flatten(relative, this.groundNormal); if (relative.length() < 4) relative.copy(this.facing).multiplyScalar(4);
+      this.velocity.copy(relative).add(this.frameVelocityNow); this.enterRoll(relative);
+    } else { this.setMode('ground'); this.crouch = 1; }
+  }
+
+  // ================================================================ surroundings
+
+  private updateSurroundings(dt: number): void {
+    const water = this.world.waterHeight(this.position.x, this.position.z);
+    this.waterDepth = clamp(water - this.position.y, 0, 3);
+    const inWater = this.waterDepth > 0.05;
+    if (inWater && !this.wasInWater && this.velocity.y < -2) {
+      this.events.emit('player/splash', { position: this.position, strength: saturate(-this.velocity.y / 14) });
+    }
+    this.wasInWater = inWater;
+    if (this.waterDepth > 1.25) {
+      // Out of depth: float upright and paddle.
+      this.velocity.y += (this.waterDepth - 1.3) * 60 * dt; this.velocity.multiplyScalar(1 - 1.8 * dt);
+      if (this.mode === 'ground' || this.mode === 'air') this.setMode('swim');
+    } else if (this.mode === 'swim') this.setMode('ground');
+
+    if (++this.surroundingsTick % 4 === 0) {
+      v0.copy(this.position).addScaledVector(WORLD_UP, 0.4);
+      this.heightAboveGround = this.hasSupport ? 0 : this.world.raycast(v0, DOWN, 90, rayHit2) ? Math.max(0, rayHit2.distance - 0.4) : 90;
+      if (this.mode === 'air') this.predictLanding(); else this.timeToLand = Infinity;
+    }
+    if (this.mode !== 'ground') this.bracing = lerp(this.bracing, 0, approach(8, dt));
+    if (this.mode === 'air' || this.mode === 'hang' || this.mode === 'climb') this.crouch = lerp(this.crouch, 0, approach(8, dt));
+    if (this.mode === 'air') this.unsteady = lerp(this.unsteady, 0, approach(2, dt));
+  }
+
+  /** Marches the ballistic arc a short way ahead to anticipate the landing. */
+  private predictLanding(): void {
+    this.timeToLand = Infinity;
+    v1.copy(this.position).addScaledVector(WORLD_UP, 0.3); v2.copy(this.velocity);
+    const slice = 0.09;
+    for (let i = 0; i < 7; i++) {
+      v3.copy(v2).multiplyScalar(slice); v3.y -= 0.5 * this.params.gravity * slice * slice;
+      const length = v3.length();
+      if (length > 1e-5 && this.world.raycast(v1, v4.copy(v3).divideScalar(length), length + 0.3, rayHit2)) {
+        if (rayHit2.normal.y > 0.3) {
+          this.timeToLand = Math.max(0, i * slice + ((rayHit2.distance - 0.3) / length) * slice);
+          this.landingNormal.copy(rayHit2.normal);
+        }
+        return;
+      }
+      v1.add(v3); v2.y -= this.params.gravity * slice;
+    }
+  }
+}

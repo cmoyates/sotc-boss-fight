@@ -11,7 +11,13 @@ export default async function capture({ page, out, record, shot }: CaptureContex
     } });
   } else if (scenario === 'yield') {
     await run("force('surrender')");
-    await record(out + '.mp4', 10, { fps: 24 });
+    await record(out + '.mp4', 10, { fps: 24, onFrame: async index => {
+      if (index === 134) await run("cameraView('low')");
+    } });
+  } else if (scenario === 'curious') {
+    await run("force('curious')");
+    await run("cameraView('below')");
+    await record(out + '.mp4', 9, { fps: 24 });
   } else {
     const views = ['side', 'front', 'below', 'far'];
     const moods = ['patrol', 'surrender', 'curious', 'inspect', 'drink', 'shake'];
