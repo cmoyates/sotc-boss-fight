@@ -19,6 +19,7 @@ const SLOP = 0.004;
 const MAX_PUSH_SPEED = 3;
 const RESTITUTION_SPEED = 0.7;
 const WAKE_SPEED = 0.25;
+const LOWEST = -2000;
 
 /** Values of DebrisBodies.state. */
 export const FREE = 0, AWAKE = 1, ASLEEP = 2, KINEMATIC = 3;
@@ -191,9 +192,19 @@ export class DebrisBodies {
     this.state[id] = FREE; this.supports[id] = null; this.free[this.freeCount++] = id; this.dirty[this.shapeOf[id]!] = 1;
     if (wasLarge) this.wakeNear(this.b[o]!, this.b[o + 1]!, this.b[o + 2]!, this.b[o + RADIUS]! + 0.5);
   }
-  clear(): void {
-    for (let i = 0; i < this.capacity; i++) this.release(i);
-    this.pairKeys.fill(0); this.oldPairKeys.fill(0); this.eventCount = 0;
+  /** Drops all loose debris. Bodies that belong to a structure stay, because their owner still holds the id. */
+  clearExpendable(): void {
+    for (let i = 0; i < this.capacity; i++) if (this.b[i * STRIDE + EXPENDABLE] !== 0) this.release(i);
+    this.eventCount = 0;
+  }
+  /** A body that left the world or went non-finite. Owned ids must stay valid, so those are parked where they last were. */
+  private lose(i: number, o: number): void {
+    this.stats.lost++;
+    if (this.b[o + EXPENDABLE] !== 0) { this.release(i); return; }
+    const b = this.b;
+    for (let k = 0; k < 7; k++) b[o + k] = b[o + X0 + k]!;
+    b.fill(0, o + V, o + V + 6); b.fill(0, o + PV, o + PV + 6);
+    this.updateRotation(o); this.updatePoints(i); this.state[i] = ASLEEP;
   }
 
   setVelocity(id: number, linear: Vector3, angular: Vector3): void {
@@ -765,7 +776,7 @@ export class DebrisBodies {
     }
     let vx = b[o + V]!, vy = b[o + V + 1]!, vz = b[o + V + 2]!, wx = b[o + W]!, wy = b[o + W + 1]!, wz = b[o + W + 2]!;
     const speed2 = vx * vx + vy * vy + vz * vz, spin2 = wx * wx + wy * wy + wz * wz;
-    if (!(speed2 + spin2 < 1e9)) { this.release(i); this.stats.lost++; return; }
+    if (!(speed2 + spin2 < 1e9)) { this.lose(i, o); return; }
     if (speed2 > 8100) { const s = 90 / Math.sqrt(speed2); b[o + V] = vx *= s; b[o + V + 1] = vy *= s; b[o + V + 2] = vz *= s; }
     if (spin2 > 1600) { const s = 40 / Math.sqrt(spin2); b[o + W] = wx *= s; b[o + W + 1] = wy *= s; b[o + W + 2] = wz *= s; }
     b[o]! += (vx + b[o + PV]!) * h; b[o + 2]! += (vz + b[o + PV + 2]!) * h;
@@ -773,7 +784,7 @@ export class DebrisBodies {
     b[o + 1]! += (vy + b[o + PV + 1]!) * h + (load === 0 && b[o + WET] === 0 ? 0.5 * GRAVITY * h * h : 0);
     this.turn(o, wx + b[o + PW]!, wy + b[o + PW + 1]!, wz + b[o + PW + 2]!, h);
     for (let k = 0; k < 6; k++) b[o + PV + k] = 0;
-    if (b[o + 1]! < -200) { this.release(i); this.stats.lost++; return; }
+    if (b[o + 1]! < LOWEST) { this.lose(i, o); return; }
     this.updateRotation(o); // collider frames and rendering read the pose after the step
 
     const motion = speed2 + spin2 * radius * radius * 0.5, weariness = b[o + CONTACT_TIME]!;
