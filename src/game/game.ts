@@ -67,7 +67,7 @@ export class Game {
     this.placePlayer(options.places.spawn, options.places.spawnYaw);
     this.audioState = {
       dt: 0, time: 0, listenerPosition: new Vector3(), listenerForward: new Vector3(), listenerUp: new Vector3(), player: this.player.view, creature: this.creature.view,
-      stage: 'arrival', wind: 1, grassNearby: 0, waterNearby: 0, paused: false,
+      stage: 'arrival', wind: 1, grassNearby: 0, waterNearby: 0, world: physics, paused: false,
     };
     addEventListener('resize', () => this.resize()); this.resize();
   }
