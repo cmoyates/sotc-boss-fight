@@ -155,7 +155,7 @@ const buildMeadow = async () => {
       if (Math.max(Math.abs(x), Math.abs(z)) > coreExtent - 2) continue; let cover = splatAt(x, z, 0); if (cover < 0.02) continue;
       // Where the meadow thins it breaks into tufts with earth between them, as in the game.
       const thin = smooth(0.012, 0.05, cover) * smooth(0.6, 0.16, cover), ragged = valueNoise(x * 1.15 + 40, z * 1.15 + 40) * 0.55 + valueNoise(x * 3.1, z * 3.1) * 0.45; cover = clamp(cover + thin * (ragged - 0.5) * 0.95); if (random() > smooth(0.03, 0.35, cover)) continue;
-      const y = height(x, z); if (y < 0.03) continue; const slope = slopeAt(x, z, 0.5), clump = valueNoise(x * 0.55, z * 0.55), clump2 = valueNoise(x * 0.13 + 9, z * 0.13 + 9); let size = cover * 0.92 * (0.62 + 0.42 * random() + 0.5 * clump * clump2 + 0.12 * clump2) + 0.06;
+      const y = height(x, z); if (y < 0.03) continue; const slope = slopeAt(x, z, 0.5), clump = valueNoise(x * 0.55, z * 0.55), clump2 = valueNoise(x * 0.13 + 9, z * 0.13 + 9); let size = cover * 1.02 * (0.62 + 0.42 * random() + 0.5 * clump * clump2 + 0.12 * clump2) + 0.06;
       const pressed = pressedAt(x, z); size *= 1 - 0.45 * pressed; const sx = ringer[0] - eye[0], sz = ringer[2] - eye[2], sight = Math.hypot(sx, sz), along = clamp(((x - eye[0]) * sx + (z - eye[2]) * sz) / (sight * sight)), beside = Math.hypot(x - eye[0] - sx * along, z - eye[2] - sz * along);
       if (sight < 14 && beside < 1.6 && along < 0.95) { const line = mix(eye[1] - 0.12, ringer[1] + 0.55, along) - y; size = Math.min(size, mix(Math.max(line * 0.75, 0.05), 3, smooth(0.6, 1.7, beside))); }
       if (away < 1.1 || size < 0.05) continue;
@@ -198,6 +198,15 @@ const buildMoss = async () => {
           if (up[1] > 0.35) for (let k = chance(area * (away < 30 ? 26 : 9) * thick * up[1] * smooth(0.38, 0.62, fbm(a[0] * 0.7 + 11, a[2] * 0.7)) * (0.25 + open)); k > 0; k--) { const p = place(), dry = random(), tone = 0.7 + 0.6 * random(); blades.add([p[0], p[1] - 0.01, p[2]], [up[0] * 0.4 + WIND[0] * 0.25, 1, up[2] * 0.4 + WIND[1] * 0.25], random() * 6.283, (0.5 + 0.9 * random()) * (away < 30 ? 1 : 1.5), Math.floor(random() * 5), [mix(0.10, 0.27, dry) * tone, mix(0.13, 0.225, dry) * tone, mix(0.04, 0.12, dry) * tone]); }
         } else if (up[1] > 0.75 && away < 22 && moss < 0.3) for (let k = chance(area * 9 * smooth(0.5, 0.75, fbm(a[0] * 1.3, a[2] * 1.3 + 4))); k > 0; k--) { const pale = 0.8 + 0.4 * random(); litter.add(place(), up, random() * 6.283, 0.08 + 0.6 * random() ** 6, Math.floor(random() * 5), [pale, pale, pale]); }
       }
+    }
+  }
+  // The grass that the game itself grows on the creature's ledges.
+  for (const { name, matrix: m } of scene.tufts as { name: string; matrix: number[] }[]) {
+    const [root, normal, tall] = await Promise.all([floats(`${name}.root.f32`), floats(`${name}.normal.f32`), floats(`${name}.height.f32`)]);
+    for (let i = 0; i < tall.length; i++) {
+      const x = root[i * 4]!, y = root[i * 4 + 1]!, z = root[i * 4 + 2]!, p: Vec3 = [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]!], away = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]); if (away > 160 || (away > 6 && Math.abs(bearing(p[0], p[2])) > seenAcross(p, away))) continue;
+      const a = normal[i * 3]!, b = normal[i * 3 + 1]!, c = normal[i * 3 + 2]!, up: Vec3 = [m[0]! * a + m[4]! * b + m[8]! * c, m[1]! * a + m[5]! * b + m[9]! * c, m[2]! * a + m[6]! * b + m[10]! * c], dry = random(), tone = 0.75 + 0.5 * random();
+      blades.add([p[0], p[1] - 0.02, p[2]], [up[0] * 0.5 + WIND[0] * 0.22, up[1] * 0.5 + 0.6, up[2] * 0.5 + WIND[1] * 0.22], random() * 6.283, (tall[i]! / 0.2) * (0.35 + 0.4 * random()), Math.floor(random() * 5), [mix(0.2, 0.42, dry) * tone, mix(0.22, 0.345, dry) * tone, mix(0.07, 0.18, dry) * tone]);
     }
   }
   await Promise.all([sprigs.save('moss'), blades.save('blades'), litter.save('litter')]);

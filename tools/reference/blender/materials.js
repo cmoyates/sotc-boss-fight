@@ -49,7 +49,7 @@ export function createMaterials({ textures, eye }) {
     const { material, g } = Graph.material(name), p = g.local(), marks = sculpted(g), { ao, edge, crevice } = marks, broad = g.noise(p, 0.16, { detail: 4 }), medium = g.noise(p, 1.4, { detail: 5, roughness: 0.6 }), grit = g.noise(p, 28, { detail: 4, roughness: 0.65 });
     const warm = scan(g, 'worn_rock_natural_01', p, 3.8), cool = scan(g, 'marble_cliff_05', g.vec('ADD', p, [1.7, 0.4, 2.9]), 5.2), pits = scan(g, 'rock_pitted_mossy', g.vec('ADD', p, [0.3, 1.1, 0.7]), 1.45), choice = g.smooth(0.42, 0.6, g.sum(g.mul(broad, 0.75), g.mul(medium, 0.25)));
     const cream = dark ? [0.25, 0.235, 0.21] : [0.52, 0.452, 0.35], grey = dark ? [0.165, 0.163, 0.158] : [0.375, 0.362, 0.335];
-    let colour = g.tint(warm.colour(cream, { contrast: 0.85, hue: 0.4 }), cool.colour(grey, { contrast: 1.15 }), choice); colour = g.scale(colour, g.tint([1, 1, 1], pits.colour([1, 1, 1], { hue: 0.2, contrast: 0.8 }), 0.55));
+    let colour = g.tint(warm.colour(cream, { contrast: 1.15, hue: 0.4 }), cool.colour(grey, { contrast: 1.3 }), choice); colour = g.scale(colour, g.tint([1, 1, 1], pits.colour([1, 1, 1], { hue: 0.2, contrast: 1.2 }), 0.75));
     const [x, y, z] = g.split(p), run = g.noise(g.combine(g.mul(x, 1.9), g.mul(y, 1.9), g.mul(z, 0.09)), 1, { detail: 5, roughness: 0.6 }), wall = g.not(g.math('ABSOLUTE', facingUp(g)));
     colour = g.tint(colour, g.scale(colour, [0.36, 0.34, 0.31]), g.mul(g.smooth(0.5, 0.72, run), g.mul(wall, 0.8)));
     // Dust and soot gather where rain and wind do not reach.
@@ -57,14 +57,14 @@ export function createMaterials({ textures, eye }) {
     const chipped = g.mul(edge, g.smooth(0.38, 0.6, g.sum(g.mul(medium, 0.6), g.mul(grit, 0.4)))); colour = g.tint(colour, dark ? [0.36, 0.34, 0.31] : [0.66, 0.6, 0.49], g.mul(chipped, 0.8));
     const spots = g.cells(g.vec('ADD', p, g.combine(g.mul(medium, 0.5), g.mul(grit, 0.06), 0)), 5.5), colony = g.smooth(0.5, 0.66, g.noise(p, 0.8, { detail: 3 })), crust = g.mul(g.smooth(0.34, 0.25, spots), g.mul(colony, g.not(crevice)));
     colour = g.tint(colour, g.tint(g.tint([0.47, 0.48, 0.4], [0.42, 0.27, 0.06], g.smooth(0.55, 0.6, g.noise(p, 1.9))), [0.12, 0.125, 0.11], g.smooth(0.12, 0.05, spots)), g.mul(crust, 0.75));
-    const height = g.sum(g.mul(g.mix(warm.height, cool.height, choice), 0.16), g.mul(pits.height, 0.05), g.mul(grit, 0.004), g.mul(chipped, -0.012), g.mul(crust, 0.003));
+    const height = g.sum(g.mul(g.mix(warm.height, cool.height, choice), 0.22), g.mul(pits.height, 0.085), g.mul(grit, 0.004), g.mul(chipped, -0.012), g.mul(crust, 0.003));
     const wet = shore(g, medium), done = mossOver(g, p, { colour, height, roughness: g.mix(0.88, 0.7, chipped) }, marks); finish(g, { colour: g.scale(done.colour, g.mix(1, 0.4, wet)), height: done.height, roughness: g.mix(done.roughness, 0.25, wet) }); return material;
   };
 
   const bronze = () => {
     const { material, g } = Graph.material('bronze'), p = g.local(), marks = sculpted(g), { ao, edge, crevice } = marks, flakes = scan(g, 'rusty_metal_04', p, 1.3), fine = g.noise(p, 5, { detail: 6, roughness: 0.65 }), broad = g.noise(p, 0.5), grit = g.noise(p, 45, { detail: 3 });
-    const [x, y, z] = g.split(p), run = g.noise(g.combine(g.mul(x, 4), g.mul(y, 4), g.mul(z, 0.25)), 1, { detail: 4 }), age = g.sum(g.mul(fine, 0.4), g.mul(broad, 0.35), g.mul(run, 0.35), g.mul(crevice, 0.5), g.mul(flakes.height, 0.25)), patina = g.sat(g.sub(g.smooth(0.44, 0.62, age), g.mul(edge, 0.9)));
-    const metal = g.tint([0.47, 0.29, 0.14], [0.2, 0.115, 0.06], g.smooth(0.35, 0.65, fine)), verdigris = g.scale(g.tint([0.105, 0.215, 0.18], [0.27, 0.4, 0.335], g.smooth(0.35, 0.68, g.sum(g.mul(grit, 0.5), g.mul(fine, 0.5)))), g.range(0, 1, ao, 0.45, 1.05)), dirty = g.tint(verdigris, [0.06, 0.047, 0.034], g.mul(crevice, 0.7));
+    const [x, y, z] = g.split(p), run = g.noise(g.combine(g.mul(x, 4), g.mul(y, 4), g.mul(z, 0.25)), 1, { detail: 4 }), age = g.sum(g.mul(fine, 0.4), g.mul(broad, 0.35), g.mul(run, 0.35), g.mul(crevice, 0.5), g.mul(flakes.height, 0.25)), patina = g.sat(g.sub(g.smooth(0.35, 0.52, age), g.mul(edge, 0.9)));
+    const metal = g.tint([0.36, 0.235, 0.125], [0.13, 0.083, 0.05], g.smooth(0.35, 0.65, fine)), verdigris = g.scale(g.tint([0.105, 0.215, 0.18], [0.27, 0.4, 0.335], g.smooth(0.35, 0.68, g.sum(g.mul(grit, 0.5), g.mul(fine, 0.5)))), g.range(0, 1, ao, 0.45, 1.05)), dirty = g.tint(verdigris, [0.06, 0.047, 0.034], g.mul(crevice, 0.7));
     const height = g.sum(g.mul(patina, 0.003), g.mul(g.mul(grit, patina), 0.0035), g.mul(g.noise(p, 9, { detail: 2 }), 0.006), g.mul(flakes.height, 0.004)), done = mossOver(g, p, { colour: g.tint(metal, dirty, patina), height, roughness: g.mix(g.range(0.3, 0.7, fine, 0.24, 0.48), 0.88, patina) }, marks);
     finish(g, done, { Metallic: g.mul(g.not(patina), g.not(done.cover)), 'Specular IOR Level': 0.5 }); return material;
   };
@@ -90,7 +90,7 @@ export function createMaterials({ textures, eye }) {
     const broad = g.noise(world, 0.05, { detail: 5 }), fine = g.noise(world, 11, { detail: 5, roughness: 0.65 }), away = g.vec('DISTANCE', world, eye);
     let soil = over(over(over(over(over(path, trail, g.smooth(0.25, 0.75, stony)), stones, dryness), mud, cracked), beach, sand), pebbles, bed); let colour = g.scale(soil.colour, g.range(0.3, 0.7, broad, 0.78, 1.18));
     // Under the meadow the earth is litter; past the last real blades it takes the meadow's own colour.
-    const litter = g.scale(g.scale(turf, g.range(0.3, 0.7, fine, 0.35, 0.95)), g.range(60, 380, away, 1, 1.75)); colour = g.tint(colour, litter, g.mul(g.smooth(0.05, 0.5, cover), g.range(40, 260, away, 0.5, 0.96)));
+    const litter = g.scale(g.scale(turf, g.range(0.3, 0.7, fine, 0.35, 0.95)), g.range(60, 380, away, 1, 2.7)); // blades with the sun behind them glow; a flat colour has to say so colour = g.tint(colour, litter, g.mul(g.smooth(0.05, 0.5, cover), g.range(40, 260, away, 0.5, 0.96)));
     const beds = scan(g, 'marble_cliff_03', world, 31), blocks = scan(g, 'marble_cliff_05', world, 7.5), mass = scan(g, 'marble_cliff_03', world, 340), steep = g.not(facingUp(g)), scree = g.noise(world, 0.3, { detail: 6, roughness: 0.65 });
     let stone = g.tint(beds.colour([0.305, 0.268, 0.215], { hue: 0.4 }), mass.colour([0.33, 0.29, 0.23], { hue: 0.4 }), g.range(150, 900, away, 0.15, 0.8)); stone = g.scale(stone, g.tint([1, 1, 1], blocks.colour([1, 1, 1], { hue: 0.2 }), g.range(60, 500, away, 0.6, 0.15)));
     stone = g.tint(stone, [0.215, 0.185, 0.135], g.mul(g.smooth(0.45, 0.62, scree), g.smooth(0.55, 0.2, steep))); colour = g.tint(colour, stone, rock);
