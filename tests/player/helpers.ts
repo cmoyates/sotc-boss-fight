@@ -36,6 +36,7 @@ export function limbGeometry(length = 10, radius = 1.3): BufferGeometry {
 export class Rehearsal {
   readonly world = new World();
   readonly events = createEventBus();
+  readonly colliderClass = Collider;
   readonly player = new PlayerController(this.world, this.events, createParams());
   readonly frames: { frame: Frame; at: (time: number) => Matrix4 }[] = [];
   time = 0;
