@@ -25,7 +25,7 @@ export interface Hold {
   /** Distance of the palm or sole from the surface: greatest outside, greatest inside, metres. */
   gap: number; sunk: number;
 }
-export interface MeterRow { frames: number; /** Frames later than SETTLED after the start of the mode; shares of limbs in the air refer to these. */ settled: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[]; /** Of all frames with the mode a frame old: none of the four limbs is still against anything. */ noneStill: number; compared: number }
+export interface MeterRow { frames: number; /** Frames later than SETTLED after the start of the mode; shares of limbs in the air refer to these. */ settled: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[]; /** Of all frames with the mode a frame old: none of the four limbs is still against anything. */ noneStill: number; compared: number; /** Frames with the chest, hips or head, and with a knee, deeper in the rock than BURIED. */ bodyBuried: number; kneeBuried: number }
 /** A limb creeping: too slow for a step, too fast for a hold, whatever the animator calls it. */
 export interface Creep { limb: string; mode: string; since: number; frame: string; start: number; seconds: number; metres: number; state: string }
 /** A joint that is suddenly somewhere else: farther from where its own motion was taking it than a body can manage in one frame. */
@@ -55,11 +55,17 @@ export class ContactMeter {
   private creepFresh = true; private readonly was: Vector3[][] = LIMBS.map(() => []); private readonly wasWorld = LIMBS.map(() => new Vector3()); private readonly runs = LIMBS.map(() => ({ seconds: 0, metres: 0, state: '' }));
   /** Asks nobody what is planted: compares each limb's bone with whichever part of the creature it follows best. */
   private creep(dt: number): void {
-    const { mode, modeTime } = this.body; if ((mode !== 'climb' && mode !== 'hang') || !this.parts.length) { this.creepFresh = true; return; }
+    const { mode, modeTime } = this.body; if ((mode !== 'climb' && mode !== 'hang') || !this.parts.length) { this.flushCreeps(); return; }
+    this.creepMode = mode === 'hang' && this.body.ledge ? 'ledge' : mode; this.creepSince = modeTime;
     const kind = mode === 'hang' && this.body.ledge ? 'ledge' : mode, least = LIMBS.map((name, i) => (this.creepFresh ? NaN : this.at(i < 2 ? name as 'handL' : i === 2 ? 'toeL' : 'toeR').distanceTo(this.wasWorld[i]!)));
+    // Only what it touches, what is nearest and what carries the body can be followed; any other part that keeps pace does so by chance.
+    const followed = LIMBS.map((name, i) => {
+      const contact = (i < 2 ? this.animator.hands[i]! : this.animator.feet[i - 2]!).contact.frame, around = this.body.frame; this.local.copy(this.wasPlace(i, name)); if (around) this.local.applyMatrix4(this.inverse.copy(this.drawn(around)).invert());
+      this.gapAt(this.local, around); return [contact, this.hit.frame, around];
+    });
     this.parts.forEach((part, p) => {
       this.inverse.copy(this.drawn(part)).invert();
-      LIMBS.forEach((name, i) => { this.probe.copy(this.at(i < 2 ? name as 'handL' : i === 2 ? 'toeL' : 'toeR')).applyMatrix4(this.inverse); const before = (this.was[i]![p] ??= new Vector3()); if (!this.creepFresh) least[i] = Math.min(least[i]!, this.probe.distanceTo(before)); before.copy(this.probe); });
+      LIMBS.forEach((name, i) => { this.probe.copy(this.at(i < 2 ? name as 'handL' : i === 2 ? 'toeL' : 'toeR')).applyMatrix4(this.inverse); const before = (this.was[i]![p] ??= new Vector3()); if (!this.creepFresh && followed[i]!.includes(part)) least[i] = Math.min(least[i]!, this.probe.distanceTo(before)); before.copy(this.probe); });
     });
     LIMBS.forEach((name, i) => this.wasWorld[i]!.copy(this.at(i < 2 ? name as 'handL' : i === 2 ? 'toeL' : 'toeR')));
     if (this.creepFresh) { this.creepFresh = false; for (const run of this.runs) run.seconds = run.metres = 0; return; }
@@ -68,11 +74,18 @@ export class ContactMeter {
       const speed = least[i]! / dt, run = this.runs[i]!, limb = i < 2 ? this.animator.hands[i]! : this.animator.feet[i - 2]!;
       if (speed < 0.01) still++;
       if (speed >= 0.01 && speed < 0.35) { run.seconds += dt; run.metres += least[i]!; run.state = limb.planted ? 'planted' : limb.stepping ? 'moving' : 'free'; return; }
-      if (run.seconds > 0.12) this.creeps.push({ limb: name, mode: kind, since: modeTime, frame: this.body.frame?.id ?? 'world', start: this.time, seconds: run.seconds, metres: run.metres, state: run.state });
-      run.seconds = run.metres = 0;
+      this.endCreep(i);
     });
     const row = this.rows[kind]; if (row) { row.compared++; if (!still) row.noneStill++; }
   }
+
+  private creepMode = ''; private creepSince = 0;
+  private wasPlace(i: number, name: (typeof LIMBS)[number]): Vector3 { return this.at(i < 2 ? name as 'handL' : i === 2 ? 'toeL' : 'toeR'); }
+  private endCreep(i: number): void {
+    const run = this.runs[i]!; if (run.seconds > 0.12) this.creeps.push({ limb: LIMBS[i]!, mode: this.creepMode, since: this.creepSince, frame: this.body.frame?.id ?? 'world', start: this.time, seconds: run.seconds, metres: run.metres, state: run.state });
+    run.seconds = run.metres = 0;
+  }
+  private flushCreeps(): void { for (let i = 0; i < 4; i++) this.endCreep(i); this.creepFresh = true; }
 
   readonly jumps: Jump[] = [];
   private readonly places = JOINTS.map(() => [] as { at: Vector3; way: Vector3 }[]); private jumpFrames = 0; private modeNow = ''; private modeBefore = '';
@@ -102,7 +115,9 @@ export class ContactMeter {
     this.time += dt; this.creep(dt); this.jump(dt);
     const { mode } = this.body, kind = mode === 'hang' && this.body.ledge ? 'ledge' : mode;
     if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw' && mode !== 'vault') { for (const name of LIMBS) this.finish(name); for (const name of LIMBS) this.tracks[name]!.seen = false; return; }
-    const row = (this.rows[kind] ??= { frames: 0, settled: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [], noneStill: 0, compared: 0 }); row.frames++;
+    const row = (this.rows[kind] ??= { frames: 0, settled: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [], noneStill: 0, compared: 0, bodyBuried: 0, kneeBuried: 0 }); row.frames++;
+    const around = this.body.frame, inside = (names: readonly (keyof typeof BONE_INDEX)[]) => names.some((name) => { this.local.copy(this.at(name)); if (around) this.local.applyMatrix4(this.inverse.copy(this.drawn(around)).invert()); return this.gapAt(this.local, around, 1.5) < -BURIED; });
+    if (inside(['spine3', 'hips', 'head'])) row.bodyBuried++; if (inside(['shinL', 'shinR'])) row.kneeBuried++;
     let hands = 0, feet = 0;
     LIMBS.forEach((name, i) => {
       const isHand = i < 2, limb = isHand ? this.animator.hands[i]! : this.animator.feet[i - 2]!, track = this.tracks[name]!, frame = limb.contact.frame;
@@ -116,8 +131,9 @@ export class ContactMeter {
       track.before[0]!.copy(this.points[0]!); track.before[1]!.copy(this.points[1]!); track.seen = true; const sameFrame = track.frame === frame; track.frame = frame;
       if (!planted) { this.finish(name); return; }
       if (isHand) hands++; else feet++; row.planted++;
-      if (!track.active || !sameFrame || limb.contact.local.distanceTo(this.held[name]!) > 1e-4) {
-        this.finish(name); track.active = true; this.held[name]!.copy(limb.contact.local);
+      // A hold that is itself shifted while the limb stays planted is a slide, not a new hold.
+      if (!track.active || !sameFrame) {
+        this.finish(name); track.active = true;
         track.hold = { limb: name, mode: kind, frame: frame?.id ?? 'world', start: this.time, seconds: 0, total: 0, step: 0, gap: 0, sunk: 0 };
         this.points.forEach((p, k) => { track.first[k]!.copy(p); track.last[k]!.copy(p); });
       }
@@ -137,16 +153,15 @@ export class ContactMeter {
     this.probe.copy(now).sub(before); return this.probe.addScaledVector(this.local, -this.probe.dot(this.local)).length();
   }
   private at(bone: keyof typeof BONE_INDEX): Vector3 { return this.animator.rig.position[BONE_INDEX[bone]]!; }
-  end(): void { for (const name of LIMBS) this.finish(name); }
-  private readonly held: Record<string, Vector3> = Object.fromEntries(LIMBS.map((name) => [name, new Vector3(1e9, 0, 0)]));
+  end(): void { this.flushCreeps(); for (const name of LIMBS) this.finish(name); }
 
   private isPlanted(limb: PlayerAnimator['hands'][number], isHand: boolean, kind: string): boolean {
     void isHand; void kind; return limb.planted;
   }
   /** Signed distance to the surface of a point given in the space of `frame`. */
-  private gapAt(point: Vector3, frame: MovingFrame | null): number {
+  private gapAt(point: Vector3, frame: MovingFrame | null, radius = 0.4): number {
     this.probe.copy(point); if (frame) this.probe.applyMatrix4(frame.matrix);
-    return this.surfaces.closestSurface(this.probe, 0.4, this.hit) ? this.hit.distance : 0.4;
+    return this.surfaces.closestSurface(this.probe, radius, this.hit) ? this.hit.distance : ((this.hit.frame = null), radius);
   }
   private finish(name: string): void {
     const track = this.tracks[name]!; if (!track.active) return;
@@ -154,6 +169,8 @@ export class ContactMeter {
   }
 }
 
+/** This far inside, a joint is no longer covered by cloth and rough stone. */
+const BURIED = 0.1;
 const quantile = (values: number[], q: number) => { const s = [...values].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))]! : 0; };
 /** Table in millimetres. */
 export function report(holds: Hold[], rows: Record<string, MeterRow>): string {
@@ -164,6 +181,6 @@ export function report(holds: Hold[], rows: Record<string, MeterRow>): string {
     const of = (key: 'total' | 'step' | 'gap' | 'sunk', q: number) => mm(quantile(list.map((h) => h[key]), q));
     lines.push(`${mode.padEnd(6)} ${kind}  ${String(list.length).padStart(6)} | ${' '.repeat(16)}${of('total', 0.5)} ${of('total', 0.95)} ${of('total', 1)} | ${' '.repeat(10)}${of('step', 0.95)} ${of('step', 1)} | ${' '.repeat(6)}${of('gap', 0.5)} ${of('gap', 0.95)} ${of('gap', 1)} | ${' '.repeat(5)}${of('sunk', 0.95)} ${of('sunk', 1)} | ${percent(list.filter((h) => h.total > 0.01).length, list.length)}`);
   }
-  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.settled)}, both ${percent(row.bothHandsUp, row.settled)}; a foot ${percent(row.feetUp, row.settled)}, both ${percent(row.bothFeetUp, row.settled)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; nothing still ${percent(row.noneStill, row.compared)}; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
+  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.settled)}, both ${percent(row.bothHandsUp, row.settled)}; a foot ${percent(row.feetUp, row.settled)}, both ${percent(row.bothFeetUp, row.settled)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; nothing still ${percent(row.noneStill, row.compared)}; in the rock: body ${percent(row.bodyBuried, row.frames)}, a knee ${percent(row.kneeBuried, row.frames)}; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
   return lines.join('\n');
 }

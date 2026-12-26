@@ -45,8 +45,12 @@ const turn = new Quaternion();
 const rayHit = makeHit(), rayHit2 = makeHit(), nearHit = makeHit(), probeHit = makeHit();
 /** Seconds a hang lasts at least, so that uneven rock does not have the climber change their mind three times a second. */
 const LINGER = 0.4;
-const hangingWay = new Vector3(), clearFrom = new Vector3(), clearWay = new Vector3();
+const hangingWay = new Vector3(), clearFrom = new Vector3(), clearWay = new Vector3(), wallBefore = new Vector3(), savedAnchor = new Vector3(), climbUp = new Vector3(), swing = new Vector3();
+/** Heights on the body that follow the way of a mantle. */
+const CLEAR_AT = [0.95, 1.35] as const;
 /** Metres by which rock pushes a hanging body per solver round, and metres per second it may gain by it in one step. */
+/** Heights along the body and the room each needs while it goes over an edge, and how fast it can be pushed aside, in m/s. */
+const BODY_ROOM = [[0.95, 0.15], [1.25, 0.2], [1.6, 0.17]] as const, VAULT_GIVE = 4;
 const SQUEEZE = 0.012, SQUEEZED_SPEED = 0.6;
 /** A body that lies flat (its up vector this level) beside or above its hold for this many seconds does not hang: it is swung under the hold, or climbs where there is no room. */
 const LYING = 0.3, LYING_TIME = 0.25;
@@ -237,6 +241,7 @@ export class PlayerController {
       this.events.emit('player/slide', { position: this.position, material: this.supportHit.material, active: mode === 'slide' });
     }
     this.previousMode = this.mode; this.mode = mode; this.modeTime = 0;
+    this.heldBack = 0; this.footing = 0; // what the drawn limbs said belongs to the mode before
     if (mode !== 'ground') this.skid = 0;
     this.airStill = 0; if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw') { this.shaken = 0; this.braced = 0; }
     if (mode === 'air' || mode === 'tumble') { this.airTime = 0; this.hasSupport = false; this.frame = null; this.climbVelocity.set(0, 0, 0); }
@@ -255,7 +260,7 @@ export class PlayerController {
     this.setMode('air'); this.airKind = 'fall'; this.airTime = 1;
     this.position.copy(position); this.velocity.set(0, 0, 0); this.relativeVelocity.set(0, 0, 0);
     this.facing.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.up.set(0, 1, 0);
-    this.smoothing.set(0, 0, 0); this.previousSmoothing.set(0, 0, 0); this.squeezeTime = 0; this.stalled = 0; this.stamina = 1; this.strain = 0; this.drawing = null; this.ledge = false; this.unsteady = 0; this.crouch = 0;
+    this.smoothing.set(0, 0, 0); this.previousSmoothing.set(0, 0, 0); this.squeezeTime = 0; this.stalled = 0; this.fruitless = 0; this.refusedLast = -10; this.lyingTime = 0; this.heldBack = 0; this.footing = 0; this.stamina = 1; this.strain = 0; this.drawing = null; this.ledge = false; this.unsteady = 0; this.crouch = 0;
     if (this.probeGround(0.6)) {
       this.position.copy(rayHit.point); this.takeSupport(); this.setMode('ground');
       this.trackFrame(1 / 120, rayHit.point); this.velocity.copy(this.frameVelocityNow);
@@ -703,13 +708,13 @@ export class PlayerController {
   /** In the air but going nowhere: caught between two surfaces too steep to stand on. Wriggle out to the nearest free place. */
   private escapeWedge(dt: number): void {
     if (this.modeTime < 0.25) { this.airStill = 0; return; }
+    let frame: MovingFrame | null = null;
     v1.copy(this.position).sub(this.previousPosition).divideScalar(dt);
     if (v1.length() < 12) {
-      this.centreOf(v2); if (this.world.closestSurface(v2, 0.8, probeHit)) v1.sub(PlayerController.hitVelocity(probeHit, frameVelocity));
+      this.centreOf(v2); if (this.world.closestSurface(v2, 0.8, probeHit)) { frame = probeHit.frame; v1.sub(PlayerController.hitVelocity(probeHit, frameVelocity)); }
     }
     this.airStill = v1.length() < 0.5 ? this.airStill + dt : 0;
     if (this.airStill < 0.3) return;
-    const frame = probeHit.frame;
     this.wedges = this.time - this.lastWedge < 5 ? this.wedges + 1 : 0; this.lastWedge = this.time;
     let best = Infinity; exit.set(0, 0, 0);
     for (let ring = 1 + Math.min(this.wedges, 4); ring <= 9; ring++) for (let i = 0; i < 12; i++) for (let level = -1; level <= 3; level++) {
@@ -961,7 +966,7 @@ export class PlayerController {
     return true;
   }
 
-  private startVault(kind: VaultKind, frame: MovingFrame | null, edge: Vector3, end: Vector3, duration: number, height: number): void {
+  private startVault(kind: VaultKind, frame: MovingFrame | null, edge: Vector3, end: Vector3, duration: number, height: number): void { this.vaultAside.set(0, 0, 0);
     this.setMode('vault'); this.vaultRound = false; this.vaultCatch = false;
     this.vaultKind = kind; this.vaultProgress = 0; this.vaultDuration = duration; this.vaultFrame = frame; this.vaultHeight = height;
     this.frame = frame; this.hasSupport = false; this.ledge = false;
@@ -970,6 +975,8 @@ export class PlayerController {
     if (frame) { this.vaultStart.applyMatrix4(frame.inverse); this.vaultEdge.applyMatrix4(frame.inverse); this.vaultEnd.applyMatrix4(frame.inverse); }
     this.grabs++; this.lastGrabOneHanded = kind === 'vault';
   }
+  /** Too fast to lean on it: the obstacle is hurdled, without a hand. */
+  get hurdling(): boolean { return this.vaultKind === 'vault' && Math.hypot(this.vaultExitVelocity.x, this.vaultExitVelocity.z) > 5.5; }
   /** World position of the edge the hands are planted on. */
   vaultEdgeWorld(out: Vector3): Vector3 {
     out.copy(this.vaultEdge); return this.vaultFrame ? out.applyMatrix4(this.vaultFrame.matrix) : out;
@@ -996,9 +1003,10 @@ export class PlayerController {
       const a = (v5.y - v3.y - (top - v3.y) / peak) / (1 - peak), b = (top - v3.y) / peak - a * peak;
       this.position.set(lerp(v3.x, v5.x, t), v3.y + b * t + a * t * t, lerp(v3.z, v5.z, t));
     }
+    this.up.lerp(WORLD_UP, approach(14, dt)).normalize();
+    this.keepVaultClear(dt, t);
     this.trackFrame(dt, this.position);
     this.velocity.copy(this.position).sub(this.previousPosition).divideScalar(dt);
-    this.up.lerp(WORLD_UP, approach(14, dt)).normalize();
     this.relativeVelocity.copy(this.velocity).sub(this.frameVelocityNow);
     this.crouch = lerp(this.crouch, this.vaultKind === 'mantle' ? 0.8 : 0.3, approach(12, dt));
     if (t < 1) return;
@@ -1019,6 +1027,20 @@ export class PlayerController {
       if (this.vaultKind === 'vault') { this.landings++; this.landingImpact = 3; this.landedRolling = false; }
     } else { this.velocity.y -= 1; this.leaveGround(); }
   }
+
+  /** The way over is planned from the feet; hips, chest and head bend it outwards where the rock bulges into it, and it settles back behind. */
+  private keepVaultClear(dt: number, t: number): void {
+    const aside = this.vaultAside, frame = this.vaultFrame; aside.multiplyScalar(Math.exp(-(t > 0.8 ? 16 : 5) * dt));
+    v0.copy(aside); if (frame) v0.transformDirection(frame.matrix).multiplyScalar(aside.length()); this.position.add(v0); v3.set(0, 0, 0);
+    if (t < 0.85) for (const [above, radius] of BODY_ROOM) {
+      v4.copy(this.position).addScaledVector(this.up, above).add(v3);
+      if (this.world.closestSurface(v4, 0.6, rayHit) && rayHit.distance < radius) v3.addScaledVector(rayHit.normal, radius - rayHit.distance);
+    }
+    const push = v3.length(); if (push < 1e-4) return;
+    v3.multiplyScalar(Math.min(1, (VAULT_GIVE * dt) / push)); this.position.add(v3); aside.copy(v0).add(v3); if (aside.length() > 0.6) aside.setLength(0.6);
+    if (frame) { const size = aside.length(); aside.transformDirection(frame.inverse).multiplyScalar(size); }
+  }
+  private readonly vaultAside = new Vector3();
 
   /** Finds a graspable edge in front of the head and shoulders, and takes it. */
   private tryLedge(): boolean {
@@ -1048,28 +1070,35 @@ export class PlayerController {
 
   /** A blocked way is refused, but nobody stays stuck for it: who keeps pushing for most of a second is let through. */
   private noOtherWay(): boolean {
-    if (this.time - this.refusedLast > 4) this.refusedSince = this.time; this.refusedLast = this.time;
-    return this.time - this.refusedSince > 0.7;
+    const gap = this.time - this.refusedLast; this.refusedLast = this.time;
+    // The same place, whichever part of the creature it is held by.
+    clearFrom.copy(this.refusedAt); if (this.refusedFrame) clearFrom.applyMatrix4(this.refusedFrame.matrix);
+    if (gap > 4 || clearFrom.distanceTo(this.anchorWorld(clearWay)) > 1.2) { this.refusedFor = 0; this.refusedFrame = this.frame; this.refusedAt.copy(this.anchorLocal); }
+    else this.refusedFor += Math.min(gap, 0.35); // the detours in between do not count in full
+    return this.refusedFor > 0.7;
   }
-  private refusedSince = 0; private refusedLast = -10;
+  private refusedFor = 0; private refusedLast = -10; private refusedFrame: MovingFrame | null = null; private readonly refusedAt = new Vector3();
 
   /** Chest and head follow the way of a mantle, first up and then over, or round a lip by way of `via`, without passing through rock. */
   private clearWay(end: Vector3, via: Vector3 | null): boolean {
-    const from = this.position, probe = clearFrom, way = clearWay;
-    for (const above of [0.95, 1.35]) {
-      probe.copy(from).addScaledVector(this.up, above);
+    const from = this.position, probe = clearFrom, way = clearWay; let deepest = 0;
+    for (const above of CLEAR_AT) {
+      probe.copy(from).addScaledVector(this.up, above); let entered = false;
       for (let k = 1; k <= 7; k++) {
         const t = k / 7, across = via ? t : smoothstep(0.4, 1, t), rise = via ? t : smoothstep(0, 0.74, t), left = 1 - t;
         if (via) way.copy(from).multiplyScalar(left * left).addScaledVector(via, 2 * left * t).addScaledVector(end, t * t);
         else way.set(lerp(from.x, end.x, across), lerp(from.y, end.y, rise), lerp(from.z, end.z, across));
-        way.addScaledVector(this.up, above * (1 - t)); way.y += above * t; way.sub(probe);
+        const tilted = Math.exp(-9 * t); way.addScaledVector(this.up, above * tilted); way.y += above * (1 - tilted); way.sub(probe); // upright long before it is over
         const distance = way.length(); if (distance < 1e-3) continue;
-        const enters = this.world.raycast(probe, way.divideScalar(distance), distance, rayHit2); probe.addScaledVector(way, distance);
-        // Brushing past a bump is climbing; going into the rock is not.
-        if (enters && !(this.world.closestSurface(probe, 0.5, rayHit2) && rayHit2.distance > -0.12)) return this.noOtherWay();
+        if (this.world.raycast(probe, way.divideScalar(distance), distance, rayHit2) && !entered) { entered = true; wallBefore.copy(rayHit2.normal); }
+        probe.addScaledVector(way, distance); if (!entered) continue;
+        // In at one side and out at the opposite one is a wall, however thin: refused like deep rock, but not for ever. Brushing past a bump is climbing.
+        if (this.world.raycast(probe, way.negate(), distance, rayHit2)) { if (rayHit2.normal.dot(wallBefore) < -0.5) deepest = Math.max(deepest, 0.3); entered = false; }
+        const depth = this.world.closestSurface(probe, 0.6, rayHit2) ? -rayHit2.distance : entered ? 1 : 0;
+        if (depth >= 0.5) return false; deepest = Math.max(deepest, depth);
       }
     }
-    return true;
+    return deepest <= 0.2 || this.noOtherWay(); // the body bends this much out of the way as it goes
   }
 
   private startMantle(): boolean {
@@ -1229,8 +1258,8 @@ export class PlayerController {
     if (stay) { this.enterDraw(stay); return; }
     this.anchorWorld(contactPoint); this.trackFrame(dt, contactPoint);
     const normal = this.normalWorld(contactNormal);
-    if (this.updateHold(dt, normal)) return;
-    const up = v5.copy(this.upLocal); if (this.frame) up.transformDirection(this.frame.matrix);
+    if (this.updateHold(dt, normal) || this.holdBroke(dt)) return;
+    const up = climbUp.copy(this.upLocal); if (this.frame) up.transformDirection(this.frame.matrix);
 
     // --- directions on the surface: "forward" is up the wall, turning into camera-forward as the wall lies down
     forwardScratch.copy(WORLD_UP); flatten(forwardScratch, normal);
@@ -1275,10 +1304,10 @@ export class PlayerController {
       }
       v4.copy(ball);
       if (this.crawl(ball, v4, normal, way, speed * dt)) this.followSurface(dt, ball, nearHit, normal, up);
-      else { this.climbVelocity.multiplyScalar(0.8); if (pushed) this.storeBall(ball); }
+      else { this.climbVelocity.multiplyScalar(0.8); if (pushed && this.shovedOff(dt, ball, normal, up)) return; }
       if (stick > 0.3 && this.handLoose < 0.5 && this.shaken < 0.35 && this.lookForAWay(dt, ball, normal)) return;
     } else {
-      if (pushed) this.storeBall(ball);
+      if (pushed && this.shovedOff(dt, ball, normal, up)) return;
       this.stalled = 0; this.wandered = 0; this.climbMark.set(1e3, 0, 0);
       // At rest nothing is re-queried, so nothing can drift. Only the body's up settles.
       v3.copy(WORLD_UP); flatten(v3, normal);
@@ -1330,6 +1359,14 @@ export class PlayerController {
   }
 
   /** Takes the new place on the surface: hold, smoothed normal, and the body's up. */
+  /** Another limb has pushed the body aside. The hold goes with it: whatever is within reach there, and if there is nothing the climber is knocked off. */
+  private shovedOff(dt: number, centre: Vector3, normal: Vector3, up: Vector3): boolean {
+    this.storeBall(centre);
+    if (centre.distanceTo(this.anchorWorld(v0)) < BALL + 0.3) return false;
+    if (this.crawler.findHold(centre, probeHit)) { copyHit(probeHit, nearHit); this.followSurface(dt, centre, nearHit, normal, up); return false; }
+    this.events.emit('player/gripLost', { position: this.position, cause: 'thrown' });
+    this.release('thrown'); this.regrabDelay = 0.55; return true;
+  }
   private followSurface(dt: number, centre: Vector3, hit: SurfaceHit, normal: Vector3, up: Vector3): void {
     const frame = hit.frame, changed = frame !== this.frame;
     contactPoint.copy(hit.point); this.climbMaterial = hit.material;
@@ -1391,7 +1428,7 @@ export class PlayerController {
     }
     if (!lost) return false;
     this.wandered = 0; this.wanderMark.copy(this.ballLocal);
-    let best = 0.4, first = 0;
+    let best = 0.4, first = 0, leads = false;
     for (let i = 0; i < 9; i++) {
       const angle = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.62;
       if (flatten(way.copy(wantedWay), normal).lengthSq() < 1e-4) return false;
@@ -1403,13 +1440,13 @@ export class PlayerController {
       for (let leg = i ? 0.8 : far; leg <= far + 0.01; leg = leg < 1 ? 1.7 : leg < far ? far : far + 1) {
         let gain = this.crawler.lookAhead(centre, normal, way, goal, far, leg) - 0.12 * Math.abs(angle) - 0.03 * leg;
         // Twice without an answer: anywhere else is a better place to try from.
-        if (this.fruitless > 1) gain += 0.4 * this.crawler.travelled;
-        if (gain > best) { best = gain; first = leg; bestWay.copy(way); }
+        const ahead = gain > best; if (this.fruitless > 1) gain += Math.min(0.2 * this.fruitless, 1.4) * this.crawler.travelled;
+        if (gain > best) { best = gain; first = leg; bestWay.copy(way); leads = ahead; }
       }
     }
     if (first > 0) {
       this.detour.copy(bestWay); if (this.frame) this.detour.transformDirection(this.frame.inverse);
-      this.detourTime = first * 0.55; this.fruitless = 0; return false;
+      this.detourTime = first * 0.55; this.fruitless = leads ? 0 : this.fruitless + 1; return false;
     }
     this.fruitless++;
     v3.crossVectors(goal, normal); if (v3.lengthSq() < 0.01) v3.crossVectors(wantedWay, normal); v3.normalize();
@@ -1449,10 +1486,10 @@ export class PlayerController {
     v2.copy(v0); v2.y = rayHit.point.y + 0.22;
     if (this.world.raycast(v2, v4.copy(v3).multiplyScalar(-1), 0.8, rayHit2)) return false;
     this.ledgeWall.copy(v3);
-    v2.copy(this.anchorLocal);
+    savedAnchor.copy(this.anchorLocal);
     this.anchorLocal.copy(rayHit.point).addScaledVector(v3, 0.18); if (this.frame) this.anchorLocal.applyMatrix4(this.frame.inverse);
     if (this.startMantle()) return true;
-    this.anchorLocal.copy(v2);
+    this.anchorLocal.copy(savedAnchor);
     return false;
   }
 
@@ -1545,6 +1582,14 @@ export class PlayerController {
     return true;
   }
 
+  /** A plate can break off under someone who rests on it: at rest nothing else would ask. */
+  private holdBroke(dt: number): boolean {
+    this.holdChecked += dt; if (this.holdChecked < 0.2) return false; this.holdChecked = 0;
+    if (this.world.closestSurface(this.anchorWorld(v0), 0.3, probeHit)) return false;
+    this.release('fall'); return true;
+  }
+  private holdChecked = 0;
+
   // ================================================================ hanging
 
   /** Is there space for a body below this hold, straight down or leaning to one side? In a crack one goes on climbing. Leaves the way down in `hangingWay`. */
@@ -1552,6 +1597,7 @@ export class PlayerController {
     for (let i = 0; i < 9; i++) {
       const lean = i === 0 ? 0 : i < 5 ? 0.45 : 0.8, turn = (i * Math.PI) / 2 + (i < 5 ? 0 : Math.PI / 4);
       hangingWay.set(Math.sin(lean) * Math.cos(turn), -Math.cos(lean), Math.sin(lean) * Math.sin(turn));
+      if (this.world.raycast(v0.copy(point).addScaledVector(hangingWay, 0.05), hangingWay, UPPER_LINK + LOWER_LINK, probeHit)) continue; // deep inside the rock no surface is near either
       if (this.world.closestSurface(v0.copy(point).addScaledVector(hangingWay, UPPER_LINK), 0.2, probeHit) && probeHit.distance < 0.16) continue;
       if (!this.world.closestSurface(v0.addScaledVector(hangingWay, LOWER_LINK), 0.16, probeHit) || probeHit.distance > 0.12) return true;
     }
@@ -1573,7 +1619,7 @@ export class PlayerController {
     this.chest.copy(point).addScaledVector(v0, -UPPER_LINK); this.legs.copy(this.chest).addScaledVector(v1, -LOWER_LINK);
     // Where that is inside the rock, the body takes the way that is free: squeezed out blindly it can end up lying above its own hands.
     if (!ledge && this.world.closestSurface(this.chest, 0.2, probeHit) && probeHit.distance < 0.12 && this.roomToHang(point)) this.hangAlong(point, hangingWay);
-    this.resetProgress(); this.setMode('hang'); this.frame = frame; this.hasSupport = false; this.ledge = ledge; this.crouch = 0;
+    this.lyingTime = 0; this.resetProgress(); this.setMode('hang'); this.frame = frame; this.hasSupport = false; this.ledge = ledge; this.crouch = 0;
     if (ledge) {
       this.ledgeWall.copy(contactNormal).setY(0).normalize(); this.facing.copy(this.ledgeWall).multiplyScalar(-1);
       this.ledgeWallLocal.copy(this.ledgeWall); if (frame) this.ledgeWallLocal.transformDirection(frame.inverse);
@@ -1623,9 +1669,12 @@ export class PlayerController {
     }
     this.chestVelocity.copy(this.chest).sub(chestBefore).divideScalar(dt); this.legsVelocity.copy(this.legs).sub(legsBefore).divideScalar(dt);
     // Being squeezed out of a narrow place is no swing: what the rock pushes is not kept as speed.
-    for (const velocity of [this.chestVelocity, this.legsVelocity]) { velocity.sub(this.frameVelocityNow); if (velocity.length() > quickest) velocity.setLength(quickest); velocity.add(this.frameVelocityNow); if (velocity.length() > 45) velocity.setLength(45); }
+    this.limitSwing(this.chestVelocity, quickest); this.limitSwing(this.legsVelocity, quickest);
     this.up.copy(this.chest).sub(this.legs).normalize();
     this.position.copy(this.chest).addScaledVector(this.up, -(CENTRE + CHEST_ABOVE_CENTRE));
+  }
+  private limitSwing(velocity: Vector3, quickest: number): void {
+    velocity.copy(swing.copy(velocity).sub(this.frameVelocityNow).clampLength(0, quickest)).add(this.frameVelocityNow).clampLength(0, 45);
   }
   private keepBelow(point: Vector3, above: Vector3, length: number, highest: number): void {
     v3.copy(point).sub(above); const distance = v3.length(); if (distance < 1e-4 || v3.y <= highest * distance) return;
@@ -1648,7 +1697,7 @@ export class PlayerController {
     const hold = this.anchorWorld(contactPoint); this.trackFrame(dt, hold);
     const normal = this.normalWorld(contactNormal);
     // The body's own swing already carries what the frame does; the hands still feel all of it.
-    if (this.updateHold(dt, normal)) return;
+    if (this.updateHold(dt, normal) || this.holdBroke(dt)) return;
     if (this.ledge ? this.moveAlongLedge(dt, hold) : this.moveUnderCeiling(dt, hold, normal)) return;
     if (this.mode !== 'hang') return;
     if (this.modeTime > SETTLE && this.touchDown()) return;

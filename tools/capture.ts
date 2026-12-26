@@ -28,7 +28,9 @@ const page = await browser.newPage({ viewport: { width, height }, deviceScaleFac
 page.on('console', (m) => { if (m.type() !== 'debug') console.log(`[${m.type()}] ${m.text().slice(0, 1500)}`); });
 page.on('pageerror', (e) => console.log('[pageerror]', e.stack ?? e.message));
 await page.goto(url);
-await page.waitForFunction(() => (window as any).__toll?.ready, null, { timeout: 180_000 });
+// A script that does not even start would otherwise be waited for until the time is up.
+const broken = new Promise<never>((_, reject) => page.once('pageerror', reject)); broken.catch(() => {});
+await Promise.race([broken, page.waitForFunction(() => (window as any).__toll?.ready, null, { timeout: 180_000 })]);
 await page.evaluate(() => (window as any).__toll.ready);
 
 const frames = (count: number, dt = 1 / 60) =>

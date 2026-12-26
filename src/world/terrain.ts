@@ -113,6 +113,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 gn = normalize(n + vec3((medium.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.4 * near, 0.0, (medium.g - 0.5) * 0.55 + (fine.g - 0.5) * 0.4 * near) * (0.35 + 0.4 * sandAmount + 0.9 * screeAmount) + soilTilt * mix(1.0, 0.45, max(sandAmount, coverMask * 0.6)));
   s.normal = normalize(mix(gn, rn, rockAmount)); s.albedo = ground; s.roughness = mix(0.95, 0.30, wet * 0.75);
   s.ao = mix(min(soilOpen, 1.0), 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover)); s.ao = mix(s.ao * (0.75 + 0.25 * fine.b), mix(0.25, 1.0, smoothstep(0.15, 0.62, open)), rockAmount);
+  s.hollow = clamp(hollow * 1.6 + 0.10 - grade * 2.4, -1.0, 1.0) - rockAmount * 0.5; // where rain will stand
   float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * (1.0 - 0.6 * screeAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = max(grassy * (0.55 + 0.7 * sheen), turf * 0.4); s.wrap = grassy * 0.4;
 }
 `;
@@ -183,7 +184,7 @@ export class TerrainView {
       uCliff: { value: detail.cliff }, uSoil: { value: detail.soil }, uSoilParts: { value: detail.soilParts },
       uClipCentre: { value: [0, 0] as [number, number] },
     };
-    this.material = createMaterial({ name: 'terrain', shared: TERRAIN_GLSL, deform: DEFORM, surface: SURFACE, uniforms: this.uniforms });
+    this.material = createMaterial({ name: 'terrain', shared: TERRAIN_GLSL, deform: DEFORM, surface: SURFACE, streams: 'world', uniforms: this.uniforms });
     for (let level = 0; level < RING_HALF.length; level++) for (const sideX of [-1, 1]) for (const sideZ of [-1, 1]) {
       const cell = 0.5 * 2 ** level, half = RING_HALF[level]!, geometry = ringGeometry(level, cell, half, level > 0 ? RING_HALF[level - 1]! / 2 - 2 : 0, sideX, sideZ);
       const mesh = new Mesh(geometry, this.material.color);

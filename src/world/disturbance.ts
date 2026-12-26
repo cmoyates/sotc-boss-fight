@@ -57,7 +57,10 @@ export class Disturbance {
   private readonly a = blank(); private readonly b = blank(); private count = 0;
   private readonly farA = blank(); private readonly farB = blank(); private farCount = 0;
   private readonly waves = blank(); private waveCount = 0;
+  private wakeX = 0; private wakeZ = 0; private wading = false;
   private centreX = 0; private centreZ = 0; private rippleClock = 0; private farClock = 0; private started = false;
+  /** The first toll wakes the lake before the falling rain resumes. */
+  ringing = false;
   readonly uRipple = { value: null as unknown };
 
   constructor(private readonly renderer: WebGLRenderer, terrainUniforms: Record<string, { value: unknown }>) {
@@ -80,6 +83,25 @@ export class Disturbance {
     buffer.swap();
   }
 
+  // Distance, not frame count, sets the train of waves between individual footfalls.
+  private wake(dt: number): void {
+    const { x, y, z } = globals.uPlayerPosition.value;
+    if (y > -0.035 || y < -1.7 || Math.abs(x - LAKE_AREA.x) > LAKE_AREA.half || Math.abs(z - LAKE_AREA.z) > LAKE_AREA.half) {
+      this.wading = false;
+      return;
+    }
+    const dx = x - this.wakeX, dz = z - this.wakeZ, distance = Math.hypot(dx, dz);
+    if (!this.wading || distance > 0.4 + dt * 14) {
+      this.wading = true; this.wakeX = x; this.wakeZ = z;
+      return;
+    }
+    const stride = 0.32, strength = 0.028 * Math.min(1, -y * 3);
+    for (let along = stride; along <= distance; along += stride) {
+      this.wakeX += dx * stride / distance; this.wakeZ += dz * stride / distance;
+      this.splash(this.wakeX, this.wakeZ, 0.59, strength);
+    }
+  }
+
   update(dt: number, cameraX: number, cameraZ: number): void {
     const half = globals.uTrampleArea.value.z, texel = (2 * half) / 1024;
     const x = Math.round(cameraX / texel) * texel, z = Math.round(cameraZ / texel) * texel;
@@ -92,7 +114,10 @@ export class Disturbance {
       this.stamp(this.far, this.farA, this.farB, this.farCount, [0, 0, globals.uTrampleArea.value.w], [0, 0], 0.006, this.farClock);
       this.farCount = 0; this.farClock = 0; globals.uTrampleFar.value = this.far.read.texture;
     }
-    this.rippleClock = Math.min(this.rippleClock + dt, 0.05);
+    const flow = this.ringing ? 1 : globals.uRainMotion.value.z;
+    if (flow > 0) this.wake(dt);
+    else { this.wading = false; this.waveCount = 0; }
+    this.rippleClock = Math.min(this.rippleClock + dt * flow, 0.05);
     while (this.rippleClock >= 1 / 60) {
       this.rippleClock -= 1 / 60;
       this.ripplePass.uniforms.uPrevious!.value = this.ripple.read.texture; this.ripplePass.uniforms.uCount!.value = this.waveCount;

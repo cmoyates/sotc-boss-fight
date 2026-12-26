@@ -11,7 +11,9 @@ export const COMMON = /* glsl */ `
 #define saturate(x) clamp(x, 0.0, 1.0)
 uniform float uTime; uniform float uFrame; uniform vec2 uResolution;
 uniform vec3 uCameraPosition; uniform mat4 uViewProjection; uniform mat4 uPreviousViewProjection; uniform mat4 uInverseViewProjection;
-uniform vec3 uSunDirection; uniform vec3 uSunColor; uniform float uDread;
+uniform vec3 uSunDirection; uniform vec3 uSunColor; uniform float uDread; // the key light: the sun, or in the end the open eye
+uniform vec4 uWeather; // cloud, rain, wet film, standing water
+uniform vec4 uRainMotion; // metres fallen, metres drifted with the wind, 1 = falling .. 0 = hanging, squall
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 vec3 hash32(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
@@ -29,13 +31,15 @@ vec3 octDecode(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = 
 
 /** Sky dome storage: longitude by square-root latitude, so the horizon gets most of the texels. Only a tenth of the rows lie below it. */
 export const SKY_SAMPLE = /* glsl */ `
-uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyBlend; uniform sampler2D uSkyClear;
+uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyBlend; uniform sampler2D uSkyClear; uniform vec3 uSkyTint;
 vec2 skyUv(vec3 d) { float e = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI); return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 0.1 + (e < 0.0 ? -0.1 : 0.9) * sqrt(abs(e))); }
 vec3 skyDirection(vec2 uv) { float v = (uv.y - 0.1) / (uv.y < 0.1 ? 0.1 : 0.9); float e = sign(v) * v * v * 0.5 * PI; float a = (uv.x - 0.5) * 2.0 * PI; return vec3(cos(e) * cos(a), sin(e), cos(e) * sin(a)); }
 /** Sky with clouds; alpha is cloud transmittance. */
-vec4 sampleSky(vec3 d, float lod) { vec2 uv = skyUv(d); return mix(textureLod(uSkyA, uv, lod), textureLod(uSkyB, uv, lod), uSkyBlend); }
+vec4 sampleSky(vec3 d, float lod) { vec2 uv = skyUv(d); return mix(textureLod(uSkyA, uv, lod), textureLod(uSkyB, uv, lod), uSkyBlend) * vec4(uSkyTint, 1.0); }
 /** Cloudless atmosphere, used for haze. */
-vec3 sampleClearSky(vec3 d, float lod) { return textureLod(uSkyClear, skyUv(d), lod).rgb; }
+vec3 sampleClearSky(vec3 d, float lod) { return textureLod(uSkyClear, skyUv(d), lod).rgb * uSkyTint; }
+/** What the air itself looks like in a direction: clear blue or gold, or under the storm the grey of what hangs over it. */
+vec3 airColor(vec3 d, float lod) { vec3 clear = sampleClearSky(d, lod); return uWeather.x > 0.01 ? mix(clear, sampleSky(d, lod + 2.5).rgb, uWeather.x * 0.92) : clear; }
 `;
 
 export const SHADOWS = /* glsl */ `
@@ -73,8 +77,9 @@ export const LIGHTING = /* glsl */ `
 uniform vec3 uGroundBounce; uniform float uAmbientScale;
 struct Surface {
   vec3 albedo; vec3 normal; float roughness; float metallic; float ao; float translucency; vec3 transmission; float sheen; vec3 emission; float wrap; float matte; // matte 1 = loose fibres, which never turn into a mirror at grazing angles
+  float gloss; float hollow; // gloss 1 = a skin of water that mirrors the sky; hollow = how readily water stands here, about -1..1
 };
-Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; return s; }
+Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; return s; }
 vec3 ambientLight(vec3 n) {
   vec3 sky = sampleSky(normalize(vec3(n.x, max(n.y, 0.0) * 0.8 + 0.35, n.z)), 6.5).rgb;
   float up = n.y * 0.5 + 0.5;
@@ -86,24 +91,31 @@ float ggxV(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / ((nl 
 vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRatio) {
   vec3 n = s.normal, l = uSunDirection, h = normalize(l + view);
   float nlRaw = dot(n, l), nl = saturate((nlRaw + s.wrap) / (1.0 + s.wrap)), nv = abs(dot(n, view)) + 1e-4, nh = saturate(dot(n, h)), vh = saturate(dot(view, h));
-  float a = max(s.roughness * s.roughness, 0.03);
+  // The open eye spans thirteen degrees. Its reflection is broad even on still water.
+  float a = max(s.roughness * s.roughness, 0.03 + uDread * 0.115);
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic);
   vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * (1.0 - s.matte);
   vec3 sun = uSunColor * shadow;
   float microShadow = saturate(nlRaw * 4.0 + s.ao * 2.0 - 0.6);
-  vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw));
+  vec3 specular = fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw);
+  // The eye is a diffuse source. Keep the underlying ripples in its brightest reflection.
+  specular /= 1.0 + 3.5 * uDread * s.gloss * specular;
+  vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + specular);
   if (s.translucency > 0.0) {
     float back = saturate(-nlRaw * 0.65 + 0.35) * (0.35 + 1.4 * pow(saturate(dot(-view, l)), 5.0));
-    direct += sun * s.transmission * back * s.translucency / PI;
+    // The light of the eye does not feed anything: what glows green in the sun turns ashen in it. Cloth keeps its colour.
+    float wan = saturate((uSunColor.g - uSunColor.r) / max(uSunColor.g, 0.001) * 6.0) * step(s.transmission.r, s.transmission.g * 1.6);
+    vec3 through = mix(s.transmission, luminance(s.transmission) * vec3(0.60, 0.76, 0.73), 0.75 * wan);
+    direct += sun * through * back * s.translucency / PI;
   }
   if (s.sheen > 0.0) direct += sun * diffuseColor * s.sheen * pow(1.0 - nv, 3.0) * (0.3 + 0.7 * saturate(nlRaw + 0.5)) * 0.6;
-  vec3 bounced = max(vec3(0.0), vec3(1.0) - 0.85 * (1.0 - s.ao)) ; // cheap multi-bounce lift
+  vec3 bounced = max(vec3(0.0), vec3(1.0) - 0.54 * (1.0 - s.ao)) ; // cheap multi-bounce lift
   vec3 ambient = ambientLight(n) * s.ao * bounced * (diffuseColor + s.translucency * 0.25 * s.transmission);
   vec3 r = reflect(-view, n);
   vec3 environmentFresnel = f0 + (max(vec3(1.0 - s.roughness), f0) - f0) * pow(1.0 - nv, 5.0) * (1.0 - s.matte);
-  ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, s.metallic) * saturate(1.0 + r.y);
+  ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, max(s.metallic, s.gloss)) * saturate(1.0 + r.y);
   vec3 total = direct + ambient + s.emission;
-  ambientRatio = saturate(luminance(ambient) / max(luminance(total), 1e-4));
+  ambientRatio = saturate(luminance(ambient + s.emission) / max(luminance(total), 1e-4));
   return total;
 }
 `;
@@ -118,7 +130,7 @@ float opticalDepth(vec3 from, vec3 to) {
 }
 vec3 hazeColor(vec3 direction) {
   vec3 flat_ = normalize(vec3(direction.x, max(direction.y, 0.0) * 0.6 + 0.045, direction.z));
-  vec3 c = sampleClearSky(flat_, 3.0);
+  vec3 c = airColor(flat_, 3.0);
   float s = saturate(dot(direction, uSunDirection));
   return c + uSunColor * (0.018 * pow(s, 6.0) + 0.03 * pow(s, 40.0));
 }

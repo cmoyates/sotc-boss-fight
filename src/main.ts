@@ -19,9 +19,9 @@ const frame = (dt: number) => game.frame(dt);
 const ready = game.load().then(() => (capture ? Promise.all([game.stage.scans.load(true), game.stage.loadAfterStart(true)]) : undefined));
 if (development) {
   Object.assign(window as never, { __toll: { ready, frame, game, windState, stage: game.stage } });
-  // Arrive at a later part of the encounter: /?stage=struggle, surrender, silence or choice.
+  // Arrive at a later part of the encounter: /?stage=struggle, surrender, silence or choice. With &drawn=knee,shoulder the struggle is at its worst.
   const stage = parameters.get('stage') as GameStage | null;
-  if (stage) void ready.then(() => game.encounter.jump(stage));
+  if (stage) void ready.then(() => game.encounter.jump(stage, parameters.get('drawn')?.split(',') as never));
 }
 
 if (!capture) {

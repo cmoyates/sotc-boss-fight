@@ -2,7 +2,7 @@ import {
   BufferGeometry, DepthFormat, DepthTexture, FloatType, LessEqualCompare, LinearFilter, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, RedFormat,
   Scene, UnsignedByteType, Vector3, WebGLRenderer, WebGLRenderTarget, type Material, type Object3D,
 } from 'three';
-import { globals, SUN_DIRECTION } from './globals';
+import { globals } from './globals';
 
 const TILE = 2048;
 /** Far edge of each cascade in metres. */
@@ -50,7 +50,8 @@ export class Shadows {
     const camera = this.cameras[index]!;
     camera.left = camera.bottom = -radius; camera.right = camera.top = radius; camera.near = 0;
     const back = index < 2 ? 320 : 900; camera.far = back + radius + (index < 2 ? 60 : 400);
-    camera.matrixWorld.lookAt(SUN_DIRECTION, new Vector3(), new Vector3(0, 1, 0));
+    // lookAt only turns the matrix. Last frame's position has to go first, or it adds up and the camera walks off towards the sun.
+    camera.matrixWorld.identity().lookAt(globals.uSunDirection.value, new Vector3(), new Vector3(0, 1, 0));
     const texel = (2 * radius) / TILE, inverse = camera.matrixWorld.clone().transpose();
     centre.applyMatrix4(inverse); centre.x = Math.floor(centre.x / texel) * texel; centre.y = Math.floor(centre.y / texel) * texel;
     centre.z += back; centre.applyMatrix4(camera.matrixWorld);
