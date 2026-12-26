@@ -185,7 +185,7 @@ export class PlayerController {
   private airTime = 0; private jumpBuffered = 0; private slideBuffered = 0;
   private jumpWasDown = false; private slideWasDown = false; private gripWasDown = false;
   private jumpHeld = false; private rising = false; private scrambles = 0; private slideCooldown = 0; private ledgeCooldown = 0;
-  private slideStuck = 0; private wasInWater = false; private standCheck = 0; private standing = true; private surroundingsTick = 0;
+  private slideStuck = 0; private slideWedged = 0; private tumbleStill = 0; private wasInWater = false; private standCheck = 0; private standing = true; private surroundingsTick = 0;
   private catchSide: 'L' | 'R' = 'L';
   private input: InputFrame = {
     moveX: 0, moveY: 0, lookX: 0, lookY: 0, jump: false, grip: false, slide: false, sprint: false, focus: false, interact: false,
@@ -583,7 +583,7 @@ export class PlayerController {
 
     this.velocity.copy(relative);
     const oldX = this.position.x, oldZ = this.position.z;
-    this.integrateOverGround(dt, 0.7, 1.46);
+    this.integrateOverGround(dt, 0.7, this.standing ? 1.46 : lerp(1.46, 0.95, this.crouch));
     if (this.mode !== 'ground' && this.mode !== 'swim') return;
     if (speed > 5.5 && stick > 0.6 && Math.hypot(this.position.x - oldX, this.position.z - oldZ) / dt < speed * 0.4) {
       this.velocity.add(this.frameVelocityNow);
@@ -717,8 +717,14 @@ export class PlayerController {
     }
     this.airStill = v1.length() < 0.5 ? this.airStill + dt : 0;
     if (this.airStill < 0.3) return;
+    this.wriggleOut(frame);
+  }
+
+  /** Finds the nearest free standing place around a wedged body and mantles out to it. */
+  private wriggleOut(frame: MovingFrame | null): boolean {
     this.wedges = this.time - this.lastWedge < 5 ? this.wedges + 1 : 0; this.lastWedge = this.time;
-    let best = Infinity; exit.set(0, 0, 0);
+    let best = Infinity, bestFrame = frame, bestMaterial = this.hasSupport ? this.supportHit.material : probeHit.material;
+    exit.set(0, 0, 0);
     for (let ring = 1 + Math.min(this.wedges, 4); ring <= 9; ring++) for (let i = 0; i < 12; i++) for (let level = -1; level <= 3; level++) {
       const angle = (i / 12) * Math.PI * 2, out = ring * 0.35, cost = out + Math.abs(level) * 0.35;
       if (cost - 0.9 > best) continue;
@@ -726,14 +732,20 @@ export class PlayerController {
       let free = true;
       for (let k = 0; k < 3 && free; k++) free = this.world.sphereContacts(v3.copy(v2).addScaledVector(WORLD_UP, 0.34 + k * 0.52), 0.32, 0).count === 0;
       if (!free) continue;
-      const floor = this.world.raycast(v3.copy(v2).addScaledVector(WORLD_UP, 0.4), DOWN, 1, rayHit) && rayHit.normal.y > 0.7;
+      const floor = this.world.raycast(v3.copy(v2).addScaledVector(WORLD_UP, 0.4), DOWN, 1, rayHit) && rayHit.normal.y > 0.72;
       const total = cost - (floor ? 0.9 : 0) - 0.3 * (this.wish.x * Math.sin(angle) + this.wish.z * Math.cos(angle));
-      if (total < best) { best = total; beyond.copy(v2); if (floor) beyond.y = rayHit.point.y; exit.set(Math.sin(angle), 0, Math.cos(angle)); }
+      if (total < best) {
+        best = total; beyond.copy(v2);
+        if (floor) { beyond.y = rayHit.point.y; bestFrame = rayHit.frame; bestMaterial = rayHit.material; }
+        else bestFrame = frame;
+        exit.set(Math.sin(angle), 0, Math.cos(angle));
+      }
     }
-    if (best === Infinity) return;
-    this.centreOf(v0).addScaledVector(exit, 0.3); lip.copy(v0); v1.copy(beyond); rayHit.material = probeHit.material;
+    if (best === Infinity) return false;
+    this.centreOf(v0).addScaledVector(exit, 0.3); lip.copy(v0); v1.copy(beyond); rayHit.material = bestMaterial;
     this.facing.copy(exit); this.vaultExitVelocity.copy(exit).multiplyScalar(1.8);
-    this.startVault('mantle', frame, lip, v1, 0.45 + 0.12 * v1.distanceTo(this.position), v1.y - this.position.y);
+    this.startVault('mantle', bestFrame, lip, v1, 0.45 + 0.12 * v1.distanceTo(this.position), v1.y - this.position.y);
+    return true;
   }
 
   /** With grip held, an arc that would just miss a hold bends a little towards it, never against the stick. */
@@ -851,7 +863,7 @@ export class PlayerController {
 
   private enterSlide(voluntary: boolean): void {
     this.setMode('slide');
-    this.slideStuck = 0;
+    this.slideStuck = 0; this.slideWedged = 0;
     if (!voluntary || this.slideCooldown > 0) return;
     v3.copy(this.velocity).sub(this.frameVelocityNow); flatten(v3, this.groundNormal);
     const speed = v3.length();
@@ -887,9 +899,10 @@ export class PlayerController {
     v3.set(relative.x, 0, relative.z);
     if (v3.lengthSq() > 0.5) this.turnToward(v3.normalize(), 8, 12, dt);
     this.velocity.copy(this.frameVelocityNow).add(relative);
+    const walkableSlope = Math.cos((p.walkableDegrees - 4) * DEGREES);
     if (this.input.grip && this.regrabDelay <= 0) {
       const stay = this.findStay(); if (stay) { this.enterDraw(stay); return; }
-      if (normal.y < 0.68 && this.tryGrab()) return;
+      if ((normal.y <= walkableSlope || this.slideStuck > 0.2) && this.tryGrab()) return;
     }
     if (this.jumpBuffered > 0) { this.jump(relative); return; }
 
@@ -898,9 +911,16 @@ export class PlayerController {
     if (this.mode !== 'slide') return;
     this.finishGrounded(dt, speed);
     if (this.mode !== 'slide') return;
-    const walkable = normal.y > Math.cos((p.walkableDegrees - 4) * DEGREES);
+    const walkable = normal.y > walkableSlope;
     this.slideStuck = speed < 1.4 ? this.slideStuck + dt : 0;
-    if (walkable && this.modeTime > 0.22 && (!this.input.slide || this.slideStuck > 0.15) && this.canStand()) this.setMode('ground');
+    if (walkable && this.modeTime > 0.22 && ((!this.input.slide && this.canStand()) || this.slideStuck > 0.15)) { this.setMode('ground'); return; }
+    // Sliding on steep stone without getting anywhere means a wedge or trough has caught the body.
+    v1.copy(this.position).sub(this.previousPosition).divideScalar(dt).sub(this.frameVelocityNow);
+    this.slideWedged = !walkable && v1.length() < 0.5 ? this.slideWedged + dt : 0;
+    if (this.slideWedged > 0.35) {
+      if (this.input.grip && this.regrabDelay <= 0 && this.tryGrab()) return;
+      this.wriggleOut(this.frame);
+    }
   }
 
   private enterRoll(direction: Vector3): void {
@@ -1048,6 +1068,7 @@ export class PlayerController {
 
   /** Finds a graspable edge in front of the head and shoulders, and takes it. */
   private tryLedge(): boolean {
+    if (this.stamina < 0.04) return false;
     if (!this.input.grip && this.wish.dot(this.facing) < 0.35) return false;
     v3.copy(this.facing).setY(0).normalize();
     let wall = false;
@@ -1174,7 +1195,7 @@ export class PlayerController {
     if (this.stamina < 0.04) return false;
     this.centreOf(v1).addScaledVector(this.up, 0.28);
     v2.copy(v1).addScaledVector(this.facing, 0.25);
-    const walkable = Math.cos((p.walkableDegrees - 1) * DEGREES);
+    const walkable = Math.cos((p.walkableDegrees - (this.mode === 'slide' ? 4 : 1)) * DEGREES);
     // Nobody swings from their feet to a hang under the floor they stand on.
     const holds = () => nearHit.grip > p.minimumGrip && nearHit.normal.y <= walkable && (nearHit.normal.y > p.hangEnter || nearHit.point.y > this.position.y + 0.7);
     // Standing on something that has just become too steep: the hands go down to it.
@@ -1182,7 +1203,10 @@ export class PlayerController {
     let found = this.world.closestSurface(v2, reach, nearHit) && holds();
     if (!found) found = this.world.closestSurface(v1, reach, nearHit) && holds();
     if (!found && !this.hasSupport) found = this.world.closestSurface(v2.addScaledVector(WORLD_UP, 0.75), 0.6, nearHit) && holds();
-    if (!found && this.pushing > 0.15) {
+    if (!found && this.mode === 'slide' && this.hasSupport && this.supportHit.grip > p.minimumGrip && this.supportHit.normal.y <= walkable && this.supportHit.normal.y > p.hangEnter) {
+      copyHit(this.supportHit, nearHit); found = true;
+    }
+    if (!found && (this.pushing > 0.15 || (this.mode === 'slide' && (this.slideStuck > 0.2 || this.slideWedged > 0.2)))) {
       // The nearest thing is slick or a floor; look for anything else within arm's reach on the side we lean towards.
       for (let i = 0; i < 9 && !found; i++) {
         v2.copy(v1).addScaledVector(this.facing, 0.3).addScaledVector(v3.crossVectors(WORLD_UP, this.facing), (i % 3 - 1) * 0.45).addScaledVector(WORLD_UP, Math.floor(i / 3) * 0.45 - 0.35);
@@ -1750,21 +1774,33 @@ export class PlayerController {
     const pull = 0.35 + 1.1 * Math.sin(Math.PI * (this.climbPhase - Math.floor(this.climbPhase))) ** 2;
     this.climbVelocity.lerp(v3.copy(sideScratch).multiplyScalar(Math.abs(along) > 0.35 ? along * 1.05 * pull * (1 - 0.94 * this.shaken) : 0), approach(10, dt));
     const speed = this.climbVelocity.length();
-    if (speed < 0.01) return false;
-    this.climbPhase += (speed * dt) / 0.4;
-    v0.copy(hold).addScaledVector(this.climbVelocity, dt).addScaledVector(this.ledgeWall, 0.35); v0.y -= 0.12;
-    v4.copy(this.ledgeWall).multiplyScalar(-1);
-    if (this.world.raycast(v0, v4, 0.8, rayHit2) && Math.abs(rayHit2.normal.y) < 0.5) {
-      v1.copy(rayHit2.point).addScaledVector(v4, 0.1); v1.y += 0.5;
-      if (this.world.raycast(v1, DOWN, 0.8, rayHit) && rayHit.normal.y > 0.65) {
-        hold.set(rayHit2.point.x, rayHit.point.y, rayHit2.point.z).addScaledVector(v4, 0.01);
-        this.ledgeWall.lerp(v3.copy(rayHit2.normal).setY(0).normalize(), approach(12, dt)).normalize();
-        this.frame = rayHit.frame; this.storeAnchor(hold, this.ledgeWall, WORLD_UP);
-        this.ledgeWallLocal.copy(this.ledgeWall); if (this.frame) this.ledgeWallLocal.transformDirection(this.frame.inverse);
-        return false;
+    let moved = false;
+    if (speed >= 0.01) {
+      this.climbPhase += (speed * dt) / 0.4;
+      v0.copy(hold).addScaledVector(this.climbVelocity, dt).addScaledVector(this.ledgeWall, 0.35); v0.y -= 0.12;
+      v4.copy(this.ledgeWall).multiplyScalar(-1);
+      if (this.world.raycast(v0, v4, 0.8, rayHit2) && Math.abs(rayHit2.normal.y) < 0.5) {
+        v1.copy(rayHit2.point).addScaledVector(v4, 0.1); v1.y += 0.5;
+        if (this.world.raycast(v1, DOWN, 0.8, rayHit) && rayHit.normal.y > 0.65) {
+          hold.set(rayHit2.point.x, rayHit.point.y, rayHit2.point.z).addScaledVector(v4, 0.01);
+          this.ledgeWall.lerp(v3.copy(rayHit2.normal).setY(0).normalize(), approach(12, dt)).normalize();
+          this.frame = rayHit.frame; this.storeAnchor(hold, this.ledgeWall, WORLD_UP);
+          this.ledgeWallLocal.copy(this.ledgeWall); if (this.frame) this.ledgeWallLocal.transformDirection(this.frame.inverse);
+          moved = true;
+        }
+      }
+      if (!moved) this.climbVelocity.set(0, 0, 0); // the ledge ends
+    }
+    this.stalled = !moved && this.wish.lengthSq() > 0.15 && this.shaken < 0.35 ? this.stalled + dt : 0;
+    if (this.stalled > 0.45) {
+      if (this.input.grip) {
+        v0.copy(hold).addScaledVector(this.ledgeWall, 0.25); v0.y -= 0.45;
+        if (this.world.closestSurface(v0, 0.9, nearHit) && nearHit.grip > this.params.minimumGrip && nearHit.normal.y < 0.68) { this.attach(nearHit, false); return true; }
+        if (this.tryGrab()) return true;
+      } else if (into < -0.5) {
+        this.release('fall'); this.ledgeCooldown = 0.6; return true;
       }
     }
-    this.climbVelocity.set(0, 0, 0); // the ledge ends
     return false;
   }
 
@@ -2127,7 +2163,7 @@ export class PlayerController {
     if (this.mode === 'tumble') return;
     if (this.frame) this.frame.velocityAt(this.position, v1); else v1.set(0, 0, 0);
     this.setMode('tumble'); this.drawing = null; this.ledge = false;
-    this.tumbleRotation.identity(); this.restTime = 0; this.stunned = 0; this.lying = 0; this.gettingUp = 0; this.crouch = 0.6; this.regrabDelay = 0.3;
+    this.tumbleRotation.identity(); this.restTime = 0; this.tumbleStill = 0; this.stunned = 0; this.lying = 0; this.gettingUp = 0; this.crouch = 0.6; this.regrabDelay = 0.3;
     v2.copy(this.velocity).sub(v1);
     this.tumbleSpin.crossVectors(WORLD_UP, v2).multiplyScalar(0.9);
     if (this.tumbleSpin.length() < 2) this.tumbleSpin.addScaledVector(sideScratch.crossVectors(WORLD_UP, this.facing), 3.5);
@@ -2139,7 +2175,7 @@ export class PlayerController {
     this.velocity.y -= p.gravity * dt;
     if (this.velocity.length() > p.terminalVelocity) this.velocity.setLength(p.terminalVelocity);
     const pieces = Math.min(8, Math.max(1, Math.ceil((this.velocity.length() * dt) / 0.15)));
-    let touching = false; let touchFrame: MovingFrame | null = null;
+    let touching = false; let touchFrame: MovingFrame | null = null; let hitAny = false; let hitFrame: MovingFrame | null = null;
     const squeezed = this.squeezeTime > 0;
     if (squeezed) {
       this.velocity.x = this.squeezeDirection.x * this.squeezeSpeed; this.velocity.z = this.squeezeDirection.z * this.squeezeSpeed; this.velocity.y = Math.min(this.velocity.y, 0);
@@ -2151,6 +2187,7 @@ export class PlayerController {
       for (let i = 0; i < contacts.count; i++) {
         const hit = contacts.hits[i]!;
         if (hit.distance > 0.02 || (squeezed && hit.frame !== null && hit.normal.y < 0.45)) continue;
+        hitAny = true; hitFrame = hit.frame;
         if (hit.normal.y > 0.45) { touching = true; touchFrame = hit.frame; this.groundNormal.copy(hit.normal); copyHit(hit, this.supportHit); }
         if (hit.distance < 0) this.position.addScaledVector(hit.normal, Math.min(-hit.distance, 0.6));
         PlayerController.hitVelocity(hit, v1);
@@ -2169,7 +2206,7 @@ export class PlayerController {
         this.velocity.copy(relative).add(v1);
       }
     }
-    if (this.stunned > 0.05 && touching) {
+    if (this.stunned > 0.05 && hitAny) {
       // Down flat, chest to the ground, and for a while nothing. Then the hands find the ground.
       this.stunned -= dt; this.gettingUp = 1 - smoothstep(0, 0.95, this.stunned); this.lying = lerp(this.lying, 1, approach(9, dt));
       this.tumbleSpin.multiplyScalar(1 - approach(12, dt)); flatten(v3.copy(this.facing), this.groundNormal).normalize();
@@ -2179,12 +2216,15 @@ export class PlayerController {
     const spin = this.tumbleSpin.length();
     if (spin > 1e-4) this.tumbleRotation.premultiply(turn.setFromAxisAngle(v3.copy(this.tumbleSpin).divideScalar(spin), spin * dt)).normalize();
     this.up.lerp(WORLD_UP, approach(3, dt)); if (this.up.lengthSq() < 0.01) this.up.copy(WORLD_UP); this.up.normalize();
-    if (touchFrame) (touchFrame as MovingFrame).velocityAt(this.position, v1); else v1.set(0, 0, 0);
+    const refFrame = touchFrame ?? hitFrame;
+    if (refFrame) (refFrame as MovingFrame).velocityAt(this.position, v1); else v1.set(0, 0, 0);
     const slow = relative.copy(this.velocity).sub(v1).length();
     this.relativeVelocity.copy(relative);
     if (touching) this.velocity.addScaledVector(relative, -Math.min(1, 1.1 * dt));
     this.restTime = touching && slow < 3.4 ? this.restTime + dt : 0;
+    this.tumbleStill = hitAny && this.stunned <= 0.05 && this.modeTime > 0.8 && slow < 0.5 ? this.tumbleStill + dt : 0;
     if (this.input.grip && this.modeTime > 0.35 && this.regrabDelay <= 0 && this.tryGrab()) return;
+    if (this.tumbleStill > 0.6 && this.wriggleOut(refFrame)) return;
     const choosesTo = touching && this.stunned < 0.5 && this.modeTime > 0.35 && slow < 12 && (this.slideBuffered > 0 || this.jumpBuffered > 0);
     const canRise = ((this.restTime > 0.2 && this.stunned <= 0.05) || choosesTo) && this.groundNormal.y > 0.66;
     if (!canRise && !(touching && this.modeTime > 4)) return;
