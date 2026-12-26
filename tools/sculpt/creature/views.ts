@@ -12,7 +12,7 @@ export const VIEWS: Record<string, { eye: number[]; at: number[]; fov?: number }
   faceSide: { eye: [22, 53, 24], at: [0, 51, 8], fov: 36 },
   chest: { eye: [9, 36, 31], at: [0, 41, 0], fov: 42 },
   chestSide: { eye: [-28, 41, 14], at: [0, 41, -1], fov: 42 },
-  inside: { eye: [-3.4, 43.4, -3.6], at: [3, 41.5, 4], fov: 75 },
+  inside: { eye: [5.1, 43.3, 2.6], at: [-3, 42, -2], fov: 78 },
   shoulders: { eye: [22, 62, 18], at: [5, 47, -1], fov: 45 },
   back1: { eye: [-9, 47, -28], at: [0, 44, -6], fov: 45 },
   yoke: { eye: [6, 62, 22], at: [0, 57, -4], fov: 55 },
@@ -30,12 +30,23 @@ export const VIEWS: Record<string, { eye: number[]; at: number[]; fov?: number }
   forearm: { eye: [32, 25, 17], at: [14, 24, 0], fov: 42 },
   forearmTop: { eye: [24, 27, 22], at: [14, 24, 0], fov: 42 },
   upperArm: { eye: [29, 40, 16], at: [12, 40, -1], fov: 45 },
+  stay: { eye: [-14, 15.6, -10], at: [-6.8, 14, -3], fov: 40 },
+  stayShoulder: { eye: [11, 50, -17], at: [5.2, 45.6, -7], fov: 38 },
+  stayCrown: { eye: [5, 60, -14], at: [0, 56.4, -5.5], fov: 45 },
+  scar: { eye: [-16, 15, 16], at: [-6.8, 9.5, 2], fov: 36 },
+  spineBare: { eye: [-6, 45, -20], at: [0, 42, -7], fov: 45 },
   near: { eye: [11.6, 10.2, 5.6], at: [8.2, 9.6, 1.2], fov: 60 },
   nearBack: { eye: [-10.5, 14.6, -5.4], at: [-6.8, 13.4, -1.4], fov: 65 },
   nearFace: { eye: [3.4, 50.3, 17], at: [1.2, 50.8, 12], fov: 55 },
   nearShoulder: { eye: [6.2, 50.3, 6.4], at: [3.5, 47.2, -1.5], fov: 65 },
   nearForearm: { eye: [19.4, 24.8, 5.8], at: [15.6, 24, 1.2], fov: 62 },
 };
+
+for (const distance of [500, 200, 60]) {
+  VIEWS[`ink_front_${distance}`] = { eye: [0, 12, distance], at: [0, 32, 0], fov: 55 };
+  VIEWS[`ink_side_${distance}`] = { eye: [distance, 12, 0], at: [0, 32, 0], fov: 55 };
+  VIEWS[`ink_back_${distance}`] = { eye: [0, 12, -distance], at: [0, 32, 0], fov: 55 };
+}
 
 type Pose = { lift?: number; bones: Record<string, number[]> };
 const fingers = (side: 'L' | 'R', curl: number): Record<string, number[]> =>
