@@ -1,5 +1,6 @@
 import { Euler, PerspectiveCamera, Vector3 } from 'three';
 import type { CameraRig, CreatureView, EventBus, InputFrame, PhysicsWorld, PlayerView } from '../contracts';
+import type { InputDevice } from '../input';
 import type { SettingsStore } from '../ui/settings';
 import { createSettings } from '../ui/settings';
 import { OcclusionSolver, type ProbeDebug } from './occlusion';
@@ -21,6 +22,8 @@ export interface CreateCameraRigOptions {
   world: PhysicsWorld;
   events: EventBus;
   settings?: SettingsStore;
+  /** Optional active-device query so mouse/keyboard avoids unwanted horizontal auto-follow. */
+  getDevice?: () => InputDevice;
   aspect?: number;
   near?: number;
   far?: number;
@@ -77,7 +80,7 @@ const FIXED_SUBSTEP = 1 / 120;
 const LIMB_BONES = ['footL', 'footR', 'handL', 'handR'] as const;
 
 export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig {
-  const { world, events } = options;
+  const { world, events, getDevice } = options;
   const settings = options.settings ?? createSettings({ persist: false });
 
   const camera = new PerspectiveCamera(
@@ -278,7 +281,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       player.mode === 'climb' ||
       player.mode === 'hang' ||
       player.mode === 'draw' ||
-      player.support?.frame !== null;
+      player.support?.frame != null;
     const isClimbing = player.mode === 'climb' || player.mode === 'hang' || player.mode === 'draw';
     const isFalling =
       (player.mode === 'air' || player.mode === 'tumble') &&
@@ -382,8 +385,12 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       prevSupportFrameId.current = null;
     }
 
-    // --- 3. Auto-Help (strictly after 1.6 s idle, never when manual look or focus active) ---
-    const autoHelpAllowed = timeSinceLookInput >= AUTO_HELP_IDLE_DELAY && !input.focus && !hasManualLook;
+    // --- 3. Auto-Help (strictly after 1.6 s idle, never fights mouse, backpedaling, or small strafes) ---
+    const activeDevice = getDevice ? getDevice() : 'gamepad';
+    const autoAlignEnabled =
+      cfg.autoAlign === 'always' || (cfg.autoAlign === 'gamepad' && activeDevice === 'gamepad');
+    const autoHelpAllowed =
+      autoAlignEnabled && timeSinceLookInput >= AUTO_HELP_IDLE_DELAY && !input.focus && !hasManualLook;
     autoHelpBlend = expDamp(autoHelpBlend, autoHelpAllowed ? 1 : 0, autoHelpAllowed ? 0.55 : 0.08, dt);
 
     if (autoHelpAllowed && autoHelpBlend > 1e-3) {
@@ -393,16 +400,18 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       let autoPitchStrength = 0;
 
       if (isClimbing) {
-        // Frame the climb wall at a ~38 deg three-quarter angle with the route above visible.
+        // Frame the climb wall at a ~38 deg three-quarter angle with the route above visible,
+        // using a generous dead-band so the camera never whips around and inverts climb directions.
         const wallYaw = Math.atan2(climbWallNormal.x, climbWallNormal.z);
-        // Pick whichever 3/4 side (+38 deg or -38 deg) is closer to the current orbitYaw.
         const candA = wrapAngle(wallYaw + 38 * DEG2RAD);
         const candB = wrapAngle(wallYaw - 38 * DEG2RAD);
         desiredAutoYaw =
           Math.abs(shortestAngleDelta(orbitYaw, candA)) <= Math.abs(shortestAngleDelta(orbitYaw, candB))
             ? candA
             : candB;
-        autoYawStrength = 0.65;
+        if (Math.abs(shortestAngleDelta(orbitYaw, desiredAutoYaw)) > 22 * DEG2RAD) {
+          autoYawStrength = 0.42;
+        }
 
         // Near the top (high altitude on the creature), periodically drift slightly downward to show the valley floor.
         const highUp = player.renderPosition.y > 40 || player.heightAboveGround > 34;
@@ -411,33 +420,57 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
           // Gentle slow wave: mostly looking slightly up the route (+12 deg), dipping to -22 deg now and then.
           const glanceWave = smoothstep(0.35, 0.9, Math.sin(highAltitudeClock * 0.42 - 0.5));
           desiredAutoPitch = lerp(12 * DEG2RAD, -22 * DEG2RAD, glanceWave);
-          autoPitchStrength = 0.55;
+          autoPitchStrength = 0.48;
         } else {
           highAltitudeClock = 0;
           desiredAutoPitch = 14 * DEG2RAD; // Route above visible
-          autoPitchStrength = 0.5;
+          autoPitchStrength = 0.42;
         }
       } else if (isFalling) {
         // Show the landing area below while falling
         desiredAutoPitch = -28 * DEG2RAD;
         autoPitchStrength = 0.85;
       } else if (relSpeed > 1.2) {
-        // On foot & moving: gently drift behind movement direction
-        const moveYaw = Math.atan2(-player.velocity.x, -player.velocity.z);
-        desiredAutoYaw = moveYaw;
-        autoYawStrength = clamp((relSpeed - 1.0) / 5.0, 0.15, 0.75);
-        desiredAutoPitch = -7 * DEG2RAD;
-        autoPitchStrength = 0.35;
+        // On foot & moving:
+        // 1) Never fight backpedaling (running toward the camera to watch the giant behind you!).
+        // 2) Free-Move Zone (18 deg cone) avoids nervous drift during small zig-zags.
+        const moveDirX = player.velocity.x / Math.max(1e-4, horizSpeed);
+        const moveDirZ = player.velocity.z / Math.max(1e-4, horizSpeed);
+        const camFwdX = -Math.sin(orbitYaw);
+        const camFwdZ = -Math.cos(orbitYaw);
+        const forwardDot = moveDirX * camFwdX + moveDirZ * camFwdZ;
+
+        if (forwardDot > -0.45) {
+          const moveYaw = Math.atan2(-moveDirX, -moveDirZ);
+          const yawErr = Math.abs(shortestAngleDelta(orbitYaw, moveYaw));
+          if (yawErr > 18 * DEG2RAD) {
+            desiredAutoYaw = moveYaw;
+            autoYawStrength = clamp((relSpeed - 1.0) / 5.5, 0.15, 0.65);
+          }
+          // Only relax pitch gently while actively moving forward (never yank pitch when standing & admiring a vista)
+          if (!isUnderCreature && Math.abs(orbitPitch - -7 * DEG2RAD) > 12 * DEG2RAD) {
+            desiredAutoPitch = -7 * DEG2RAD;
+            autoPitchStrength = 0.28;
+          }
+        }
       }
 
       if (autoYawStrength > 0) {
         const dYaw = shortestAngleDelta(orbitYaw, desiredAutoYaw);
-        const stepYaw = clamp(dYaw * autoYawStrength * autoHelpBlend * dt, -MAX_AUTO_ANGULAR_RATE * 0.65 * dt, MAX_AUTO_ANGULAR_RATE * 0.65 * dt);
+        const stepYaw = clamp(
+          dYaw * autoYawStrength * autoHelpBlend * dt,
+          -MAX_AUTO_ANGULAR_RATE * 0.6 * dt,
+          MAX_AUTO_ANGULAR_RATE * 0.6 * dt,
+        );
         orbitYaw = wrapAngle(orbitYaw + stepYaw);
       }
       if (autoPitchStrength > 0) {
         const dPitch = desiredAutoPitch - orbitPitch;
-        const stepPitch = clamp(dPitch * autoPitchStrength * autoHelpBlend * dt, -MAX_AUTO_ANGULAR_RATE * 0.55 * dt, MAX_AUTO_ANGULAR_RATE * 0.55 * dt);
+        const stepPitch = clamp(
+          dPitch * autoPitchStrength * autoHelpBlend * dt,
+          -MAX_AUTO_ANGULAR_RATE * 0.5 * dt,
+          MAX_AUTO_ANGULAR_RATE * 0.5 * dt,
+        );
         orbitPitch = clamp(orbitPitch + stepPitch, MIN_PITCH_RAD, maxPitch);
       }
     }
@@ -475,7 +508,8 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     let targetFrameDist = 0;
     let targetFrameFov = 0;
 
-    // Approaching creature in view from 60-250 m: keep whole 65 m silhouette in frame subtly
+    // Approaching creature in view from 60-250 m: keep whole 65 m silhouette in frame subtly (never fight active look!)
+    const lookIdleFactor = smoothstep(0.25, 1.0, timeSinceLookInput);
     if (!onCreature && creatureDist >= 55 && creatureDist <= 260 && creatureInView) {
       const rangeWeight = smoothstep(55, 78, creatureDist) * (1 - smoothstep(220, 260, creatureDist));
       const viewWeight = smoothstep(0.45, 0.82, lookAtCreatureDot);
@@ -488,7 +522,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       const neededFovDeg = 2 * Math.atan2(36, creatureDist) * RAD2DEG + 10;
       const extraFov = clamp(neededFovDeg - BASE_FOV_CRUISE, 0, 8);
 
-      targetFramePitch = clamp((idealPitch - orbitPitch) * 0.35, -10 * DEG2RAD, 14 * DEG2RAD) * w;
+      targetFramePitch = clamp((idealPitch - orbitPitch) * 0.35, -10 * DEG2RAD, 14 * DEG2RAD) * w * lookIdleFactor;
       targetFrameDist = 1.15 * w;
       targetFrameFov = extraFov * w;
     }
@@ -606,9 +640,11 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     const occ = occlusion.solveWhiskers(world, pivot, desiredPos, camVelocity);
 
-    // Update obstacle slide nudge springs (only when user isn't actively steering)
-    const targetNudgeYaw = hasManualLook ? 0 : occ.nudgeYaw;
-    const targetNudgePitch = hasManualLook ? 0 : occ.nudgePitch;
+    // Update obstacle slide nudge springs (only when user isn't steering on that axis)
+    const manualYawActive = Math.abs(lookX) > 1e-6;
+    const manualPitchActive = Math.abs(lookY) > 1e-6;
+    const targetNudgeYaw = manualYawActive || timeSinceLookInput < 0.4 ? 0 : occ.nudgeYaw;
+    const targetNudgePitch = manualPitchActive || timeSinceLookInput < 0.4 ? 0 : occ.nudgePitch;
     nudgeYawSpring.step(targetNudgeYaw, 0.55, dt);
     nudgePitchSpring.step(targetNudgePitch, 0.55, dt);
 

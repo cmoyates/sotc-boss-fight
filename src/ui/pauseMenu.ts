@@ -1,5 +1,5 @@
 import type { InputDevice, MenuNavAction } from '../input';
-import type { FilmGrainMotion, GameSettings, HoldOrToggle, QualityPreset, SettingsStore } from './settings';
+import type { AutoAlignMode, FilmGrainMotion, GameSettings, HoldOrToggle, QualityPreset, SettingsStore } from './settings';
 import './pauseMenu.css';
 
 export type PauseSection = 'resume' | 'controls' | 'sound' | 'camera' | 'picture' | 'restart';
@@ -172,6 +172,16 @@ const CAMERA_ROWS: ReadonlyArray<RowSpec> = [
     max: 12,
     step: 1,
     format: (v) => (v === 0 ? '0°' : `${v > 0 ? '+' : ''}${Math.round(v)}°`),
+  },
+  {
+    kind: 'choice',
+    key: 'autoAlign',
+    label: 'Auto-Follow',
+    choices: [
+      { value: 'gamepad' satisfies AutoAlignMode, label: 'Controller' },
+      { value: 'always' satisfies AutoAlignMode, label: 'Always' },
+      { value: 'off' satisfies AutoAlignMode, label: 'Off' },
+    ],
   },
 ];
 

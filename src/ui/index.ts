@@ -1,5 +1,6 @@
 export { createSettings, DEFAULT_SETTINGS } from './settings';
 export type {
+  AutoAlignMode,
   CreateSettingsOptions,
   FilmGrainMotion,
   GameSettings,

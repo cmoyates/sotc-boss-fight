@@ -1,6 +1,7 @@
 export type QualityPreset = 'high' | 'medium' | 'low';
 export type FilmGrainMotion = 'animated' | 'still' | 'off';
 export type HoldOrToggle = 'hold' | 'toggle';
+export type AutoAlignMode = 'gamepad' | 'always' | 'off';
 
 export interface GameSettings {
   // Sound
@@ -13,6 +14,7 @@ export interface GameSettings {
   invertY: boolean;
   shake: number; // 0..1 comfort scale
   fovOffset: number; // -8..+12 degrees
+  autoAlign: AutoAlignMode;
   sprintMode: HoldOrToggle;
   gripMode: HoldOrToggle;
   hapticsIntensity: number; // 0..1
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   invertY: false,
   shake: 1.0,
   fovOffset: 0,
+  autoAlign: 'gamepad',
   sprintMode: 'hold',
   gripMode: 'hold',
   hapticsIntensity: 0.85,
@@ -76,6 +79,10 @@ function sanitize(raw: Partial<GameSettings>): GameSettings {
     raw.gripMode === 'hold' || raw.gripMode === 'toggle'
       ? raw.gripMode
       : DEFAULT_SETTINGS.gripMode;
+  const autoAlign: AutoAlignMode =
+    raw.autoAlign === 'gamepad' || raw.autoAlign === 'always' || raw.autoAlign === 'off'
+      ? raw.autoAlign
+      : DEFAULT_SETTINGS.autoAlign;
 
   return {
     masterVolume: clamp(Number.isFinite(raw.masterVolume) ? raw.masterVolume! : DEFAULT_SETTINGS.masterVolume, 0, 1),
@@ -86,6 +93,7 @@ function sanitize(raw: Partial<GameSettings>): GameSettings {
     invertY: typeof raw.invertY === 'boolean' ? raw.invertY : DEFAULT_SETTINGS.invertY,
     shake: clamp(Number.isFinite(raw.shake) ? raw.shake! : DEFAULT_SETTINGS.shake, 0, 1),
     fovOffset: clamp(Number.isFinite(raw.fovOffset) ? raw.fovOffset! : DEFAULT_SETTINGS.fovOffset, -8, 12),
+    autoAlign,
     sprintMode,
     gripMode,
     hapticsIntensity: clamp(

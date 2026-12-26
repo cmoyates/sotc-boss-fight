@@ -92,8 +92,11 @@ const BTN_DPAD_DOWN = 13;
 const BTN_DPAD_LEFT = 14;
 const BTN_DPAD_RIGHT = 15;
 
-const TRIGGER_THRESHOLD = 0.25;
+// Trigger Schmitt hysteresis: crisp early grab (0.22), deliberate release (0.10) to avoid accidental drops.
+const TRIGGER_ON_THRESHOLD = 0.22;
+const TRIGGER_OFF_THRESHOLD = 0.1;
 const FULL_STICK_SPRINT_THRESHOLD = 0.95;
+const FULL_STICK_SPRINT_RELEASE = 0.7;
 const FULL_STICK_SPRINT_TIME = 0.4;
 
 function defaultGetGamepads(): ReadonlyArray<GamepadLike | null> {
@@ -122,9 +125,15 @@ export function createInput(canvas: HTMLCanvasElement | null, options: CreateInp
   let lastDragX = 0;
   let lastDragY = 0;
 
-  // Keyboard & mouse held state
+  // Keyboard & mouse held state + last-key SOCD priority for crisp WASD direction changes
   const keysDown = new Set<string>();
   const mouseDown = new Set<number>();
+  let lastHorizKey: 'KeyA' | 'KeyD' | null = null;
+  let lastVertKey: 'KeyW' | 'KeyS' | null = null;
+
+  // Hysteresis state for analog triggers (L2 focus, R2 grip)
+  let r2Engaged = false;
+  let l2Engaged = false;
 
   // Accumulated mouse delta between fixed steps (never lost)
   let accumMouseX = 0;
@@ -208,9 +217,12 @@ export function createInput(canvas: HTMLCanvasElement | null, options: CreateInp
     return !!b && (b.pressed || b.value > 0.5);
   };
 
-  const btnTrigger = (pad: GamepadLike, index: number): boolean => {
+  const btnTriggerHysteresis = (pad: GamepadLike, index: number, wasEngaged: boolean): boolean => {
     const b = pad.buttons[index];
-    return !!b && (b.pressed || b.value > TRIGGER_THRESHOLD);
+    if (!b) return false;
+    const v = b.value;
+    if (wasEngaged) return b.pressed || v > TRIGGER_OFF_THRESHOLD;
+    return b.pressed || v >= TRIGGER_ON_THRESHOLD;
   };
 
   const requestPointerLock = () => {
@@ -255,6 +267,8 @@ export function createInput(canvas: HTMLCanvasElement | null, options: CreateInp
     setDevice('keyboard');
     const firstPress = !keysDown.has(e.code);
     keysDown.add(e.code);
+    if (e.code === 'KeyA' || e.code === 'KeyD') lastHorizKey = e.code;
+    if (e.code === 'KeyW' || e.code === 'KeyS') lastVertKey = e.code;
 
     if (firstPress) {
       if (e.code === 'Escape') {
@@ -534,8 +548,10 @@ export function createInput(canvas: HTMLCanvasElement | null, options: CreateInp
         const circle = btnPressed(pad, BTN_CIRCLE);
         const square = btnPressed(pad, BTN_SQUARE);
         const l3 = btnPressed(pad, BTN_L3);
-        const gripNow = btnTrigger(pad, BTN_R2) || btnPressed(pad, BTN_R1);
-        const focusNow = btnTrigger(pad, BTN_L2);
+        r2Engaged = btnTriggerHysteresis(pad, BTN_R2, r2Engaged);
+        l2Engaged = btnTriggerHysteresis(pad, BTN_L2, l2Engaged);
+        const gripNow = r2Engaged || btnPressed(pad, BTN_R1);
+        const focusNow = l2Engaged;
 
         if (cross && !prevPadCross) latchJump = true;
         if (circle && !prevPadCircle) latchSlide = true;
@@ -550,13 +566,13 @@ export function createInput(canvas: HTMLCanvasElement | null, options: CreateInp
         padGripHeld = gripNow;
         padFocus = focusNow;
 
-        // Sustained full left stick (> 0.95 for 0.4 s) engages sprint smoothly
+        // Sustained full left stick (> 0.95 for 0.4 s) engages sprint; easing below 0.70 releases promptly
         if (moveOut.rawMagnitude >= FULL_STICK_SPRINT_THRESHOLD) {
           fullStickTimer += dt;
           if (fullStickTimer >= FULL_STICK_SPRINT_TIME) autoSprintActive = true;
         } else {
           fullStickTimer = 0;
-          if (moveOut.rawMagnitude < 0.45) autoSprintActive = false;
+          if (moveOut.rawMagnitude < FULL_STICK_SPRINT_RELEASE) autoSprintActive = false;
         }
 
         const anyPadActivity =
@@ -579,11 +595,17 @@ export function createInput(canvas: HTMLCanvasElement | null, options: CreateInp
         lookProcessor.reset();
         fullStickTimer = 0;
         autoSprintActive = false;
+        r2Engaged = false;
+        l2Engaged = false;
       }
 
-      // --- 2. Keyboard & Mouse ---
-      let kbX = (keysDown.has('KeyD') ? 1 : 0) - (keysDown.has('KeyA') ? 1 : 0);
-      let kbY = (keysDown.has('KeyW') ? 1 : 0) - (keysDown.has('KeyS') ? 1 : 0);
+      // --- 2. Keyboard & Mouse (last-pressed SOCD so fast A/D reversals never stall at 0) ---
+      const dDown = keysDown.has('KeyD');
+      const aDown = keysDown.has('KeyA');
+      const wDown = keysDown.has('KeyW');
+      const sDown = keysDown.has('KeyS');
+      let kbX = dDown && aDown ? (lastHorizKey === 'KeyA' ? -1 : 1) : (dDown ? 1 : 0) - (aDown ? 1 : 0);
+      let kbY = wDown && sDown ? (lastVertKey === 'KeyS' ? -1 : 1) : (wDown ? 1 : 0) - (sDown ? 1 : 0);
       const kbLen = Math.hypot(kbX, kbY);
       if (kbLen > 1) {
         kbX /= kbLen;
