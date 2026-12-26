@@ -31,6 +31,7 @@ export const CLIPS: Record<string, Clip> = {
   climb: { at: 'climb-wall', drive: '{moveY:1,grip:true}', from: 1.2, length: 2.2, frames: 16, angle: 40, distance: 4.4, height: 1.0, pitch: 6 },
   climbside: { at: 'climb-wall', drive: '{moveY:1,grip:true}', from: 1.2, length: 2.2, frames: 16, angle: 90, distance: 4.4, height: 1.0, pitch: 6 },
   braced: { at: 'climb-wall', drive: '{moveY:t<1.4?1:0,grip:true}', from: 1.3, length: 2, frames: 16, angle: 50, distance: 4.4, height: 1.0, pitch: 6 },
+  rest: { at: 'climb-wall', drive: '{moveY:t<1.4?1:0,grip:true}', from: 2.2, length: 6.4, frames: 16, angle: 30, distance: 5.0, height: 1.15, pitch: 4 },
   shaken: { at: 'climb-wall', drive: '{moveY:1,grip:true}', from: 1.3, length: 2, frames: 16, angle: 50, distance: 4.4, height: 1.0, pitch: 6 },
   traverse: { at: 'climb-wall', drive: '{moveY:t<1.2?1:0,moveX:t<1.2?0:1,grip:true}', from: 1.6, length: 1.6, frames: 16, angle: 12, distance: 4.4, height: 1.0, pitch: 6 },
   hang: { at: 'climb-wall', drive: '{moveY:1,grip:true}', from: 5.6, length: 3.6, frames: 16, angle: 75, distance: 5, height: 1.0, pitch: -4 },
@@ -55,10 +56,10 @@ export default async ({ page, out }: CaptureContext) => {
       const step = 1 / 120; let time = 0;
       // The wall itself stands still; only the hands are told that it shakes.
       const body = t.player.controller, feel = Object.getPrototypeOf(body).feelShake;
-      if (name === 'braced' || name === 'shaken') body.feelShake = (dt: number, load: number) => { const on = time > 1.6 ? 15 : 0; body.frameAcceleration.set(on * Math.sin(time * 7), 0, 0); feel.call(body, dt, Math.max(load, on)); }; else delete body.feelShake; const run = (until: number) => { while (time < until - 1e-6) { if (name === 'shove' && Math.abs(time - 1) < step / 2) t.player.applyImpulse(new t.Vector3(0, 2, 7)); t.frame(step); time += step; } };
+      if (name === 'braced' || name === 'shaken') body.feelShake = (dt: number, load: number) => { const on = time > 1.6 ? 15 : 0; body.frameAcceleration.set(on * Math.sin(time * 7), 0, 0); feel.call(body, dt, Math.max(load, on)); }; else delete body.feelShake; const run = (until: number) => { while (time < until - 1e-6) { if (name === 'shove' && Math.abs(time - 1) < step / 2) t.player.applyImpulse(new t.Vector3(0, 2, 7)); if (name === 'rest') body.mossTime = Math.max(0, time - 1.6); t.frame(step); time += step; } };
       run(clip.from);
       for (let i = 0; i < total; i++) {
-        run(clip.from + (clip.length * i) / total); t.frame(step); time += step;
+        run(clip.from + (clip.length * i) / total); if (name === 'rest') body.mossTime = Math.max(0, time - 1.6); t.frame(step); time += step;
         const x = (i % columns) * w, y = Math.floor(i / columns) * h; g.drawImage(canvas, (crop - w) / 2, (crop - h) / 2, w, h, x, y, w, h);
         const c = t.player.controller; g.fillStyle = '#222'; g.font = '13px ui-monospace, monospace'; g.fillText(`${time.toFixed(2)} ${c.mode} ${c.relativeVelocity.length().toFixed(1)}`, x + 6, y + 16);
       }

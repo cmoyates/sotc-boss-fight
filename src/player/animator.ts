@@ -452,7 +452,7 @@ export class PlayerAnimator {
   }
 
   private poseClimb(dt: number): void {
-    const out = this.target, reach = this.reachLean;
+    const out = this.target, reach = this.reachLean; this.updateRest(dt);
     const left = this.hands[0].stepping ? Math.sin(Math.PI * smoothstep(0, 1, this.hands[0].progress)) : 0, right = this.hands[1].stepping ? Math.sin(Math.PI * smoothstep(0, 1, this.hands[1].progress)) : 0;
     // Between reaches the body stays opened towards the higher hand.
     a0.copy(this.hands[0].target).sub(this.hands[1].target);
@@ -461,6 +461,11 @@ export class PlayerAnimator {
     out.set(P.CLIMB); P.sided(P.CLIMB_REACH, reach.value > 0 ? 1 : 0, this.layer); P.blendPose(out, this.layer, Math.abs(reach.value));
     const c = this.body, shake = c.handLoose;
     if (shake > 0) { this.add('spine2', 0, (c.looseHand === 'L' ? 26 : -26) * shake, 0); this.add('hips', 0, (c.looseHand === 'L' ? 12 : -12) * shake, 0); }
+    if (this.resting > 0.01) { // sits back into the hips, chest off the wall and opened towards the arm that hangs
+      const open = this.freed[0]! - this.freed[1]!;
+      this.add('hips', 5 * this.resting, 9 * open, -4 * open); this.add('spine2', -5 * this.resting, 15 * open, -4 * open); this.add('spine3', -4 * this.resting, 11 * open, -5 * open);
+      this.add('clavicleL', 0, 0, -9 * this.freed[0]!); this.add('clavicleR', 0, 0, 9 * this.freed[1]!);
+    }
     // Cheek to the stone, elbows in, back rounded.
     if (this.tuck > 0.01) { this.add('head', 16 * this.tuck, 34 * this.tuck, 0); this.add('neck', 8 * this.tuck, 14 * this.tuck, 0); this.add('spine3', 9 * this.tuck, 0, 0); for (const s of SIDES) this.add(`thigh${s}`, -10 * this.tuck, 0, 0); }
     const flung = this.sway.value.dot(this.sideways(a1)) * (1 - c.braced); this.add('hips', 0, 0, flung * 120); this.add('spine2', 0, 0, flung * -70);
@@ -486,6 +491,22 @@ export class PlayerAnimator {
     this.add('spine1', clamp(a3.z * 38, -30, 30), 0, clamp(-a3.x * 30, -20, 20)); this.add('spine3', clamp(a3.z * 26, -22, 22), 0, clamp(-a3.x * 20, -16, 16));
     if (c.handLoose > 0) this.add('spine2', 0, (c.looseHand === 'L' ? 34 : -34) * c.handLoose, 0);
   }
+  /**
+   * A rest on moss: one arm let go and shaken out, then the other, while the head looks for the way on. `resting` is how far the
+   * body has settled into it, `freed` how far each hand has let go.
+   */
+  private updateRest(dt: number): void {
+    const c = this.body, seconds = c.mode === 'climb' && c.handLoose < 0.05 ? c.mossTime : 0;
+    if (seconds <= 0) this.restFirst = this.hands[0].target.y < this.hands[1].target.y ? 0 : 1; // the lower hand carries less
+    this.resting = lerp(this.resting, seconds > REST_AFTER ? 1 : 0, approach(seconds > REST_AFTER ? 3 : 10, dt));
+    const turn = (seconds - REST_AFTER) / REST_SWAP, within = turn - Math.floor(turn), side = (this.restFirst + Math.floor(turn)) % 2;
+    this.restTime = within * REST_SWAP;
+    for (const s of [0, 1] as const) {
+      const free = seconds > REST_AFTER && s === side && within < 0.8; // both hands hold for a moment before they swap
+      this.freed[s] = lerp(this.freed[s]!, free ? 1 : 0, approach(free ? 6 : 11, dt));
+    }
+  }
+  private resting = 0; private restFirst = 0; private restTime = 0; private readonly freed = [0, 0];
   private tuck = 0; private readonly sway = new SpringVector();
   private anchor(out: Vector3): Vector3 {
     out.copy(this.body.anchorLocal); return this.body.frame ? out.applyMatrix4(this.matrixOf(this.body.frame)) : out;
@@ -503,7 +524,8 @@ export class PlayerAnimator {
   }
 
   private breathe(): void {
-    const e = Math.max(this.exertion, this.body.strain * 0.85), rate = lerp(1.6, 5.2, e), depth = lerp(0.8, 3.4, e) * (1 - 0.6 * smoothstep(3, 7, this.speed));
+    // On moss the breath comes back: slow at first only in rate, then in depth.
+    const calm = smoothstep(REST_AFTER, 7, this.body.mode === 'climb' ? this.body.mossTime : 0), e = Math.max(this.exertion, this.body.strain * 0.85) * (1 - 0.75 * calm), rate = lerp(1.6, 5.2, e), depth = lerp(0.8, 3.4, e) * (1 - 0.6 * smoothstep(3, 7, this.speed));
     this.breathPhase += rate * this.lastDt;
     const breath = Math.sin(this.breathPhase) + 0.25 * Math.sin(this.breathPhase * 2 + 0.6);
     this.add('spine3', -depth * breath, 0, 0); this.add('head', depth * 0.7 * breath, 0, 0);
@@ -538,7 +560,10 @@ export class PlayerAnimator {
       torso = ahead * 0.3; yaw = lerp(yaw, ahead * 0.85, smoothstep(0.35, 1, Math.abs(ahead)));
     }
     if (yaw === 0 && pitch === 0) {
-      if (c.mode === 'climb' || c.mode === 'hang') {
+      if (this.resting > 0.3 && c.mode === 'climb') { // up over one shoulder, up over the other, and a look down between
+        const turn = Math.floor(c.mossTime / 1.7), way = [0.75, 0.3, -0.7, -0.15, 0.95][turn % 5]!;
+        yaw = way; pitch = turn % 5 === 3 ? 0.35 : -0.55; urgency = 1.5;
+      } else if (c.mode === 'climb' || c.mode === 'hang') {
         a0.copy(c.climbVelocity); if (a0.lengthSq() > 0.04) { a0.normalize().applyQuaternion(q0); yaw = clamp(a0.x, -1, 1) * 0.75; pitch = -0.42 * a0.y - 0.12; } else pitch = -0.2;
       } else if (c.wish.lengthSq() > 0.02 && c.mode !== 'roll' && c.mode !== 'vault') {
         // The head arrives first in every turn.
@@ -1130,8 +1155,9 @@ export class PlayerAnimator {
       this.moveLimb(hand, dt, 0.085, normal); this.moveLimb(foot, dt, 0.06, normal);
 
       // --- arm
-      hand.weight = lerp(hand.weight, loose ? 0 : 1, approach(loose ? 14 : 18, dt));
-      if (loose) this.danglingArm(s, dt);
+      const freed = this.freed[s]!;
+      hand.weight = loose ? lerp(hand.weight, 0, approach(14, dt)) : lerp(hand.weight, 1 - smoothstep(0, 1, freed), approach(18, dt));
+      if (loose) this.danglingArm(s, dt); else if (freed > 0.01) this.shakenArm(s);
       a1.copy(up).multiplyScalar(-0.75).addScaledVector(side, sign * 0.62).addScaledVector(normal, 0.42);
       a2.copy(up).addScaledVector(side, -sign * 0.2); poleA.copy(a1); fingersA.copy(a2);
       if (hand.weight > 0.001) this.setArm(s, targetA.copy(hand.target).add(hand.error), hand.normal, fingersA, poleA, hand.weight);
@@ -1156,6 +1182,16 @@ export class PlayerAnimator {
     const t = this.time * 6, i = ARM[s]!.upper * 3, sign = s ? -1 : 1, pose = this.pose;
     pose[i] = (30 + 34 * Math.sin(t)) * DEGREES; pose[i + 2] = sign * (58 + 18 * Math.cos(t * 0.8)) * DEGREES; pose[i + 3] = -(24 + 14 * Math.sin(t - 1)) * DEGREES;
     this.rig.solveBone(pose, ARM[s]!.upper); this.rig.solveBelow(pose, ARM[s]!.upper);
+  }
+
+  /** The arm that rests hangs from the shoulder and the hand is flicked until the blood is back in it. */
+  private shakenArm(s: Side): void {
+    const i = ARM[s]!, sign = s ? -1 : 1, pose = this.pose, t = this.restTime;
+    const flick = smoothstep(0.35, 0.6, t) * (1 - smoothstep(1.3, 2.1, t)), beat = t * 34, sway = Math.sin(t * 2.1) * 3;
+    pose[i.upper * 3] = (14 + sway + 5 * flick * Math.sin(beat - 1.2)) * DEGREES; pose[i.upper * 3 + 1] = 0; pose[i.upper * 3 + 2] = sign * 17 * DEGREES;
+    pose[i.fore * 3] = -(20 + 11 * flick * Math.sin(beat)) * DEGREES; pose[i.fore * 3 + 1] = sign * 18 * flick * Math.sin(beat * 0.5) * DEGREES;
+    pose[i.hand * 3] = 26 * flick * Math.sin(beat + 1.1) * DEGREES; pose[i.hand * 3 + 2] = -sign * 12 * DEGREES;
+    this.rig.solveBone(pose, i.upper); this.rig.solveBelow(pose, i.upper);
   }
 
   private hangLimbs(dt: number): void {
@@ -1317,6 +1353,8 @@ export class PlayerAnimator {
 }
 
 const AXIS_X = new Vector3(1, 0, 0);
+/** Seconds on moss before the first arm lets go, and between one arm and the other. */
+const REST_AFTER = 0.8, REST_SWAP = 3.6;
 /** Heights tried for a foothold, relative to the ideal one. */
 const FOOT_SEARCH = [0, 0.17, 0.33, -0.12];
 const a7 = new Matrix4(), q2 = new Quaternion();
