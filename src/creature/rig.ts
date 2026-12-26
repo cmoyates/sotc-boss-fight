@@ -1,4 +1,4 @@
-import { BufferGeometry, Euler, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Euler, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { surfaceArrays } from '../core/tmsh';
 import { Collider, Frame, World } from '../physics/world';
 import { BONES, type BoneSpec } from './anatomy';
@@ -67,6 +67,7 @@ export class Rig {
   readonly object = new Group();
   readonly bones: Record<string, Joint> = {};
   readonly ordered: Joint[] = [];
+  readonly hollows: Collider[] = [];
 
   constructor(readonly world: World) {
     this.object.name = 'Tenor';
@@ -96,6 +97,14 @@ export class Rig {
       }));
     }
   };
+
+  /** Lumps in hollows that no lens can look into. They are touched like stone and never drawn, so nobody climbs in behind a plate and is lost from sight. */
+  fillHollows(fillers: Record<string, { positions: number[]; indices: number[] }>): void {
+    for (const [bone, { positions, indices }] of Object.entries(fillers)) {
+      const geometry = new BufferGeometry(); geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3)); geometry.setIndex(indices);
+      this.hollows.push(this.world.add(new Collider(geometry, { frame: this.bones[bone]!.frame, material: 'stone' })));
+    }
+  }
 
   advance(dt: number) {
     for (const joint of this.ordered) {

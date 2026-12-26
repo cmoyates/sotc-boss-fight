@@ -2,6 +2,7 @@
  "files": [
   "tenor.tmsh.gz"
  ],
+ "hollows": "hollows.json",
  "triangles": 1856256,
  "collisionSuffix": "#c",
  "parts": {

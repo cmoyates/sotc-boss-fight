@@ -47,7 +47,7 @@ const rayHit = makeHit(), rayHit2 = makeHit(), nearHit = makeHit(), probeHit = m
 const LINGER = 0.4;
 const hangingWay = new Vector3(), clearFrom = new Vector3(), clearWay = new Vector3(), wallBefore = new Vector3(), savedAnchor = new Vector3(), climbUp = new Vector3(), swing = new Vector3();
 /** Heights on the body that follow the way of a mantle. */
-const CLEAR_AT = [0.95, 1.35] as const;
+const CLEAR_AT = [0.95, 1.35] as const, END_ROOM = [[0.95, 0.05], [1.35, -0.1]] as const;
 /** Metres by which rock pushes a hanging body per solver round, and metres per second it may gain by it in one step. */
 /** Heights along the body and the room each needs while it goes over an edge, and how fast it can be pushed aside, in m/s. */
 const BODY_ROOM = [[0.95, 0.15], [1.25, 0.2], [1.6, 0.17]] as const, VAULT_GIVE = 4;
@@ -1079,9 +1079,16 @@ export class PlayerController {
   }
   private refusedFor = 0; private refusedLast = -10; private refusedFrame: MovingFrame | null = null; private readonly refusedAt = new Vector3();
 
+  /** Whether chest and head are in the open where a mantle ends. Pushing for long opens a tight way, but never one that ends in stone: who gets in there is lost from sight. */
+  private roomFor(end: Vector3): boolean {
+    for (const [above, room] of END_ROOM) if (this.world.closestSurface(clearFrom.copy(end).addScaledVector(WORLD_UP, above), 0.6, rayHit2) && rayHit2.distance < room) return false;
+    return true;
+  }
+
   /** Chest and head follow the way of a mantle, first up and then over, or round a lip by way of `via`, without passing through rock. */
   private clearWay(end: Vector3, via: Vector3 | null): boolean {
     const from = this.position, probe = clearFrom, way = clearWay; let deepest = 0;
+    if (!this.roomFor(end)) return false;
     for (const above of CLEAR_AT) {
       probe.copy(from).addScaledVector(this.up, above); let entered = false;
       for (let k = 1; k <= 7; k++) {

@@ -97,11 +97,12 @@ export class CreatureVisual {
   }
 
   async load(url = '/assets/creature/'): Promise<void> {
-    const index = (await (await fetch(`${url}index.json`)).json()) as { files: string[]; parts: Record<string, PartInfo> };
+    const index = (await (await fetch(`${url}index.json`)).json()) as { files: string[]; hollows?: string; parts: Record<string, PartInfo> };
     const parts = new Map<string, BufferGeometry>();
     for (const file of await Promise.all(index.files.map((f) => loadSculpt(url + f)))) for (const [name, geometry] of file) parts.set(name, geometry);
     this.creature.attachParts(parts);
     const rig = this.creature.debug.rig;
+    if (index.hollows) rig.fillHollows(await (await fetch(url + index.hollows)).json());
     for (const joint of rig.ordered) {
       if (!joint.spec.radius) continue;
       this.dress(joint.mesh, parts.get(`${joint.spec.name}#c`) ?? joint.mesh.geometry, joint.spec.name === 'head' ? this.headMaterial : this.material);
@@ -175,7 +176,8 @@ export class CreatureVisual {
     for (const [name, { mesh }] of Object.entries(this.creature.debug.rig.bones)) {
       if (!mesh || infront.includes(name)) continue;
       mesh.geometry.boundingSphere ?? mesh.geometry.computeBoundingSphere(); sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
-      const along = sphere.center.sub(eye).dot(this.sight); if (along + sphere.radius > 0 && along - sphere.radius < reach - 0.35 + 5.5 * globals.uSeeThrough.value) infront.push(name);
+      const along = sphere.center.sub(eye).dot(this.sight), beside = Math.sqrt(Math.max(0, sphere.center.lengthSq() - along * along)); // what frames the picture without covering them stays stone
+      if (along + sphere.radius > 0 && along - sphere.radius * 0.7 < reach - 0.35 && beside < sphere.radius * 0.7) infront.push(name);
     }
     return infront;
   }

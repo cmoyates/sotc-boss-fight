@@ -108,4 +108,4 @@ if __name__ == "__main__":
     if mode == "draft": pack("draft", CACHE / "draft.tmsh.gz", pieces, [""])
     if mode in ("final", "pack"):
         total = pack("final", OUT / "tenor.tmsh.gz", pieces, ["", "#c"])
-        (OUT / "index.json").write_text(json.dumps(dict(files=["tenor.tmsh.gz"], triangles=total, collisionSuffix="#c", parts={q.name: dict(bone=q.bone, breakable=q.name.startswith("plate"), optional=q.name.startswith("lid"), origin=[round(float(x), 4) for x in q.origin]) for q in pieces.values()}), indent=1))
+        (OUT / "index.json").write_text(json.dumps(dict(files=["tenor.tmsh.gz"], hollows="hollows.json", triangles=total, collisionSuffix="#c", parts={q.name: dict(bone=q.bone, breakable=q.name.startswith("plate"), optional=q.name.startswith("lid"), origin=[round(float(x), 4) for x in q.origin]) for q in pieces.values()}), indent=1))
