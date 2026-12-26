@@ -4,13 +4,13 @@ import { poseView, VIEWS } from '../reference/views';
  * What a frame costs at the six reference views, whole and with single parts switched off, in milliseconds until the GPU is done.
  * Bursts take turns, so other work on the machine hits all of them alike; the quiet tenth is reported.
  *
- *   VIEWS=under,lake STAGE=crown bun tools/capture.ts --size 2560x1440 --url … --scenario tools/scenarios/costs.ts --out .tmp/costs
+ *   VIEWS=under,lake STAGE=struggle DRAWN=knee,shoulder (the squall) bun tools/capture.ts --size 2560x1440 --url … --scenario tools/scenarios/costs.ts --out .tmp/costs
  */
 export default async (context: CaptureContext) => {
   const { page } = context, wanted = (process.env.VIEWS ?? VIEWS.map((view) => view.name).join(',')).split(',');
   for (const [i, view] of VIEWS.filter((candidate) => wanted.includes(candidate.name)).entries()) {
     if (i > 0) { await page.reload(); await page.waitForFunction(() => (window as any).__toll?.ready); await page.evaluate(() => (window as any).__toll.ready); }
-    if (process.env.STAGE) await page.evaluate((stage) => (window as any).__toll.game.encounter.jump(stage), process.env.STAGE);
+    if (process.env.STAGE) await page.evaluate(([stage, drawn]) => { const { encounter } = (window as any).__toll.game; encounter.jump(stage, drawn ? drawn.split(',') : undefined); encounter.stageTime = 10; encounter.weather.settle(encounter.sense()); }, [process.env.STAGE, process.env.DRAWN] as const);
     await poseView(context, view);
     const report = await page.evaluate(() => {
       const { stage, frame } = (window as any).__toll, p = stage.pipeline, gl = stage.renderer.getContext() as WebGL2RenderingContext, pixel = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
