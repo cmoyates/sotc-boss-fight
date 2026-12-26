@@ -127,12 +127,12 @@ def drums(hall):
 PARTS = [
     ('drone', drone, -30, 'breath', None),
     ('lowStrings', low_strings, -23, 'stride', None),
-    ('highStrings', high_strings, -24, 'ascent', None),
+    ('highStrings', high_strings, -24, 'ascent', 'shoulder'),
     ('viol', viol, -24, 'lullaby', None),
     ('choir', choir, -22.5, 'vigil', 'crown'),
     ('bronze', bronze, -29, 'resonance', None),
     ('drums', drums, -22.5, 'pulse', 'knee'),
-    ('plucked', plucked, -28.5, 'reply', 'shoulder'),
+    ('plucked', plucked, -28.5, 'reply', None),
 ]
 
 

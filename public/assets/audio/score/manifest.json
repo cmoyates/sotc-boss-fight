@@ -27,7 +27,8 @@
       "seconds": 58.1818125,
       "loopStart": 0.128,
       "loopEnd": 58.3098125,
-      "role": "ascent"
+      "role": "ascent",
+      "removedBy": "shoulder"
     },
     {
       "id": "viol",
@@ -74,8 +75,7 @@
       "seconds": 58.1818125,
       "loopStart": 0.128,
       "loopEnd": 58.3098125,
-      "role": "reply",
-      "removedBy": "shoulder"
+      "role": "reply"
     }
   ],
   "stingers": [
