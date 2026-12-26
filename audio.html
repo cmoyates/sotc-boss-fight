@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TOLL audio mixer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #14161a; color: #d9d5cb; font: 14px/1.45 system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; padding: 16px; max-width: 1500px; margin: auto; }
+  section { background: #1c1f25; border-radius: 6px; padding: 12px 14px; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: #a9b3b0; }
+  button, select { font: inherit; color: inherit; background: #2a2f37; border: 1px solid #3a414b; border-radius: 4px; padding: 5px 9px; margin: 0 4px 6px 0; cursor: pointer; }
+  button:hover { background: #353c46; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #d8b36a; outline-offset: 1px; }
+  button.on { background: #6d5a2f; border-color: #a88a48; }
+  .start { grid-column: 1 / -1; padding: 12px; margin: 0; font-size: 16px; }
+  .row { display: grid; grid-template-columns: 96px 1fr 52px; gap: 8px; align-items: center; margin-bottom: 4px; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  .check { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 6px 0; }
+  pre { margin: 0; font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; min-height: 260px; }
+</style>
+</head>
+<body><main></main><script type="module" src="/src/audio/dev/main.ts"></script></body>
+</html>
