@@ -20,8 +20,8 @@ Read `VISION.md` first. Contracts live in `src/contracts/index.ts` (types), `src
 ## Coordinates and layout (metres; +X east, -Z north; lake level y = 0)
 
 - Playable area about 560 m square centred on the origin; core terrain covers +-384 m, far terrain +-6 km.
-- **Sun**: direction *to* the sun = normalize(-0.60, 0.30, -0.74) (north-west, 17 deg up). **Moon**: azimuth 12 deg east of
-  north, elevation 19 deg, 13 deg across. It must sit in the notch between the gate pylons as seen from spawn.
+- **Sun**: direction *to* the sun = normalize(-0.60, 0.30, -0.74) (north-west, 17 deg up). **Moon**: azimuth 4 deg east of
+  north, elevation 13 deg, 13 deg across. It must sit in the notch between the gate pylons as seen from spawn.
 - **Spawn** (18, ~26, 232), facing north, standing in the open palm of a dead Tenor's hand on the **south terrace**.
 - **Processional stair + road**: giant broken steps drop from the terrace at z=205 to the meadow, then an 8 m paved road,
   broken and grassed over, runs to the lake at z=55 and continues as a drowned causeway to the island and out to the gate.

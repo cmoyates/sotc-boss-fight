@@ -1,0 +1,910 @@
+{
+  "units": "metres XYZ, Y up, +Z front. Dimensions include buried stone.",
+  "assets": [
+    {
+      "file": "pillars.tmsh.gz",
+      "parts": {
+        "pillar_a": {
+          "dimensions": [
+            3.97,
+            29.68,
+            4.0
+          ],
+          "min": [
+            -1.98,
+            -1.58,
+            -1.98
+          ],
+          "max": [
+            1.99,
+            28.09,
+            2.02
+          ],
+          "triangles": 107524,
+          "placement": "Seat base at grade. Capital meets lintel at +28."
+        },
+        "pillar_b": {
+          "dimensions": [
+            4.0,
+            29.68,
+            3.99
+          ],
+          "min": [
+            -2.02,
+            -1.59,
+            -1.99
+          ],
+          "max": [
+            1.98,
+            28.1,
+            2.0
+          ],
+          "triangles": 108016,
+          "placement": "Seat base at grade. Capital meets lintel at +28."
+        },
+        "pillar_broken_a": {
+          "dimensions": [
+            3.55,
+            19.88,
+            3.58
+          ],
+          "min": [
+            -1.77,
+            -1.59,
+            -1.8
+          ],
+          "max": [
+            1.78,
+            18.3,
+            1.78
+          ],
+          "triangles": 64224,
+          "placement": "Fractured shaft, seat at grade."
+        },
+        "pillar_broken_b": {
+          "dimensions": [
+            3.5,
+            11.87,
+            3.6
+          ],
+          "min": [
+            -1.77,
+            -1.6,
+            -1.79
+          ],
+          "max": [
+            1.74,
+            10.27,
+            1.81
+          ],
+          "triangles": 40408,
+          "placement": "Fractured shaft, seat at grade."
+        },
+        "pillar_fallen": {
+          "dimensions": [
+            26.93,
+            2.62,
+            2.91
+          ],
+          "min": [
+            -13.47,
+            -0.46,
+            -1.43
+          ],
+          "max": [
+            13.46,
+            2.16,
+            1.47
+          ],
+          "triangles": 66780,
+          "placement": "Long axis +X. Flat worn path at +2.08. Tilt around Z."
+        },
+        "pillar_drum": {
+          "dimensions": [
+            8.88,
+            2.57,
+            2.85
+          ],
+          "min": [
+            -4.43,
+            -0.42,
+            -1.43
+          ],
+          "max": [
+            4.45,
+            2.15,
+            1.43
+          ],
+          "triangles": 39612,
+          "placement": "Long axis +X. Flat worn path at +2.08. Tilt around Z."
+        },
+        "lintel_a": {
+          "dimensions": [
+            15.15,
+            3.17,
+            3.18
+          ],
+          "min": [
+            -7.58,
+            -0.1,
+            -1.59
+          ],
+          "max": [
+            7.57,
+            3.08,
+            1.6
+          ],
+          "triangles": 98384,
+          "placement": "Seat at +28 along X between column centres. Broken retains -X end."
+        },
+        "lintel_b": {
+          "dimensions": [
+            15.17,
+            3.17,
+            3.21
+          ],
+          "min": [
+            -7.58,
+            -0.09,
+            -1.6
+          ],
+          "max": [
+            7.59,
+            3.08,
+            1.61
+          ],
+          "triangles": 93980,
+          "placement": "Seat at +28 along X between column centres. Broken retains -X end."
+        },
+        "lintel_broken": {
+          "dimensions": [
+            8.82,
+            3.17,
+            3.19
+          ],
+          "min": [
+            -7.59,
+            -0.08,
+            -1.59
+          ],
+          "max": [
+            1.23,
+            3.09,
+            1.6
+          ],
+          "triangles": 50120,
+          "placement": "Seat at +28 along X between column centres. Broken retains -X end."
+        }
+      }
+    },
+    {
+      "file": "road.tmsh.gz",
+      "parts": {
+        "paving_a": {
+          "dimensions": [
+            8.46,
+            0.65,
+            6.48
+          ],
+          "min": [
+            -4.24,
+            -0.48,
+            -3.25
+          ],
+          "max": [
+            4.22,
+            0.18,
+            3.23
+          ],
+          "triangles": 59224,
+          "placement": "Crown 0.1 above grade. Road runs Z."
+        },
+        "paving_b": {
+          "dimensions": [
+            8.45,
+            0.65,
+            6.49
+          ],
+          "min": [
+            -4.23,
+            -0.48,
+            -3.26
+          ],
+          "max": [
+            4.22,
+            0.17,
+            3.23
+          ],
+          "triangles": 57908,
+          "placement": "Crown 0.1 above grade. Road runs Z."
+        },
+        "paving_c": {
+          "dimensions": [
+            8.48,
+            0.65,
+            6.48
+          ],
+          "min": [
+            -4.24,
+            -0.48,
+            -3.22
+          ],
+          "max": [
+            4.25,
+            0.17,
+            3.25
+          ],
+          "triangles": 59284,
+          "placement": "Crown 0.1 above grade. Road runs Z."
+        },
+        "paving_d": {
+          "dimensions": [
+            8.46,
+            0.65,
+            6.47
+          ],
+          "min": [
+            -4.21,
+            -0.48,
+            -3.24
+          ],
+          "max": [
+            4.25,
+            0.17,
+            3.23
+          ],
+          "triangles": 58740,
+          "placement": "Crown 0.1 above grade. Road runs Z."
+        },
+        "giant_step": {
+          "dimensions": [
+            14.02,
+            3.15,
+            4.07
+          ],
+          "min": [
+            -7.02,
+            -1.52,
+            -2.02
+          ],
+          "max": [
+            7.0,
+            1.63,
+            2.04
+          ],
+          "triangles": 85060,
+          "placement": "Ascend toward -Z on +X edge. Stack every 4 m with 1.6 rise."
+        },
+        "causeway_segment": {
+          "dimensions": [
+            8.18,
+            1.78,
+            12.15
+          ],
+          "min": [
+            -4.08,
+            -1.59,
+            -6.07
+          ],
+          "max": [
+            4.09,
+            0.19,
+            6.08
+          ],
+          "triangles": 78168,
+          "placement": "Run along Z at 12 m pitch."
+        },
+        "kerb_a": {
+          "dimensions": [
+            0.96,
+            1.23,
+            5.94
+          ],
+          "min": [
+            -0.49,
+            -0.81,
+            -2.96
+          ],
+          "max": [
+            0.48,
+            0.42,
+            2.98
+          ],
+          "triangles": 12536,
+          "placement": "Run along Z at road edge, 6 m pitch."
+        },
+        "kerb_b": {
+          "dimensions": [
+            0.97,
+            1.2,
+            5.19
+          ],
+          "min": [
+            -0.49,
+            -0.78,
+            -2.96
+          ],
+          "max": [
+            0.48,
+            0.41,
+            2.24
+          ],
+          "triangles": 10992,
+          "placement": "Run along Z at road edge, 6 m pitch."
+        },
+        "balustrade_a": {
+          "dimensions": [
+            0.82,
+            1.85,
+            6.04
+          ],
+          "min": [
+            -0.41,
+            -0.81,
+            -3.01
+          ],
+          "max": [
+            0.41,
+            1.04,
+            3.03
+          ],
+          "triangles": 17680,
+          "placement": "Run along Z at road edge, 6 m pitch."
+        },
+        "balustrade_broken": {
+          "dimensions": [
+            0.83,
+            1.88,
+            5.61
+          ],
+          "min": [
+            -0.42,
+            -0.81,
+            -3.03
+          ],
+          "max": [
+            0.41,
+            1.07,
+            2.58
+          ],
+          "triangles": 12108,
+          "placement": "Run along Z at road edge, 6 m pitch."
+        }
+      }
+    },
+    {
+      "file": "wall.tmsh.gz",
+      "parts": {
+        "wall_straight": {
+          "dimensions": [
+            12.12,
+            8.61,
+            2.69
+          ],
+          "min": [
+            -6.06,
+            -1.56,
+            -1.29
+          ],
+          "max": [
+            6.06,
+            7.06,
+            1.4
+          ],
+          "triangles": 96560,
+          "placement": "Run along X, front +Z."
+        },
+        "wall_arch": {
+          "dimensions": [
+            12.13,
+            8.61,
+            3.0
+          ],
+          "min": [
+            -6.07,
+            -1.56,
+            -1.5
+          ],
+          "max": [
+            6.06,
+            7.05,
+            1.49
+          ],
+          "triangles": 92804,
+          "placement": "Run along X, front +Z."
+        },
+        "wall_corner": {
+          "dimensions": [
+            7.36,
+            8.61,
+            7.36
+          ],
+          "min": [
+            -1.31,
+            -1.55,
+            -1.31
+          ],
+          "max": [
+            6.05,
+            7.06,
+            6.05
+          ],
+          "triangles": 90608,
+          "placement": "Return legs extend +X and +Z from elbow."
+        },
+        "wall_collapsed": {
+          "dimensions": [
+            12.12,
+            8.53,
+            2.59
+          ],
+          "min": [
+            -6.06,
+            -1.55,
+            -1.29
+          ],
+          "max": [
+            6.06,
+            6.98,
+            1.31
+          ],
+          "triangles": 62912,
+          "placement": "Run along X, front +Z."
+        },
+        "arcade": {
+          "dimensions": [
+            20.12,
+            8.61,
+            3.0
+          ],
+          "min": [
+            -10.06,
+            -1.55,
+            -1.5
+          ],
+          "max": [
+            10.06,
+            7.06,
+            1.51
+          ],
+          "triangles": 97588,
+          "placement": "Run along X, front +Z."
+        },
+        "buttress": {
+          "dimensions": [
+            2.15,
+            8.15,
+            3.41
+          ],
+          "min": [
+            -1.06,
+            -1.58,
+            -1.71
+          ],
+          "max": [
+            1.09,
+            6.57,
+            1.7
+          ],
+          "triangles": 30804,
+          "placement": "Back -Z against wall."
+        },
+        "arch_giant": {
+          "dimensions": [
+            21.09,
+            27.67,
+            4.83
+          ],
+          "min": [
+            -10.54,
+            -1.63,
+            -2.42
+          ],
+          "max": [
+            10.55,
+            26.04,
+            2.41
+          ],
+          "triangles": 109024,
+          "placement": "Pass along Z under fallen slab on +X."
+        },
+        "amphitheatre_terrace": {
+          "dimensions": [
+            18.58,
+            7.68,
+            13.01
+          ],
+          "min": [
+            -9.27,
+            -1.6,
+            -6.94
+          ],
+          "max": [
+            9.32,
+            6.08,
+            6.07
+          ],
+          "triangles": 99192,
+          "placement": "Arc centre (0,0,-21), rotate copies 40 degrees there. Ascend outward."
+        }
+      }
+    },
+    {
+      "file": "campanile.tmsh.gz",
+      "parts": {
+        "tower_base": {
+          "dimensions": [
+            16.14,
+            19.62,
+            16.14
+          ],
+          "min": [
+            -8.07,
+            -1.53,
+            -8.08
+          ],
+          "max": [
+            8.07,
+            18.09,
+            8.06
+          ],
+          "triangles": 322832,
+          "placement": "Stack all three at identical origin. Start +Z toward +X. Platform +48.96."
+        },
+        "tower_mid": {
+          "dimensions": [
+            16.13,
+            18.21,
+            16.11
+          ],
+          "min": [
+            -8.07,
+            17.88,
+            -8.04
+          ],
+          "max": [
+            8.06,
+            36.09,
+            8.07
+          ],
+          "triangles": 311920,
+          "placement": "Stack all three at identical origin. Start +Z toward +X. Platform +48.96."
+        },
+        "tower_top": {
+          "dimensions": [
+            16.12,
+            16.15,
+            16.13
+          ],
+          "min": [
+            -8.05,
+            35.88,
+            -8.07
+          ],
+          "max": [
+            8.07,
+            52.03,
+            8.05
+          ],
+          "triangles": 265872,
+          "placement": "Stack all three at identical origin. Start +Z toward +X. Platform +48.96."
+        },
+        "tower_chunk_a": {
+          "dimensions": [
+            4.15,
+            4.99,
+            3.54
+          ],
+          "min": [
+            -2.08,
+            -1.59,
+            -1.78
+          ],
+          "max": [
+            2.07,
+            3.4,
+            1.77
+          ],
+          "triangles": 36340,
+          "placement": "Scatter at tower foot."
+        },
+        "tower_chunk_b": {
+          "dimensions": [
+            6.12,
+            4.93,
+            3.57
+          ],
+          "min": [
+            -3.06,
+            -1.58,
+            -1.78
+          ],
+          "max": [
+            3.06,
+            3.36,
+            1.78
+          ],
+          "triangles": 47516,
+          "placement": "Scatter at tower foot."
+        },
+        "tower_chunk_c": {
+          "dimensions": [
+            8.17,
+            5.14,
+            3.56
+          ],
+          "min": [
+            -4.09,
+            -1.6,
+            -1.77
+          ],
+          "max": [
+            4.08,
+            3.54,
+            1.79
+          ],
+          "triangles": 62504,
+          "placement": "Scatter at tower foot."
+        }
+      }
+    },
+    {
+      "file": "gate.tmsh.gz",
+      "parts": {
+        "pylon_left": {
+          "dimensions": [
+            28.98,
+            71.7,
+            16.15
+          ],
+          "min": [
+            -10.19,
+            -1.61,
+            -8.08
+          ],
+          "max": [
+            18.78,
+            70.09,
+            8.07
+          ],
+          "triangles": 416472,
+          "placement": "Front +Z. Stub points inward toward +X."
+        },
+        "pylon_right": {
+          "dimensions": [
+            25.06,
+            71.71,
+            16.21
+          ],
+          "min": [
+            -14.88,
+            -1.61,
+            -8.13
+          ],
+          "max": [
+            10.18,
+            70.1,
+            8.08
+          ],
+          "triangles": 410428,
+          "placement": "Front +Z. Stub points inward toward -X."
+        },
+        "lintel_gate_broken": {
+          "dimensions": [
+            17.98,
+            5.18,
+            6.17
+          ],
+          "min": [
+            -9.0,
+            -1.59,
+            -3.09
+          ],
+          "max": [
+            8.98,
+            3.59,
+            3.08
+          ],
+          "triangles": 74064,
+          "placement": "Fallen masonry, long axis X."
+        },
+        "fallen_gate_block": {
+          "dimensions": [
+            8.02,
+            5.17,
+            6.16
+          ],
+          "min": [
+            -4.04,
+            -1.59,
+            -3.08
+          ],
+          "max": [
+            3.98,
+            3.58,
+            3.08
+          ],
+          "triangles": 36208,
+          "placement": "Fallen masonry, long axis X."
+        }
+      }
+    },
+    {
+      "file": "dead_hand.tmsh.gz",
+      "parts": {
+        "dead_hand": {
+          "dimensions": [
+            14.64,
+            15.82,
+            15.22
+          ],
+          "min": [
+            -8.45,
+            -5.54,
+            -7.66
+          ],
+          "max": [
+            6.19,
+            10.28,
+            7.56
+          ],
+          "triangles": 184548,
+          "placement": "Origin on hollow floor. Open view -Z. Fingers +Z, thumb -X."
+        }
+      }
+    },
+    {
+      "file": "dead_face.tmsh.gz",
+      "parts": {
+        "dead_face": {
+          "dimensions": [
+            9.14,
+            7.94,
+            8.75
+          ],
+          "min": [
+            -4.59,
+            -4.82,
+            -5.13
+          ],
+          "max": [
+            4.56,
+            3.12,
+            3.63
+          ],
+          "triangles": 114896,
+          "placement": "At water level facing +Z and sky."
+        }
+      }
+    },
+    {
+      "file": "dead_ribs.tmsh.gz",
+      "parts": {
+        "dead_ribs": {
+          "dimensions": [
+            35.54,
+            36.08,
+            30.13
+          ],
+          "min": [
+            -11.25,
+            -1.61,
+            -14.2
+          ],
+          "max": [
+            24.28,
+            34.47,
+            15.93
+          ],
+          "triangles": 357684,
+          "placement": "Cliff behind -X. Arm descends to +X, +Z."
+        }
+      }
+    },
+    {
+      "file": "dead_kneeling.tmsh.gz",
+      "parts": {
+        "dead_kneeling": {
+          "dimensions": [
+            32.97,
+            41.71,
+            25.22
+          ],
+          "min": [
+            -16.48,
+            -1.68,
+            -8.49
+          ],
+          "max": [
+            16.49,
+            40.03,
+            16.73
+          ],
+          "triangles": 58780,
+          "placement": "Far ridges only. Face +Z, disable collision."
+        }
+      }
+    },
+    {
+      "file": "figures.tmsh.gz",
+      "parts": {
+        "kneeler_a": {
+          "dimensions": [
+            0.84,
+            1.3,
+            1.28
+          ],
+          "min": [
+            -0.43,
+            0.0,
+            -0.51
+          ],
+          "max": [
+            0.41,
+            1.3,
+            0.77
+          ],
+          "triangles": 28228,
+          "placement": "Face +Z. Set on level ground."
+        },
+        "kneeler_b": {
+          "dimensions": [
+            0.84,
+            1.28,
+            1.28
+          ],
+          "min": [
+            -0.43,
+            0.0,
+            -0.51
+          ],
+          "max": [
+            0.41,
+            1.28,
+            0.77
+          ],
+          "triangles": 27660,
+          "placement": "Face +Z. Set on level ground."
+        },
+        "kneeler_c": {
+          "dimensions": [
+            0.86,
+            1.25,
+            1.28
+          ],
+          "min": [
+            -0.43,
+            0.0,
+            -0.51
+          ],
+          "max": [
+            0.43,
+            1.25,
+            0.77
+          ],
+          "triangles": 27452,
+          "placement": "Face +Z. Set on level ground."
+        },
+        "fallen_bell_small": {
+          "dimensions": [
+            1.08,
+            1.08,
+            1.29
+          ],
+          "min": [
+            -0.54,
+            -0.0,
+            -0.76
+          ],
+          "max": [
+            0.54,
+            1.08,
+            0.53
+          ],
+          "triangles": 40684,
+          "placement": "Mouth +Z."
+        }
+      }
+    }
+  ]
+}

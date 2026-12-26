@@ -1,0 +1,529 @@
+{
+ "files": [
+  "tenor.tmsh.gz"
+ ],
+ "triangles": 1704437,
+ "collisionSuffix": "#c",
+ "parts": {
+  "thighL": {
+   "bone": "thighL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    5.2,
+    27.5,
+    -0.5
+   ]
+  },
+  "shinL": {
+   "bone": "shinL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    6.8,
+    15.5,
+    2.5
+   ]
+  },
+  "footL": {
+   "bone": "footL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    6.4,
+    4.2,
+    -1.5
+   ]
+  },
+  "toesL": {
+   "bone": "toesL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    6.4,
+    1.6,
+    3.4
+   ]
+  },
+  "thighR": {
+   "bone": "thighR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -5.2,
+    27.5,
+    -0.5
+   ]
+  },
+  "shinR": {
+   "bone": "shinR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -6.8,
+    15.5,
+    2.5
+   ]
+  },
+  "footR": {
+   "bone": "footR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -6.4,
+    4.2,
+    -1.5
+   ]
+  },
+  "toesR": {
+   "bone": "toesR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -6.4,
+    1.6,
+    3.4
+   ]
+  },
+  "plate_shinR1": {
+   "bone": "shinR",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    -6.8,
+    15.5,
+    2.5
+   ]
+  },
+  "plate_shinR2": {
+   "bone": "shinR",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    -6.8,
+    15.5,
+    2.5
+   ]
+  },
+  "pelvis": {
+   "bone": "pelvis",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    28.5,
+    -1.0
+   ]
+  },
+  "spine1": {
+   "bone": "spine1",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    32.0,
+    -1.8
+   ]
+  },
+  "spine2": {
+   "bone": "spine2",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    37.5,
+    -2.6
+   ]
+  },
+  "chest": {
+   "bone": "chest",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    43.0,
+    -2.2
+   ]
+  },
+  "bell": {
+   "bone": "bell",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    45.5,
+    1.2
+   ]
+  },
+  "tongue": {
+   "bone": "tongue",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    43.6,
+    1.2
+   ]
+  },
+  "plate_back1": {
+   "bone": "chest",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    0.0,
+    43.0,
+    -2.2
+   ]
+  },
+  "plate_back2": {
+   "bone": "chest",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    0.0,
+    43.0,
+    -2.2
+   ]
+  },
+  "plate_back3": {
+   "bone": "spine2",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    0.0,
+    37.5,
+    -2.6
+   ]
+  },
+  "plate_back4": {
+   "bone": "spine2",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    0.0,
+    37.5,
+    -2.6
+   ]
+  },
+  "clavL": {
+   "bone": "clavL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    4.5,
+    46.5,
+    -1.5
+   ]
+  },
+  "upperArmL": {
+   "bone": "upperArmL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    10.0,
+    46.0,
+    -0.5
+   ]
+  },
+  "forearmL": {
+   "bone": "forearmL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    14.0,
+    32.0,
+    -2.5
+   ]
+  },
+  "handL": {
+   "bone": "handL",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    13.5,
+    16.5,
+    3.5
+   ]
+  },
+  "fingerA1L": {
+   "bone": "fingerA1L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    15.4,
+    11.4,
+    5.6
+   ]
+  },
+  "fingerA2L": {
+   "bone": "fingerA2L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    15.9,
+    7.4,
+    6.6
+   ]
+  },
+  "fingerB1L": {
+   "bone": "fingerB1L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    13.4,
+    11.0,
+    6.2
+   ]
+  },
+  "fingerB2L": {
+   "bone": "fingerB2L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    13.6,
+    6.7,
+    7.3
+   ]
+  },
+  "fingerC1L": {
+   "bone": "fingerC1L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    11.4,
+    11.3,
+    5.6
+   ]
+  },
+  "fingerC2L": {
+   "bone": "fingerC2L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    11.2,
+    7.4,
+    6.6
+   ]
+  },
+  "thumb1L": {
+   "bone": "thumb1L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    11.6,
+    13.8,
+    3.2
+   ]
+  },
+  "thumb2L": {
+   "bone": "thumb2L",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    9.8,
+    10.8,
+    3.9
+   ]
+  },
+  "clavR": {
+   "bone": "clavR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -4.5,
+    46.5,
+    -1.5
+   ]
+  },
+  "upperArmR": {
+   "bone": "upperArmR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -10.0,
+    46.0,
+    -0.5
+   ]
+  },
+  "forearmR": {
+   "bone": "forearmR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -14.0,
+    32.0,
+    -2.5
+   ]
+  },
+  "handR": {
+   "bone": "handR",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -13.5,
+    16.5,
+    3.5
+   ]
+  },
+  "fingerA1R": {
+   "bone": "fingerA1R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -15.4,
+    11.4,
+    5.6
+   ]
+  },
+  "fingerA2R": {
+   "bone": "fingerA2R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -15.9,
+    7.4,
+    6.6
+   ]
+  },
+  "fingerB1R": {
+   "bone": "fingerB1R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -13.4,
+    11.0,
+    6.2
+   ]
+  },
+  "fingerB2R": {
+   "bone": "fingerB2R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -13.6,
+    6.7,
+    7.3
+   ]
+  },
+  "fingerC1R": {
+   "bone": "fingerC1R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -11.4,
+    11.3,
+    5.6
+   ]
+  },
+  "fingerC2R": {
+   "bone": "fingerC2R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -11.2,
+    7.4,
+    6.6
+   ]
+  },
+  "thumb1R": {
+   "bone": "thumb1R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -11.6,
+    13.8,
+    3.2
+   ]
+  },
+  "thumb2R": {
+   "bone": "thumb2R",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    -9.8,
+    10.8,
+    3.9
+   ]
+  },
+  "plate_forearmL1": {
+   "bone": "forearmL",
+   "breakable": true,
+   "optional": false,
+   "origin": [
+    14.0,
+    32.0,
+    -2.5
+   ]
+  },
+  "head": {
+   "bone": "head",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    51.0,
+    8.0
+   ]
+  },
+  "lidL": {
+   "bone": "head",
+   "breakable": false,
+   "optional": true,
+   "origin": [
+    1.75,
+    51.2,
+    11.65
+   ]
+  },
+  "lidR": {
+   "bone": "head",
+   "breakable": false,
+   "optional": true,
+   "origin": [
+    -1.75,
+    51.2,
+    11.65
+   ]
+  },
+  "neck1": {
+   "bone": "neck1",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    49.0,
+    1.5
+   ]
+  },
+  "neck2": {
+   "bone": "neck2",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    50.5,
+    5.0
+   ]
+  },
+  "yoke": {
+   "bone": "yoke",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    49.5,
+    -2.5
+   ]
+  },
+  "stay": {
+   "bone": "root",
+   "breakable": false,
+   "optional": false,
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ }
+}

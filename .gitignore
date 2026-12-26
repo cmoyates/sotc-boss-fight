@@ -7,3 +7,5 @@ __pycache__/
 .claude/settings.local.json
 .tmp/
 progress/raw/
+.claude/worktrees/
+progress/videos/

@@ -1,0 +1,154 @@
+import { Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { createCameraRig, type TollCameraRig } from '../camera';
+import type { AudioEngine, AudioState, InputFrame } from '../contracts';
+import { createEventBus } from '../core/events';
+import { windState } from '../core/wind';
+import { createCreature, type Creature } from '../creature';
+import type { Obstacle } from '../creature/gait';
+import { createEmptyInputFrame, createHaptics, createInput } from '../input';
+import { globals } from '../render/globals';
+import { createMaterial, trackMotion } from '../render/materials';
+import { createPauseMenu, createSettings, type QualityPreset } from '../ui';
+import { CreatureVisual } from '../world/creatureVisual';
+import { createMotes, Particles } from '../world/particles';
+import { Stage, type StageData } from '../world/stage';
+import { WorldEffects } from './effects';
+import { Encounter, type Places } from './encounter';
+import { createStandInPlayer, type PlayerSystem } from './playerSystem';
+
+export const FIXED_STEP = 1 / 120;
+const MAX_STEPS = 10;
+
+export interface GameOptions { capture: boolean; places: Places; circuit?: number[][]; obstacles?: Obstacle[] }
+
+/** Owns the clock. Everything that simulates advances in 1/120 s steps; everything that is seen is interpolated. */
+export class Game {
+  readonly events = createEventBus();
+  readonly settings = createSettings();
+  readonly stage: Stage;
+  readonly creature: Creature;
+  readonly creatureVisual: CreatureVisual;
+  readonly player: PlayerSystem;
+  readonly rig: TollCameraRig;
+  readonly input;
+  readonly haptics;
+  readonly menu;
+  readonly effects: WorldEffects;
+  readonly particles: Particles;
+  readonly motes;
+  readonly encounter: Encounter;
+  audio: AudioEngine | null = null;
+  /** Development hooks: slow motion, scripted input, a camera the rig does not own. */
+  timeScale = 1; autopilot: ((frame: InputFrame, dt: number) => void) | null = null; freeCamera: PerspectiveCamera | null = null;
+  time = 0; paused = false; stepSeconds = 0;
+  private accumulator = 0;
+  private readonly frameInput = createEmptyInputFrame(); private readonly lookInput = createEmptyInputFrame();
+  private readonly audioState: AudioState;
+
+  constructor(readonly renderer: WebGLRenderer, data: StageData, readonly options: GameOptions) {
+    this.stage = new Stage(renderer, data);
+    const { physics, pipeline } = this.stage, scene = pipeline.scene;
+    this.input = createInput(renderer.domElement, { settings: this.settings });
+    const standIn = createStandInPlayer(physics, this.events, scene); this.player = standIn;
+    const cloth = createMaterial({ name: 'stand-in', surface: 'void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vec3(0.52, 0.045, 0.02); s.roughness = 0.8; }' });
+    standIn.body.material = cloth.color; trackMotion(standIn.body); pipeline.shadows.addCaster(standIn.body, standIn.body.geometry, cloth.shadow);
+    this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, obstacles: options.obstacles, player: () => this.player.view });
+    this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows);
+    this.rig = createCameraRig({ world: physics, events: this.events, settings: this.settings, getDevice: () => this.input.device, near: 0.2, far: 16000 });
+    this.haptics = createHaptics({ events: this.events, settings: this.settings, getGamepad: () => this.input.getActiveGamepad() as never });
+    this.particles = new Particles(pipeline.frameUniforms, (x, z) => physics.terrainHeight(x, z)); this.motes = createMotes(pipeline.frameUniforms);
+    pipeline.effectScene.add(this.particles.mesh, this.motes.mesh);
+    this.effects = new WorldEffects(this.events, this.stage, this.particles, () => this.creature.view);
+    this.encounter = new Encounter(this.events, this.creature, this.player, this.creatureVisual, pipeline, options.places);
+    this.menu = createPauseMenu({ settings: this.settings, onResume: () => this.setPaused(false), onRestart: () => location.reload() });
+    this.input.onPause(() => this.setPaused(!this.paused)); this.input.onDeviceChange((device) => this.menu.setDevice(device));
+    this.input.onPhotoToggle(() => this.rig.setPhotoMode(!this.rig.photoMode));
+    this.settings.subscribe(() => this.applySettings()); this.applySettings();
+    this.placePlayer(options.places.spawn, options.places.spawnYaw);
+    this.audioState = {
+      dt: 0, time: 0, listenerPosition: new Vector3(), listenerForward: new Vector3(), listenerUp: new Vector3(), player: this.player.view, creature: this.creature.view,
+      stage: 'arrival', wind: 1, grassNearby: 0, waterNearby: 0, world: physics, paused: false,
+    };
+    addEventListener('resize', () => this.resize()); this.resize();
+  }
+
+  async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load()]); }
+
+  get camera(): PerspectiveCamera { return this.freeCamera ?? this.rig.camera; }
+
+  placePlayer(position: Vector3, yaw: number, pitch = 0): void {
+    this.player.teleport(position, yaw); this.player.render(1, 0); this.rig.reset(this.player.view, this.creature.view, yaw, pitch); this.stage.pipeline.cut();
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused; this.menu.setOpen(paused); this.input.setPaused(paused);
+    if (paused) this.input.exitPointerLock(); else this.input.requestPointerLock();
+  }
+
+  private applySettings(): void {
+    const { quality, filmGrain, masterVolume, musicVolume, effectsVolume, renderScale } = this.settings.get(), { settings } = this.stage.pipeline;
+    const scale: Record<QualityPreset, number> = { high: 1, medium: 0.8, low: 0.62 };
+    settings.renderScale = renderScale * scale[quality]; settings.volumetrics = quality !== 'low'; settings.occlusion = quality !== 'low'; settings.reflections = quality !== 'low'; settings.grain = filmGrain === 'off' ? 0 : 1;
+    this.audio?.setVolumes({ master: masterVolume, music: musicVolume, effects: effectsVolume });
+    this.resize();
+  }
+  resize(): void {
+    this.stage.pipeline.resize(innerWidth, innerHeight, this.options.capture ? 1 : Math.min(devicePixelRatio, 1.25));
+    this.rig.setAspect(innerWidth / innerHeight); if (this.freeCamera) this.freeCamera.aspect = innerWidth / innerHeight;
+  }
+
+  /** One fixed step of the whole world, in dependency order: the giant moves, then what stands on it. */
+  private step(dt: number): void {
+    this.input.step(dt, this.frameInput); this.autopilot?.(this.frameInput, dt);
+    this.lookInput.lookX += this.frameInput.lookX; this.lookInput.lookY += this.frameInput.lookY;
+    windState.time += dt * (0.35 + 0.65 * Math.min(1, windState.strength));
+    this.creature.step(dt);
+    this.player.step(dt, this.frameInput, this.rig.yaw);
+    this.encounter.step(dt, this.frameInput);
+    this.time += dt;
+    const p = this.player.view.position;
+    if (p.y < -40 || Math.hypot(p.x, p.z) > 900) this.placePlayer(this.options.places.spawn, this.options.places.spawnYaw);
+  }
+
+  frame(realDelta: number): void {
+    const dt = this.paused ? 0 : Math.min(0.1, realDelta) * this.timeScale;
+    if (this.paused) for (const action of this.input.pollMenuNav(realDelta)) this.menu.handleNav(action);
+    const started = performance.now();
+    this.accumulator += dt;
+    let steps = 0;
+    while (this.accumulator >= FIXED_STEP && steps < MAX_STEPS) { this.step(FIXED_STEP); this.accumulator -= FIXED_STEP; steps++; }
+    if (steps === MAX_STEPS) this.accumulator = 0;
+    this.stepSeconds = (performance.now() - started) / 1000;
+    const alpha = this.accumulator / FIXED_STEP;
+    this.creature.render(alpha, dt); this.player.render(alpha, dt);
+    const { lookX, lookY } = this.lookInput; Object.assign(this.lookInput, this.frameInput); this.lookInput.lookX = lookX; this.lookInput.lookY = lookY;
+    if (this.rig.photoMode) this.rig.updatePhoto(realDelta, this.lookInput); else if (dt > 0) this.rig.update(dt, this.lookInput, this.player.view, this.creature.view);
+    this.lookInput.lookX = this.lookInput.lookY = 0;
+    this.encounter.render(dt, this.stage.pipeline.sky);
+    this.effects.update(dt, this.player.view.velocity);
+    const camera = this.camera; camera.updateMatrixWorld();
+    globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
+    this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
+    this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
+    this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
+    this.updateAudio(dt, camera);
+    this.stage.render(camera, dt);
+    if (this.encounter.finished) location.reload();
+  }
+
+  private updateAudio(dt: number, camera: PerspectiveCamera): void {
+    if (!this.audio) return;
+    const state = this.audioState, { physics } = this.stage, position = camera.position;
+    state.dt = dt; state.time = this.time; state.stage = this.encounter.stage; state.wind = Math.min(1, windState.strength); state.paused = this.paused;
+    state.listenerPosition.copy(position); camera.getWorldDirection(state.listenerForward); state.listenerUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    let grass = 0, water = 0;
+    for (let i = 0; i < 8; i++) {
+      const angle = i * 0.785, x = position.x + Math.cos(angle) * 9, z = position.z + Math.sin(angle) * 9, w = physics.waterHeight(x, z);
+      if (w > physics.terrainHeight(x, z)) water++; else if (physics.terrainMaterial(x, z) === 'grass') grass++;
+    }
+    const near = 1 / (1 + Math.max(0, position.y - physics.terrainHeight(position.x, position.z) - 2) / 8);
+    state.grassNearby += (grass / 8 * near - state.grassNearby) * Math.min(1, dt * 2); state.waterNearby += (water / 8 * near - state.waterNearby) * Math.min(1, dt * 2);
+    this.audio.update(state);
+  }
+}

@@ -133,9 +133,11 @@ export interface CreatureView {
 export interface GameEvents {
   'player/footstep': { position: Vector3; material: SurfaceMaterial; speed: number; foot: 'L' | 'R' };
   'player/jump': { position: Vector3; power: number };
+  /** impact: closing speed in m/s. A standing jump lands at about 7.5, a tumble starts near 21. */
   'player/land': { position: Vector3; material: SurfaceMaterial; impact: number; rolled: boolean };
   'player/grab': { position: Vector3; material: SurfaceMaterial; oneHanded: boolean };
-  'player/gripLost': { position: Vector3 };
+  /** cause: one hand slipped, thrown clear, the pull on a stay was broken off, or the arms gave out. */
+  'player/gripLost': { position: Vector3; cause?: 'slip' | 'thrown' | 'drawBroken' | 'exhausted' };
   'player/slide': { position: Vector3; material: SurfaceMaterial; active: boolean };
   'player/hurt': { position: Vector3; severity: number };
   'player/heave': { position: Vector3; progress: number };
@@ -183,6 +185,8 @@ export interface AudioState {
   /** 0..1 how much of the listener's surroundings is tall grass / water / stone. */
   grassNearby: number;
   waterNearby: number;
+  /** For occlusion rays between a source and the listener. */
+  world: PhysicsWorld;
   paused: boolean;
 }
 export interface AudioEngine {
