@@ -43,6 +43,8 @@ export class Puppet {
     }
     this.step(0);
     for (const bone of BONES) this.frames.get(bone.name)!.reset(this.matrices.get(bone.name)!);
+    // Already moving when the test begins: a start from rest in one step would be a violent jolt.
+    this.step(DT); this.step(DT);
   }
   frame = (name: string): Frame => this.frames.get(name)!;
 
@@ -71,7 +73,7 @@ export class Puppet {
       this.euler.set(0, 0, 0);
       const side = bone.name.endsWith('L') ? 1 : -1;
       if (bone.name === 'root') {
-        this.offset.set(x + this.shake.x, valleyHeight(x, z) * 0 + Math.abs(Math.sin(stride)) * 0.7 * swing + this.shake.y, z + this.shake.z);
+        this.offset.set(x + this.shake.x, (0.5 - 0.5 * Math.cos(stride * 2)) * 0.7 * swing + this.shake.y, z + this.shake.z);
         this.euler.y = yaw;
       } else this.offset.set(bone.head[0] - parent!.head[0], bone.head[1] - parent!.head[1], bone.head[2] - parent!.head[2]);
       if (bone.name === 'pelvis') this.euler.z = Math.sin(stride) * 0.05 * swing;
