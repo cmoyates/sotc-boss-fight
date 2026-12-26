@@ -283,6 +283,12 @@ export const HOP_UP = definePose({
   armL: [48, 22, 0], armR: [6, 44, 4], elbowL: [48, -20], elbowR: [56, -14], fistL: 0.15, fistR: 0.2,
   legL: [100, 6, 4], legR: [22, 6, 6], kneeL: 104, kneeR: 62, footL: -6, footR: 34, toeR: 16, root: [0, -0.1, 0],
 }, RELAXED);
+/** The second half of a hop: the leading leg reaches for the step, the other one comes through under the body. */
+export const HOP_REACH = definePose({
+  hips: [14, 0, 0], spine: [18, 6, 0], neck: [-10, -2, 0], head: [-10, -2, 0], clavL: [8, 6], clavR: [4, 14],
+  armL: [-14, 34, 2], armR: [44, 20, 0], elbowL: [50, -14], elbowR: [66, -20], fistL: 0.2, fistR: 0.15,
+  legL: [52, 6, 4], legR: [46, 6, 5], kneeL: 34, kneeR: 98, footL: 4, footR: 18, toeR: 6, root: [0, -0.04, 0],
+}, RELAXED);
 export const MANTLE_PULL = definePose({
   hips: [6, 0, 0], spine: [4, 0, 0], neck: [-16, 0, 0], head: [-18, 0, 0], clavL: [18, 10], clavR: [18, 10],
   armL: [96, 26, 0], armR: [92, 28, 0], elbowL: [112, -10], elbowR: [116, -10], handL: [-30, 0], handR: [-30, 0], fistL: 0.35, fistR: 0.35,

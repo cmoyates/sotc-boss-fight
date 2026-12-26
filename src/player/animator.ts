@@ -31,6 +31,8 @@ const q0 = new Quaternion(), q1 = new Quaternion(), q2b = new Quaternion();
 const TURN_RATE = 7;
 /** Seconds after a change of mode within which the simulated body may still snap to where the new mode wants it. */
 const CHANGING = 0.12;
+/** Middle of the head above the pelvis, and the space it needs around it. */
+const HEAD_ABOVE = 0.66, HEAD_ROOM = 0.17;
 const toSimulation = new Matrix4(), toRender = new Matrix4();
 const hit = makeHit();
 const DOWN = new Vector3(0, -1, 0);
@@ -81,6 +83,8 @@ class Limb {
   progress = 1; duration = 0.3; stepping = false; weight = 0;
   /** Held on the surface but skidding along it under braking. */
   sliding = false;
+  /** Has found its place on the wall in this scramble. */
+  braced = false;
   pitch = 0; toeBend = 0; released = false; swingStart = 0; seen = false;
 }
 
@@ -175,7 +179,7 @@ export class PlayerAnimator {
     this.lastYaw = Math.atan2(this.renderFacing.x, this.renderFacing.z);
     orient(this.renderUp, this.renderFacing, this.bodyRotation); this.rotationCarry.reset(); for (const drawn of this.planner.drawn) drawn.forget();
     for (const limb of [...this.feet, ...this.hands]) { limb.planted = false; limb.seen = false; limb.error.set(0, 0, 0); limb.stepping = false; limb.weight = 0; }
-    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset);
+    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset); this.headShift.reset(this.rootOffset);
     this.squash.reset(0); this.crouchSpring.reset(this.body.crouch); this.weightShift.reset(0); this.pelvisDrop.reset(0); this.pelvisHeight.reset(CENTRE); this.offset.fill(0); this.offsetVelocity.fill(0); this.trailVelocity.fill(0);
   }
   /** Forget all history, for teleports. */
@@ -228,6 +232,7 @@ export class PlayerAnimator {
     const before = this.lastMode;
     this.transitionRate = mode === 'air' ? (this.body.airKind === 'fall' ? 2.4 : 5) : mode === 'vault' || mode === 'roll' ? 5 : mode === 'climb' || mode === 'hang' ? 3.6 : mode === 'ground' ? 3.4 : 3.4;
     if (mode === 'ground' && before === 'tumble') this.getup = 1;
+    if (mode === 'vault' && this.body.vaultKind === 'step') this.airLead = this.airLead ? 0 : 1; // up a flight of steps the legs take turns
     const footed = (m: PlayerMode) => m === 'ground' || m === 'swim';
     if (!footed(mode)) { this.striding = false; for (const foot of this.feet) { foot.planted = false; foot.stepping = false; foot.released = false; foot.sliding = false; } }
     if (footed(mode) && !footed(before)) {
@@ -455,7 +460,7 @@ export class PlayerAnimator {
   private poseVault(): void {
     const c = this.body, t = c.vaultProgress, out = this.target;
     if (c.vaultKind === 'vault') { out.set(P.VAULT); P.blendPose(out, P.PRELAND, smoothstep(0.62, 1, t)); }
-    else if (c.vaultKind === 'step') { P.sided(P.HOP_UP, this.leadBlend, out); P.blendPose(out, P.LAND, smoothstep(0.75, 1, t) * 0.4); }
+    else if (c.vaultKind === 'step') { P.sided(P.HOP_UP, this.leadBlend, out); P.sided(P.HOP_REACH, this.leadBlend, this.layer); P.blendPose(out, this.layer, smoothstep(0.2, 0.85, t)); }
     else if (c.vaultKind === 'lip') {
       out.set(P.CLIMB); P.blendPose(out, P.sided(P.CLIMB_REACH, 1, this.layer), smoothstep(0, 0.22, t) * (1 - smoothstep(0.72, 1, t)));
       P.blendPose(out, P.HANG, 0.35 * Math.sin(Math.PI * t));
@@ -709,6 +714,7 @@ export class PlayerAnimator {
     if (mode === 'climb') this.centre.addScaledVector(facing, 0.07 * this.tuck).addScaledVector(up, -0.07 * this.tuck).add(this.sway.value);
 
     if (mode === 'climb') this.leanToRock(dt, changed);
+    this.keepHeadClear(dt, mode === 'climb' || mode === 'hang');
     this.keepRootContinuous(dt, changed);
 
     // --- lean: put the centre of mass where the next moment needs it
@@ -744,6 +750,18 @@ export class PlayerAnimator {
     this.rockTilt.step(clamp((chest - hips) * 1.9, -0.55, 0.75), 1.3, 1, dt); this.rockShift.step(clamp(hips - this.planner.crowded * 1.2, -0.24, 0.3), 1.3, 1, dt);
     this.centre.addScaledVector(facing, this.rockShift.value); this.bodyRotation.multiply(q1.setFromAxisAngle(AXIS_X, this.rockTilt.value));
   }
+  /** Under a roof the head comes first: the whole body gives way until the hood fits. */
+  private keepHeadClear(dt: number, holding: boolean): void {
+    a4.set(0, 0, 0);
+    if (holding) {
+      const frame = this.body.frame; toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix);
+      a1.set(0, HEAD_ABOVE, 0.02).applyQuaternion(this.bodyRotation).add(this.centre).applyMatrix4(toSimulation);
+      if (this.world.closestSurface(a1, 0.35, hit) && hit.distance < HEAD_ROOM) a4.copy(hit.normal).transformDirection(a7.copy(toSimulation).invert()).multiplyScalar(Math.min(0.3, HEAD_ROOM - hit.distance));
+    }
+    this.centre.add(this.headShift.step(a4, 2.6, 1, dt));
+  }
+  private readonly headShift = new SpringVector();
+
   /**
    * Modes disagree about where the body is: hanging from a point, standing on one, or flat against a wall. Whatever the drawn body
    * would jump by in one frame is carried as an offset that dies away, so hands that hold on are never torn off by a change of mode.
@@ -1107,9 +1125,14 @@ export class PlayerAnimator {
         const kicking = (this.airLead ? 0 : 1) === s ? 0 : 1; // the drawn-up leg plants
         if (kicking) {
           a1.copy(this.body.ledgeWall).multiplyScalar(-1); a0.copy(rig.position[B.hips]!).addScaledVector(WORLD_UP, -0.22 - this.body.modeTime * 1.6).addScaledVector(this.sideways(a4), s ? -0.1 : 0.1);
-          if (this.cast(a0, a1, 0.9)) { this.toRenderSpace(hit.point); a2.copy(hit.point).addScaledVector(hit.normal, 0.03); foot.normal.copy(hit.normal).addScaledVector(WORLD_UP, 0.35).normalize(); foot.forward.copy(WORLD_UP); weight = 1 - smoothstep(0.18, 0.3, this.body.modeTime); }
+          if (!foot.braced && this.body.modeTime < 0.12 && this.cast(a0, a1, 0.9)) { this.toRenderSpace(hit.point); this.store(foot.contact, hit); foot.braced = true; }
+          // One place on the wall: the body rises away from it until the leg is straight.
+          if (foot.braced) {
+            this.refresh(foot.contact); a2.copy(foot.contact.world).addScaledVector(foot.contact.normal, 0.03); foot.normal.copy(foot.contact.normal).addScaledVector(WORLD_UP, 0.35).normalize(); foot.forward.copy(WORLD_UP);
+            weight = (1 - smoothstep(0.18, 0.3, this.body.modeTime)) * (1 - smoothstep(LEG_REACH * 0.93, LEG_REACH * 1.05, a2.distanceTo(rig.position[leg.thigh]!)));
+          }
         }
-      } else if (nearGround && this.castDown(a2, 0.6, 0.2)) {
+      } else if (foot.braced = false, nearGround && this.castDown(a2, 0.6, 0.2)) {
         this.toRenderSpace(hit.point); const lift = hit.point.y + SOLE + 0.012 - a2.y;
         if (lift > 0) { a2.y += lift; }
       }
@@ -1162,10 +1185,15 @@ export class PlayerAnimator {
         if (hand.contact.world.distanceTo(rig.position[ARM[s]!.upper]!) < 0.78) wanted = bracing ? smoothstep(0.25, 0.6, this.brace) : slamming ? smoothstep(0.3, 0.42, this.squash.value) : 1;
         hand.target.copy(hand.contact.world); hand.normal.copy(hand.contact.normal); hand.forward.copy(this.renderFacing).multiplyScalar(trailing ? -1 : 1);
       } else {
-        hand.stepping = false;
+        hand.stepping = false; if (!scrambling) hand.braced = false;
         if (scrambling) {
           a1.copy(this.body.ledgeWall).multiplyScalar(-1); a0.copy(fk).addScaledVector(a1, -0.4);
-          if (this.cast(a0, a1, 0.9)) { this.store(hand.contact, hit); hand.target.copy(hand.contact.world); hand.normal.copy(hand.contact.normal); hand.forward.copy(WORLD_UP); wanted = 0.9; }
+          // Slaps the wall once, pushes down past it and lets go.
+          if (!hand.braced && this.cast(a0, a1, 0.9)) { this.store(hand.contact, hit); hand.braced = true; }
+          if (hand.braced) {
+            this.refresh(hand.contact); hand.target.copy(hand.contact.world); hand.normal.copy(hand.contact.normal); hand.forward.copy(WORLD_UP);
+            if (hand.target.distanceTo(rig.position[ARM[s]!.upper]!) < ARM_REACH * 1.05 && hand.target.y > rig.position[B.hips]!.y) wanted = 1;
+          }
         }
       }
       hand.weight = lerp(hand.weight, wanted, approach(wanted > hand.weight ? 20 : 11, dt));
@@ -1252,11 +1280,15 @@ export class PlayerAnimator {
   /** The rock nearest to where a bent leg would put its toes. Looks again only for a foot that has to move. */
   private footingInHang(s: Side, wish: Wish): boolean {
     const c = this.body, frame = c.frame, holding = this.planner.limbs[(2 + s) as LimbIndex].state !== Hold.Free;
-    if (a0.copy(c.legsVelocity).sub(c.frameVelocityNow).length() > (holding ? 5 : 3)) return false;
+    if (a0.copy(c.legsVelocity).sub(c.frameVelocityNow).length() > (holding ? 6 : 4.5)) return false;
     toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix);
-    a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, s ? -0.56 : -0.46).addScaledVector(this.renderFacing, 0.12).addScaledVector(across, s ? -0.05 : 0.05);
-    a2.copy(a1).applyMatrix4(toSimulation);
-    if (!this.world.closestSurface(a2, holding ? 0.7 : 0.55, hit) || hit.distance < 0 || hit.normal.y < -0.6) return false;
+    let found = false;
+    for (const ahead of [0.12, 0.42, 0.62]) { // below the hip, or as far in front as a leg can brace itself
+      a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, (s ? -0.56 : -0.46) + (ahead - 0.12) * 0.6).addScaledVector(this.renderFacing, ahead).addScaledVector(across, s ? -0.05 : 0.05);
+      a2.copy(a1).applyMatrix4(toSimulation);
+      if (this.world.closestSurface(a2, holding ? 0.6 : 0.48, hit) && hit.distance > 0 && hit.normal.y > -0.6 && hit.point.distanceTo(a3.copy(this.rig.position[LEG[s]!.thigh]!).applyMatrix4(toSimulation)) < LEG_REACH * 0.92) { found = true; break; }
+    }
+    if (!found) return false;
     toRender.copy(toSimulation).invert(); wish.home.copy(hit.point).applyMatrix4(toRender); wish.normal.copy(hit.normal).transformDirection(toRender);
     return true;
   }
