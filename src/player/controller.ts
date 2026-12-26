@@ -311,7 +311,7 @@ export class PlayerController {
     for (let i = 0; i < count; i++) {
       const height = low + ((high - low) * i) / (count - 1);
       for (let iteration = 0; iteration < 2; iteration++) {
-        v0.copy(this.position).addScaledVector(this.up, height);
+        v0.copy(this.position).addScaledVector(WORLD_UP, height);
         const contacts = this.world.sphereContacts(v0, radius, 0.02);
         let moved = false;
         for (let c = 0; c < contacts.count; c++) {
@@ -938,13 +938,15 @@ export class PlayerController {
     v2.copy(v1).addScaledVector(this.facing, 0.25);
     const walkable = Math.cos((p.walkableDegrees - 1) * DEGREES);
     const holds = () => nearHit.grip > p.minimumGrip && nearHit.normal.y <= walkable;
-    let found = this.world.closestSurface(v2, p.reach, nearHit) && holds();
-    if (!found) found = this.world.closestSurface(v1, p.reach, nearHit) && holds();
+    // Standing on something that has just become too steep: the hands go down to it.
+    const reach = this.hasSupport && this.groundNormal.y < walkable ? 1.4 : p.reach;
+    let found = this.world.closestSurface(v2, reach, nearHit) && holds();
+    if (!found) found = this.world.closestSurface(v1, reach, nearHit) && holds();
     if (!found && !this.hasSupport) found = this.world.closestSurface(v2.addScaledVector(WORLD_UP, 0.75), 0.6, nearHit) && holds();
     if (!found) return false;
     PlayerController.hitVelocity(nearHit, frameVelocity);
     const relativeSpeed = v3.copy(this.velocity).sub(frameVelocity).length();
-    this.attach(nearHit, relativeSpeed > 9 || Math.abs(nearHit.distance) > 0.66);
+    this.attach(nearHit, relativeSpeed > 9 || (!this.hasSupport && Math.abs(nearHit.distance) > 0.66));
     return true;
   }
 
