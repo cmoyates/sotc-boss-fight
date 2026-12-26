@@ -54,13 +54,14 @@ damped by `footing`. They dangle only where nothing is in reach, or in a violent
 **The body goes round the rock.** A hang needs room below the hold (`roomToHang`), otherwise the climb goes on; a body that ends up
 lying beside its hold is swung under it. Mantles and lips test the way first (`clearWay`), and `keepVaultClear` bends it outwards while
 it happens. `keepBodyClear` does the same for the drawn hood, chest and hips under roofs and in cracks. Who pushes against a refused way
-for most of a second is let through if it is less than half a metre deep, so that nobody is stuck: this is the one place that may clip.
+at one place for most of a second is let through if it is less than half a metre deep or a thin wall, so that nobody is stuck: this is the one
+place that may clip.
 Limbs that no hold guides (scrambles, swings, hurdles) are pushed out of the rock at end and joint by `keepLimbOut`, never faster than 4 m/s,
 because the nearest way out can change sides from one frame to the next.
 
 **Checks.** `tests/player/contacts.ts` climbs the real creature from many places and measures the drawn bones against the drawn rock:
 way per hold, gap, sinking, stretched bones, limbs in the air, slow drifts (`creeps`), joints that leave their path (`jumps`), body and
-knees inside the rock. `contacts.test.ts` holds it to 1 mm, 2 cm and turns that alternate, and
+knees inside the rock. `contacts.test.ts` holds a standing, a walking and a shaking creature to 1 mm, 2 cm and turns that alternate, and
 draws single steps in forty slow slices to catch anything out of order. `tools/scenarios/player-close.ts` runs the same meter in the
 game, from three metres away. `course.test.ts` runs wall runs, mantles, low walls and steps on the playground: nothing in the wall, the
 hand held while the body goes over, no drawn drift from the simulated body, and the key beside the head.
