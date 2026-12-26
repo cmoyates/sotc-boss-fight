@@ -84,6 +84,9 @@ birds: [...], trees: [...] }`.
   by several agents, so do not raise `SCULPT_WORKERS` there; on a cloud machine set it to the core count.
 - Never delete with `rm` or run destructive git commands. Move files with `/usr/bin/trash` on the Mac.
 - No secrets, host names, personal names or emails in the repo: it is public.
+- Scanned surfaces (`src/render/scans.ts`, baked by `bun tools/scans.ts`) store how each point differs from the scan's own mean, not its
+  colour, so the game's palette decides what things look like. They load after the game has started and fade in; every material must look
+  acceptable without them.
 - Assets are original, generated, or made from CC0 scans by Poly Haven. Nothing else is downloaded: no copyrighted samples,
   no other models. Scans are listed in `tools/polyhaven.json`, fetched with `bun tools/polyhaven.ts` into `art/sources/` (not
   committed) and credited in `docs/CREDITS.md`. Only what is baked from them ships.

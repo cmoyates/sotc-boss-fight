@@ -1,5 +1,6 @@
 import { FrontSide, GLSL3, Matrix4, NoBlending, RawShaderMaterial, type IUniform, type Mesh, type Side } from 'three';
 import { globals } from './globals';
+import { SCANS } from './scans';
 import { COMMON, FULL_FRAGMENT, HEADER, WIND } from './glsl';
 
 export interface MaterialOptions {
@@ -65,7 +66,7 @@ void main() {
   vCurrent = uViewProjection * world; vPrevious = uPreviousViewProjection * (previousModel * vec4(previous, 1.0));`}
 }`;
 
-const fragmentShader = (o: MaterialOptions) => /* glsl */ `${FULL_FRAGMENT}${WIND}${DETAIL}
+const fragmentShader = (o: MaterialOptions) => /* glsl */ `${FULL_FRAGMENT}${WIND}${DETAIL}${SCANS}
 in vec3 vWorld; in vec3 vNormal; in vec3 vLocal; in vec3 vLocalNormal; in vec4 vSurface; in vec3 vColor; in vec2 vUv; in vec4 vCurrent; in vec4 vPrevious; flat in float vInstance; flat in mat3 vRotation;
 layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
 ${o.shared ?? ''}
@@ -110,31 +111,43 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float ao = vSurface.r, cavity = vSurface.g, moss = vSurface.b; int id = int(vSurface.a * 255.0 + 0.5);
   vec2 large, fine, micro; vec3 n = ln;
   n = triplanarNormal(p * 0.11, n, w, 0.55, large); vec3 n2 = triplanarNormal(p * 0.53 + 3.7, n, w, 0.75 * mix(0.35, 1.0, mid), fine); vec3 n3 = near > 0.0 ? triplanarNormal(p * 2.9 + 1.3, n2, w, 0.7 * near, micro) : n2; if (near <= 0.0) micro = vec2(0.5);
-  vec4 broad = triplanar(p * 0.021 + 0.37, w);
-  float edge = saturate((cavity - 0.56) * 3.2), crevice = saturate((0.46 - cavity) * 3.0);
-  // Limestone: warm cream to cold grey, rain streaks, soot in the recesses, bleached edges.
-  vec3 stone = mix(vec3(0.55, 0.485, 0.385), vec3(0.415, 0.405, 0.38), smoothstep(0.30, 0.72, broad.a)); stone *= uStoneTint;
-  float streak = smoothstep(0.42, 0.86, texture(uDetail, vec2(dot(p.xz, vec2(0.23, 0.19)), p.y * 0.012)).a) * (1.0 - abs(ln.y)) ;
-  stone = mix(stone, stone * vec3(0.52, 0.50, 0.47), streak * 0.62); stone *= 0.80 + 0.40 * fine.x; stone *= 0.90 + 0.22 * micro.x;
-  stone = mix(stone, vec3(0.105, 0.092, 0.075), saturate(crevice * 0.85 + (1.0 - ao) * 0.55 - 0.08)); stone = mix(stone, vec3(0.70, 0.645, 0.54) * uStoneTint, edge * 0.55);
-  float lichenMask = smoothstep(0.60, 0.74, fine.y + 0.22 * (broad.b - 0.5) + 0.10 * ln.y) * (1.0 - crevice); vec3 lichen = mix(vec3(0.47, 0.49, 0.40), vec3(0.50, 0.37, 0.13), smoothstep(0.58, 0.68, large.y));
-  stone = mix(stone, lichen, lichenMask * 0.55);
-  s.albedo = stone; s.roughness = 0.90 - 0.10 * edge; s.normal = n3;
-  if (id == 8) { // bronze: rubbed brown metal on edges, thick chalky verdigris in hollows
-    float patina = saturate(smoothstep(0.25, 0.62, fine.y * 0.55 + broad.a * 0.55 + crevice * 0.45) - edge * 0.85);
-    vec3 metal = mix(vec3(0.42, 0.27, 0.14), vec3(0.26, 0.17, 0.10), large.x); vec3 verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.75 + 0.5 * micro.x);
-    s.albedo = mix(metal, verdigris, patina) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5); s.normal = normalize(mix(n2, ln, 0.35));
-  } else if (id == 9) { s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6); s.roughness = 0.82;
-  } else if (id == 10) { float grain = texture(uDetail, vec2(p.x + p.z, p.y * 0.12) * 1.7).b; s.albedo = mix(vec3(0.115, 0.085, 0.06), vec3(0.30, 0.245, 0.185), grain * 0.75 + edge * 0.3); s.roughness = 0.86;
-  } else if (id == 11) { // stone that has not seen the light until now
-    s.albedo = mix(vec3(0.62, 0.43, 0.25), vec3(0.76, 0.60, 0.40), fine.x) * (0.62 + 0.38 * ao) * (0.88 + 0.24 * micro.x); s.albedo = mix(s.albedo, vec3(0.30, 0.19, 0.105), crevice * 0.6); s.roughness = 0.94;
-  } else if (id == 3) { s.albedo = mix(vec3(0.21, 0.205, 0.195), stone * 0.72, 0.42); }
+  vec4 broad = triplanar(p * 0.021 + 0.37, w); vec3 px = dFdx(p), py = dFdy(p), tilt = vec3(0.0); float open = 1.0, relief = 0.5;
+  float edge = saturate((cavity - 0.56) * 3.2), crevice = saturate((0.46 - cavity) * 3.0); s.metallic = 0.0;
+  if (id == 8) { // bronze: rubbed brown metal on edges, thick chalky verdigris in hollows, flaking where the two meet
+    Scan flakes = scanAround(SCAN_RUSTY_METAL_04, 1.0, p, px, py, w, 2.3); relief = flakes.height; tilt = flakes.tilt * 0.9; open = flakes.open;
+    float patina = smoothstep(0.38, 0.62, fine.y * 0.55 + broad.a * 0.55 + crevice * 0.45 - edge * 0.70 + (relief - 0.5) * 0.75);
+    vec3 metal = mix(vec3(0.42, 0.27, 0.14), vec3(0.26, 0.17, 0.10), large.x), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.75 + 0.5 * micro.x);
+    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), flakes.tint, 0.45) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5) + 0.30 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(n2, ln, 0.35) + tilt);
+  } else if (id == 9) {
+    Scan bark = scanAround(SCAN_BARK_WILLOW, 1.0, p, px, py, w, 1.6); relief = bark.height; tilt = bark.tilt * 1.2; open = bark.open;
+    s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = 0.82; s.normal = normalize(n2 + tilt);
+  } else if (id == 10) { float grain = texture(uDetail, vec2(p.x + p.z, p.y * 0.12) * 1.7).b; s.albedo = mix(vec3(0.115, 0.085, 0.06), vec3(0.30, 0.245, 0.185), grain * 0.75 + edge * 0.3); s.roughness = 0.86; s.normal = n3;
+  } else {
+    // Stone is scanned at two sizes: veined, scratched rock that reads from across the valley, and what a hand would feel.
+    // Up close it is pitted and cracked in some places and rubbed smooth in others.
+    Scan veined = scanAround(SCAN_MARBLE_CLIFF_05, 1.0, p, px, py, w, 8.5); float pitted = smoothstep(0.40, 0.60, broad.a * 0.55 + large.y * 0.45 + (veined.height - 0.5) * 0.25), close = smoothstep(150.0, 90.0, distanceToEye);
+    Scan rough = scanAround(SCAN_ROCK_PITTED_MOSSY, close * pitted, p + 0.7, px, py, w, 1.9), worn = scanAround(SCAN_WORN_ROCK_NATURAL_01, close * (1.0 - pitted), p, px, py, w, 2.6);
+    vec3 tint = mix(vec3(1.0), veined.tint, 0.85) * rough.tint * worn.tint; tint = mix(vec3(luminance(tint)), tint, 0.45); relief = 0.5 + (veined.height - 0.5) * 0.4 + (rough.height - 0.5) + (worn.height - 0.5); tilt = veined.tilt * 0.7 + rough.tilt * 0.8 + worn.tilt * 0.8; open = veined.open * rough.open * worn.open;
+    // Limestone: warm cream to cold grey, rain streaks, soot in the recesses, bleached edges.
+    vec3 stone = mix(vec3(0.55, 0.485, 0.385), vec3(0.415, 0.405, 0.38), smoothstep(0.30, 0.72, broad.a)); stone *= uStoneTint;
+    float streak = smoothstep(0.42, 0.86, texture(uDetail, vec2(dot(p.xz, vec2(0.23, 0.19)), p.y * 0.012)).a) * (1.0 - abs(ln.y));
+    stone = mix(stone, stone * vec3(0.52, 0.50, 0.47), streak * 0.62); stone *= 0.80 + 0.40 * fine.x; stone *= tint;
+    stone = mix(stone, vec3(0.105, 0.092, 0.075), saturate(crevice * 0.85 + (1.0 - ao) * 0.55 - 0.08 + (0.5 - relief) * crevice)); stone = mix(stone, vec3(0.70, 0.645, 0.54) * uStoneTint * mix(vec3(1.0), tint, 0.5), edge * 0.55 * smoothstep(0.25, 0.6, relief));
+    // Lichen grows in crusts whose outline comes from a scan of the real thing.
+    float lichenArea = smoothstep(0.50, 0.70, fine.y + 0.22 * (broad.b - 0.5) + 0.10 * ln.y) * (1.0 - crevice);
+    if (lichenArea > 0.01) { Scan crust = scanAround(SCAN_MOSSY_ROCK, close, p + 1.9, px, py, w, 3.4); float grown = lichenArea * mix(0.5, smoothstep(0.02, 0.30, crust.tint.g - 0.5 * (crust.tint.r + crust.tint.b)), uScanAmount[SCAN_MOSSY_ROCK] * close);
+      stone = mix(stone, mix(vec3(0.47, 0.49, 0.40), vec3(0.50, 0.37, 0.13), smoothstep(0.58, 0.68, large.y)) * (0.4 + 0.6 * luminance(crust.tint)), grown * 0.7); }
+    s.albedo = stone; s.roughness = 0.90 - 0.10 * edge + 0.16 * (rough.roughness + worn.roughness - 1.0); s.normal = normalize(mix(n3, n, 0.7 * uScanAmount[SCAN_MARBLE_CLIFF_05]) + tilt);
+    if (id == 11) { // stone that has not seen the light until now
+      s.albedo = mix(vec3(0.62, 0.43, 0.25), vec3(0.76, 0.60, 0.40), fine.x) * (0.62 + 0.38 * ao) * mix(vec3(1.0), tint, 0.7); s.albedo = mix(s.albedo, vec3(0.30, 0.19, 0.105), crevice * 0.6); s.roughness = 0.94;
+    } else if (id == 3) s.albedo = mix(vec3(0.21, 0.205, 0.195) * tint, stone * 0.72, 0.42);
+  }
   // Moss creeps in from its painted mask through the height detail, so its border is never a smooth gradient.
-  float cover = smoothstep(0.42, 0.62, moss + (fine.x - 0.5) * 0.55 + (large.x - 0.5) * 0.35 + crevice * 0.18);
+  float cover = smoothstep(0.42, 0.62, moss + (fine.x - 0.5) * 0.55 + (large.x - 0.5) * 0.35 + crevice * 0.18 + (0.5 - relief) * 0.45);
   if (cover > 0.0) { vec3 mossColor = mix(vec3(0.062, 0.082, 0.020), vec3(0.205, 0.195, 0.060), saturate(fine.y * 0.9 + 0.35 * broad.a - 0.15)) * (0.55 + 0.9 * micro.x);
     s.albedo = mix(s.albedo, mossColor, cover); s.normal = normalize(mix(s.normal, normalize(ln + (n3 - ln) * 1.7), cover)); s.roughness = mix(s.roughness, 1.0, cover); s.metallic *= 1.0 - cover; s.sheen = cover * 1.1; s.wrap = 0.35 * cover; }
   float wet = smoothstep(uWetLine + 1.1, uWetLine + 0.1, world.y + (fine.x - 0.5) * 0.7); s.albedo *= mix(1.0, 0.45, wet); s.roughness = mix(s.roughness, 0.32, wet * 0.8);
-  s.ao = ao * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25));
+  s.ao = ao * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25)) * mix(open, 1.0, 0.8 * cover);
   s.normal = normalize(vRotation * s.normal);
 }
 `;

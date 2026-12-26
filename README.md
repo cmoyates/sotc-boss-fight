@@ -36,7 +36,7 @@ Holding on is the whole game: hold it near anything rough enough and you climb. 
 - **The Tenor** is 65 m of sculpted, collidable parts on a skeleton that walks, balances, notices, remembers and
   protects itself. It is ground to run on as much as it is an opponent.
 - **One wind** moves grass, cloth, water, dust, clouds and sound, because it is the creature's breath.
-- **Everything is original**: the terrain, sculptures, textures, sounds and score are made by the scripts in `tools/`.
+- **Made for this game**: the terrain, sculptures, sounds and score come from the scripts in `tools/`. The fine grain of stone, earth, bark and metal is scanned from the real thing by [Poly Haven](https://polyhaven.com) (CC0, see `docs/CREDITS.md`).
 
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). [docs/VISION.md](docs/VISION.md) tells the whole story, so play first.
 

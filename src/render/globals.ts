@@ -1,4 +1,5 @@
 import { Matrix4, Texture, Vector2, Vector3, Vector4 } from 'three';
+import { SCAN_LAYERS } from './scanLayers';
 
 export const SUN_DIRECTION = new Vector3(-0.6, 0.3, -0.74).normalize();
 /** Seen from the spawn, the moon stands in the notch between the gate pylons. */
@@ -43,6 +44,10 @@ export const globals = {
   uGust: uniform(new Vector4()),
 
   uDetail: uniform<Texture | null>(null),
+  uScanColour: uniform<Texture | null>(null),
+  uScanRelief: uniform<Texture | null>(null),
+  /** How far each scanned layer has faded in. */
+  uScanAmount: uniform<number[]>(SCAN_LAYERS.map(() => 0)),
   uHeightCore: uniform<Texture | null>(null),
   uHeightFar: uniform<Texture | null>(null),
   uSplat: uniform<Texture | null>(null),
