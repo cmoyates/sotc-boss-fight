@@ -89,6 +89,18 @@ const MAX_PITCH_UNDER_RAD = 85 * DEG2RAD;
 const REGARD_RATE = 0.42;
 const FIXED_SUBSTEP = 1 / 120;
 
+/** How long the view may wait for a pillar or a crest to pass before it goes round to the front of it, in seconds. */
+const WAIT_BEHIND_WALL = 0.45;
+const LIMB_PUSH_TIME = 0.28;
+const PIVOT_BACK_TIME = 0.22;
+
+type ThreeSprings = readonly [CriticallyDampedSpring, CriticallyDampedSpring, CriticallyDampedSpring];
+const threeSprings = (): ThreeSprings => [new CriticallyDampedSpring(0), new CriticallyDampedSpring(0), new CriticallyDampedSpring(0)];
+/** Replaces `offset` by where the springs are on their way to it. */
+function glide(springs: ThreeSprings, offset: Vector3, smoothTime: number, dt: number): void {
+  offset.set(springs[0].step(offset.x, smoothTime, dt), springs[1].step(offset.y, smoothTime, dt), springs[2].step(offset.z, smoothTime, dt));
+}
+
 const LIMB_BONES = ['footL', 'footR', 'handL', 'handR'] as const;
 
 export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig {
@@ -164,6 +176,11 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   };
   let limbPosPrimed = false;
   let throughTime = 0;
+  /** How long a wall or a hill has been between the lens and the Ringer. */
+  let coveredTime = 0;
+  /** A limb that comes over the lens moves it aside, but not in one frame: meanwhile the stone at the lens is glass. */
+  const limbPush = threeSprings();
+  const pivotBack = threeSprings();
   let seeThrough = 0;
 
   // Pre-allocated vectors & scratch objects (zero per-frame allocations)
@@ -184,6 +201,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   // Away from the rock under the climber, filtered, and how far the pivot is moved that way so that it never sits inside the wall.
   const outward = new Vector3(0, 0, 1);
   const pivotLift = new Vector3();
+  const clearPivot = new Vector3();
   const pivotHit: SurfaceHit = { point: new Vector3(), normal: new Vector3(), distance: 0, material: 'stone', grip: 0, frame: null };
   const liftGoal = new Vector3();
 
@@ -283,7 +301,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     camRight.set(Math.cos(renderYaw), 0, -Math.sin(renderYaw));
     resolvedPos.copy(pivot).addScaledVector(camBack, BASE_DIST_FOOT).addScaledVector(camRight, 0.34);
     occlusion.resolvePenetration(world, resolvedPos, pivot);
-    prevResolvedPos.copy(resolvedPos);
+    prevResolvedPos.copy(resolvedPos); coveredTime = 0; for (const spring of [...limbPush, ...pivotBack]) spring.reset(0);
     camVelocity.set(0, 0, 0);
 
     camera.position.copy(resolvedPos);
@@ -413,15 +431,17 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       pivotY.step(targetPivotY, vertSmooth, dt),
       pivotZ.step(targetPivotZ + leadZ, horizSmooth, dt),
     );
-    // On real rock the spring can carry the pivot through a boss or a root. Everything below looks from the pivot, so it stays on the climber's side of the stone.
+    // On real rock the spring can carry the pivot through a boss or a root. It is brought back to the climber's side of the stone, but the view does not jump there.
+    clearPivot.copy(pivot);
     if (onCreature) {
       liftGoal.copy(player.renderPosition).addScaledVector(player.up, 0.9);
       if (player.support) liftGoal.addScaledVector(player.support.normal, 0.12);
       toPlayer.copy(pivot).sub(liftGoal); const reach = toPlayer.length();
       if (reach > 0.05 && world.raycast(liftGoal, toPlayer.multiplyScalar(1 / reach), reach + 0.2, pivotHit)) {
-        pivot.copy(liftGoal).addScaledVector(toPlayer, Math.max(0, Math.min(reach, pivotHit.distance - 0.2)));
+        clearPivot.copy(liftGoal).addScaledVector(toPlayer, Math.max(0, Math.min(reach, pivotHit.distance - 0.2)));
       }
     }
+    glide(pivotBack, liftGoal.copy(clearPivot).sub(pivot), PIVOT_BACK_TIME, dt); pivot.add(liftGoal);
 
     // --- 3. Auto-Help (strictly after 1.6 s idle, never fights mouse, backpedaling, or small strafes) ---
     const activeDevice = getDevice ? getDevice() : 'gamepad';
@@ -757,9 +777,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       }
     }
 
-    // Asymmetric occlusion distance spring:
-    // - Static walls/terrain: pull in VERY fast, ease out slowly!
-    // - Moving creature limbs: rely primarily on fade list + gentle speed-capped pull-in (no 12 m/s snap!).
+    // Nearer quickly, farther slowly. Only a wall that stays before the Ringer, or one the lens would end up in, is worth a cut.
     let targetSafeDist = occ.safeStaticDistance;
     if (occ.safeMovingDistance < targetSafeDist) {
       targetSafeDist = Math.min(targetSafeDist, Math.max(occ.safeMovingDistance, occDistSpring.value - 6.5 * dt));
@@ -769,28 +787,27 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     let reach = effectiveDesiredDist, buried = false;
     if (onCreature || occ.occludingFrameIds.length > 0) {
       const beyond = occ.safeStaticDistance < effectiveDesiredDist - 0.01 ? occ.safeStaticDistance : effectiveDesiredDist + 4;
-      const open = occlusion.openDistance(world, pivot, camBack, targetSafeDist, beyond);
+      const open = occlusion.openDistance(world, clearPivot, camBack, targetSafeDist, beyond);
       if (Math.abs(open - targetSafeDist) > 0.01) { targetSafeDist = open; reach = Math.max(reach, open); buried = true; }
     }
     reach = Math.max(reach, Math.min(occDistSpring.value, effectiveDesiredDist + 4));
 
-    if (buried) occDistSpring.step(targetSafeDist, 0.11, dt);
-    else if (targetSafeDist < occDistSpring.value) {
-      const pullTime = occ.safeStaticDistance < occDistSpring.value ? 0.03 : 0.16;
-      occDistSpring.step(targetSafeDist, pullTime, dt);
-      if (occDistSpring.value > occ.safeStaticDistance) {
-        occDistSpring.value = occ.safeStaticDistance;
-        occDistSpring.velocity = Math.min(0, occDistSpring.velocity);
-      }
-    } else {
-      occDistSpring.step(targetSafeDist, 0.52, dt);
-    }
+    const before = Math.min(occDistSpring.value, reach), covered = occ.coveredFrom < before;
+    coveredTime = covered ? coveredTime + dt : 0;
+    if (covered) {
+      // From the open air behind a pillar or a crest the view is often clear again in a moment.
+      const waits = coveredTime < WAIT_BEHIND_WALL && occlusion.openBehindWall(world, liftGoal.copy(pivot).addScaledVector(camBack, before), pivot) < before - occlusion.clearRadius;
+      if (waits) occDistSpring.reset(before); else occDistSpring.reset(Math.min(targetSafeDist, occ.coveredFrom));
+    } else if (buried) occDistSpring.step(targetSafeDist, 0.2, dt);
+    else occDistSpring.step(targetSafeDist, targetSafeDist < occDistSpring.value ? 0.22 : 0.52, dt);
 
     const actualDist = clamp(occDistSpring.value, occlusion.minDistance, reach);
     resolvedPos.copy(pivot).addScaledVector(camBack, actualDist);
+    occlusion.resolvePenetration(world, resolvedPos, pivot, false);
 
-    // Final penetration guarantee (terrain + static meshes + moving 12 m/s creature colliders)
-    occlusion.resolvePenetration(world, resolvedPos, pivot);
+    liftGoal.copy(resolvedPos); occlusion.resolvePenetration(world, liftGoal, pivot); liftGoal.sub(resolvedPos);
+    glide(limbPush, liftGoal, LIMB_PUSH_TIME, dt); resolvedPos.add(liftGoal);
+    occlusion.resolvePenetration(world, resolvedPos, pivot, false);
 
     // A limb that only sweeps past gets the small window; one that hides both chest and head and stays is taken away.
     const through = (onCreature || occ.occludingFrameIds.length > 0) &&
@@ -823,7 +840,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     }
 
     // Re-verify penetration after tiny bounce offset (cheap early-out if clear)
-    occlusion.resolvePenetration(world, resolvedPos, pivot);
+    occlusion.resolvePenetration(world, resolvedPos, pivot, false);
 
     // Apply final camera transform
     camera.position.copy(resolvedPos);

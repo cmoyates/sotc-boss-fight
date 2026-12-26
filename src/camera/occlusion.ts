@@ -14,6 +14,8 @@ export interface ProbeDebug {
 export interface OcclusionResult {
   /** Safe unobstructed distance along the sightline (considering static & terrain). */
   safeStaticDistance: number;
+  /** The same for the line from the climber to the lens alone: what is nearer than the lens here hides the climber. */
+  coveredFrom: number;
   /** Safe distance if moving colliders also constrain the sightline. */
   safeMovingDistance: number;
   /** Suggested yaw nudge (radians) to slide around a nearby obstacle. */
@@ -81,6 +83,7 @@ export class OcclusionSolver {
 
   readonly result: OcclusionResult = {
     safeStaticDistance: 5,
+    coveredFrom: Infinity,
     safeMovingDistance: 5,
     nudgeYaw: 0,
     nudgePitch: 0,
@@ -115,6 +118,7 @@ export class OcclusionSolver {
     const res = this.result;
     res.occludingFrameIds.length = 0;
     res.predictiveWarning = false;
+    res.coveredFrom = Infinity;
 
     this.dir.copy(desiredPos).sub(pivot);
     const desiredDist = this.dir.length();
@@ -212,6 +216,7 @@ export class OcclusionSolver {
 
     // 1. Center sightline whisker
     castWhisker(0, 0, 0, 0, false, this.surfaceMargin);
+    if (this.probes[0]!.status === 'static') res.coveredFrom = safeStatic;
 
     // 2. Sphere-like peripheral ring (tighter near pivot, full camera clearance radius at camera end)
     const pivotR = this.clearRadius * 0.42;
@@ -299,6 +304,17 @@ export class OcclusionSolver {
     return world.raycast(lens, this.probeDir.normalize(), reach, this.hit) && this.hit.frame !== null;
   }
 
+  /** How far from `pivot` the open air begins again behind the wall or hill that hides it from `lens`. Infinity if the lens is in the stone itself. */
+  openBehindWall(world: PhysicsWorld, lens: Vector3, pivot: Vector3): number {
+    this.probeDir.copy(pivot).sub(lens); const reach = this.probeDir.length(); this.probeDir.normalize(); let gone = 0;
+    for (let k = 0; k < 4 && gone < reach; k++) {
+      this.probeOrigin.copy(lens).addScaledVector(this.probeDir, gone);
+      if (!world.raycast(this.probeOrigin, this.probeDir, reach - gone, this.hit)) return Infinity; // faces are one-sided: from within there is nothing to meet
+      gone += this.hit.distance; if (!this.hit.frame) return reach - gone; gone += 0.04;
+    }
+    return Infinity;
+  }
+
   private readonly enters: number[] = [];
   private readonly leaves: number[] = [];
 
@@ -339,14 +355,14 @@ export class OcclusionSolver {
   }
 
   /**
-   * Final hard penetration guarantee: iteratively projects `pos` out of every intersecting
-   * static collider, moving creature collider, and terrain surface so the camera NEVER enters geometry.
-   * Returns true if any depenetration occurred.
+   * Final hard penetration guarantee: iteratively projects `pos` out of every intersecting static collider and the terrain,
+   * and with `limbs` out of the moving creature as well. Returns true if any depenetration occurred.
    */
   resolvePenetration(
     world: PhysicsWorld,
     pos: Vector3,
     pivot: Vector3,
+    limbs = true,
     radius = this.clearRadius,
   ): boolean {
     let adjusted = false;
@@ -370,7 +386,7 @@ export class OcclusionSolver {
         let deepest = 0;
         for (let i = 0; i < contacts.count; i++) {
           const hit = contacts.hits[i]!;
-          if (hit.distance < 0) {
+          if (hit.distance < 0 && (limbs || !hit.frame)) {
             const pen = -hit.distance + 0.015;
             this.pushAccum.addScaledVector(hit.normal, pen);
             if (pen > deepest) deepest = pen;
@@ -399,19 +415,23 @@ export class OcclusionSolver {
     }
 
     // Still enclosed, for instance between two closing limbs: take the farthest free spot on the way in to the climber, not a leap to their shoulder.
-    const check = world.sphereContacts(pos, radius * 0.85, 0.01);
-    if (check.count > 0 && check.hits[0]!.distance < -0.02) {
+    if (this.deepest(world, pos, radius * 0.85, limbs) < -0.02) {
       this.probeOrigin.copy(pos);
       for (let k = 1; k <= 14; k++) {
         pos.lerpVectors(this.probeOrigin, pivot, k / 16);
         const g = Math.max(world.terrainHeight(pos.x, pos.z), world.waterHeight(pos.x, pos.z));
         if (Number.isFinite(g) && pos.y < g + minGroundClearance) pos.y = g + minGroundClearance;
-        const c2 = world.sphereContacts(pos, radius * 0.85, 0.01);
-        if (c2.count === 0 || c2.hits[0]!.distance >= -0.01) break;
+        if (this.deepest(world, pos, radius * 0.85, limbs) >= -0.01) break;
       }
       adjusted = true;
     }
 
     return adjusted;
+  }
+
+  private deepest(world: PhysicsWorld, pos: Vector3, radius: number, limbs: boolean): number {
+    const contacts = world.sphereContacts(pos, radius, 0.01); let deepest = 0;
+    for (let i = 0; i < contacts.count; i++) { const hit = contacts.hits[i]!; if (limbs || !hit.frame) deepest = Math.min(deepest, hit.distance); }
+    return deepest;
   }
 }
