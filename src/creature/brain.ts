@@ -87,7 +87,7 @@ export class Brain {
     if (violent.has(from)) this.recovery = 6 + (1 - view.distress) * 6;
     view.mood = to;
     this.elapsed = 0;
-    this.anticipation = 1.45 - 0.4 * view.distress;
+    this.anticipation = violent.has(to) ? 1.5 - 0.15 * view.distress : 1.45 - 0.4 * view.distress;
     this.location = senses.touch;
     this.side = this.location.endsWith('L') ? 'L' : this.location.endsWith('R') ? 'R' :
       heading.subVectors(senses.memory, gait.centre).dot(gait.lateral) > 0 ? 'L' : 'R';
@@ -237,7 +237,7 @@ export class Brain {
     }
     const mood = view.mood;
     this.death = mood === 'dead' ? 1 : smooth(this.dying / 25);
-    this.windup = violent.has(mood) ? smooth(this.elapsed / this.anticipation) *
+    this.windup = violent.has(mood) ? smooth(this.elapsed / 0.61) *
       (1 - smooth((this.elapsed - this.anticipation) / 0.85)) : 0;
     this.action = smooth((this.elapsed - this.anticipation) / 1.5) *
       (this.forced ? 1 : smooth((durations[mood] - this.elapsed) / 2.4));

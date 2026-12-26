@@ -44,6 +44,8 @@ export class Body {
   readonly roll = new Spring();
   readonly bob = new Spring();
   readonly strain = new Spring();
+  readonly preload = new Spring();
+  readonly countershift = new Spring();
   readonly turn = new Spring();
   readonly flinches = { knee: new Flinch(), shoulder: new Flinch(), tongue: new Flinch(), crown: new Flinch() };
   private collapsed = false;
@@ -105,17 +107,24 @@ export class Body {
     const brace = (drag + (drawn.knee || drawn.shoulder ? 0.24 : 0)) * (1 - scrape);
     const curious = mood === 'curious' ? 1.94 : final ? 1.15 + death * 0.28 : 0.42;
     const reach = mood === 'brush' ? clamp((33 - brain.target.y + centre.y) / 42) * action : 0;
+    // The wind-up travels through the pelvis even when neither shoulder is
+    // visible. Sink onto the supporting leg, then hold before releasing.
     const anticipation = brain.windup;
+    const preload = this.preload.update(anticipation, dt, 6.4, 0.96, 8);
+    const away = brain.side === 'L' ? -1 : 1;
+    const stagger = mood === 'stagger' ? smooth(gait.recovery / 1.8) : 0;
+    const weight = mood === 'stomp' ? 1.65 : mood === 'shake' ? 0.32 : 0.85;
+    const shift = this.countershift.update(away * weight * anticipation, dt, 6.4, 0.96, 11);
     const idleBow = mood === 'dormant' ? 0.49 : mood === 'watchMoon' ? -0.21 : mood === 'wary' ? 0.14 : 0;
-    const incline = (idleBow * action + brace + 0.89 * drink + reach - scrape * 0.39 + toll + anticipation * 0.12) * (1 - knee) +
+    const incline = (idleBow * action + brace + 0.89 * drink + reach - scrape * 0.39 + toll + anticipation * (mood === 'scrape' ? -0.15 : 0.12) + stagger * 0.36) * (1 - knee) +
       curious * knee + 0.013 * breath + pain * 0.05;
     const bow = this.bow.update(incline, dt, 2.9, 1, 0.75);
-    const lean = this.tilt.update(transfer * 0.033 + gait.lean.dot(lateral) * 0.04 - strain * 0.036 +
+    const lean = this.tilt.update(transfer * 0.033 + gait.lean.dot(lateral) * (0.04 + stagger * 0.18) - strain * 0.036 +
       (drawn.shoulder ? 0.24 : drawn.knee ? 0.18 : 0) * (1 - knee), dt, 3.7);
     const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);
     const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24, dt, 3.6);
     const stepBob = this.bob.update(0.58 * transfer ** 2 - (mood === 'dormant' ? 2.3 * action : 0) - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
-      - 0.8 * flinches.knee.value, dt, 5);
+      - 0.8 * flinches.knee.value - 2.8 * stagger, dt, 5, 0.9, 16);
     const compression = shock(age, 0.08, 0.68);
     const sway = (1 - death) * 0.23 * (smooth(1 - Math.abs(time % 11 - 5.5) / 5.5) - 0.5);
     const root = bones.root;
@@ -123,7 +132,7 @@ export class Body {
     root.rotation.copy(basis);
     const pelvis = bones.pelvis;
     pelvis.pose(-0.006 * compression, torsoYaw, hipRoll);
-    pelvis.position.addScaledVector(lateral, sway).addScaledVector(forward, 11.6 * knee);
+    pelvis.position.addScaledVector(lateral, sway + shift).addScaledVector(forward, 11.6 * knee);
     if (knee > 0.001) {
       let pad = 0;
       for (const side of sides) {
@@ -133,7 +142,7 @@ export class Body {
       }
       this.kneeHeight = pad + 16.12;
     } else this.kneeHeight = centre.y + 16.12;
-    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression) * (1 - knee) + this.kneeHeight * knee;
+    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression - preload * 1.15) * (1 - knee) + this.kneeHeight * knee;
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
       const hip = leg.upper.pose().position;

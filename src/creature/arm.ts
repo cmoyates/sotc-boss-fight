@@ -57,10 +57,11 @@ export class Arm {
     goal.y -= slack ? 31.4 : 29.35;
     let pitch = -0.05, curl = 0.23;
     const focus = brain.action;
-    const recovering = clamp(gait.recovery / 1.6);
+    const recovering = clamp(gait.recovery / (mood === 'stagger' ? 0.7 : 1.6));
     if (catching && sign * gait.lean.dot(lateral) <= 0 && !slack) {
-      goal.addScaledVector(lateral, sign * 20 * recovering);
-      goal.y += 22 * recovering;
+      goal.addScaledVector(lateral, sign * 27 * recovering);
+      goal.y += (mood === 'stagger' ? 41 : 22) * recovering;
+      pitch = mood === 'stagger' ? -1.28 * recovering : pitch;
     }
     if (brace || slack) {
       action.copy(shoulder).addScaledVector(lateral, sign * 10).addScaledVector(forward, knee > 0.15 ? 13 : 6);
@@ -111,8 +112,9 @@ export class Arm {
       goal.addScaledVector(forward, -15 * focus).addScaledVector(lateral, sign * 4 * focus);
       goal.y += 7 * focus;
     } else if (mood === 'stomp' && !affected) {
-      goal.addScaledVector(lateral, sign * 12 * focus);
-      goal.y += 13 * focus;
+      goal.addScaledVector(lateral, sign * 4 * focus).addScaledVector(forward, 12 * focus);
+      goal.y += 10 * focus;
+      pitch = -1.35 * focus;
     } else if (mood === 'scrape' && !slack) {
       goal.addScaledVector(forward, 16 * focus);
       goal.y += (side === 'R' ? 14 : 7) * focus;
