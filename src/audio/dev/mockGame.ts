@@ -2,6 +2,7 @@
 import { Matrix4, Object3D, Vector3 } from 'three';
 import type { AudioState, CreatureView, EventBus, GameStage, MovingFrame, PlayerView, SurfaceMaterial } from '../../contracts';
 import { BONES } from '../../creature/anatomy';
+import { World } from '../../physics/world';
 
 export interface Dials {
   distance: number; bearing: number; playerSpeed: number; height: number; stamina: number; strain: number;
@@ -55,7 +56,7 @@ export class MockGame {
     };
     this.state = {
       dt: 0, time: 0, listenerPosition: zero(), listenerForward: new Vector3(0, 0, -1), listenerUp: new Vector3(0, 1, 0), player: this.player,
-      creature: this.creature, stage: 'arrival', wind: 0.6, grassNearby: 0, waterNearby: 0, paused: false,
+      creature: this.creature, stage: 'arrival', wind: 0.6, grassNearby: 0, waterNearby: 0, world: new World(), paused: false,
     };
   }
 
