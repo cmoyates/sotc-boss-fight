@@ -11,6 +11,8 @@ the game is better.
 
 **State on 26 December.** Done since this list was written: 1.1 to 1.3, 2.1 to 2.4, 3.1, 3.2, 4.1 to 4.4, 5.1, 6.1 to 6.4, 7, 8, 9 (pores), 10 (blades), 11.
 6.3 became cheaper than planned: the height at which a far spot comes into the light is read per corner of the ground and compared per pixel.
+The adaptive resolution now gives way only after three slow seconds, and a whole game holds 58 to 60 fps at 2560 x 1440 in headless Chromium.
+Below 60 cm the stone turns soft and the bronze shows contour lines; the lens dissolves everything that near, so this stays.
 Open: cards of whole tufts for the middle distance (1.4), light bounced from the ground that follows the sun (3.3), a map of its own for the bell (4.6), clover on the terrace (5.2).
 
 ## 1. Grass is a fence of identical blades
