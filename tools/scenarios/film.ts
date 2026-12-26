@@ -12,7 +12,7 @@ export default async ({ page, record, out }: CaptureContext) => {
   await page.evaluate(() => { (window as any).__toll.game.leaving = true; }); // the page stays when the game is over
   const play = (span: number) => page.evaluate(([span, step]) => {
     const { game, frame } = (window as any).__toll, { encounter } = game, { pipeline } = game.stage, drawing = pipeline.render;
-    pipeline.render = () => pipeline.scene.updateMatrixWorld();
+    pipeline.render = (_camera: unknown, dt: number) => { pipeline.scene.updateMatrixWorld(); pipeline.sky.update(dt); }; // the clouds go on, or the light would jump where the film begins
     for (let i = 0; i < Math.round(span! / step!) && !encounter.finished; i++) frame(step);
     pipeline.render = drawing; const { position, mode } = game.player.view;
     return { finished: encounter.finished as boolean, text: `${game.time.toFixed(1)}s ${encounter.stage} ${encounter.stageTime.toFixed(0)}s ${mode} at ${position.toArray().map((n: number) => n.toFixed(2))}` };
