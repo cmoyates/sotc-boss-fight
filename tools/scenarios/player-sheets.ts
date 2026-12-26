@@ -50,6 +50,7 @@ export default async ({ page, out }: CaptureContext) => {
     const url = await page.evaluate(({ clip, skeleton, name }) => {
       const t = (window as any).__toll, size = 420, crop = 420, canvas = document.querySelector('canvas')!;
       const total = clip.frames ?? 16, columns = clip.columns ?? 8, sheet = document.createElement('canvas'); sheet.width = columns * size * 0.62; sheet.height = Math.ceil(total / columns) * size * 0.85; const g = sheet.getContext('2d')!, w = sheet.width / columns, h = size * 0.85;
+      t.courseSettings.limbSwing = 0.2; // a limb that can be caught from standing below it
       t.station(clip.at, clip.yaw); t.setDriver(clip.drive, clip.yaw ?? 0);
       const giant = new t.Vector3(6, 46, -16); t.player.setCreature(name === 'awe' ? { headPosition: giant.add(t.player.view.position) } : null); t.overlay.object.visible = skeleton;
       t.setFraming({ angle: clip.angle ?? 90, distance: clip.distance ?? 5, height: clip.height ?? 0.8, pitch: clip.pitch ?? 4, relative: clip.relative, fov: 24, lock: clip.lock });

@@ -691,7 +691,7 @@ export class PlayerAnimator {
     this.centre.copy(this.renderPosition).addScaledVector(up, this.pelvisHeight.value + (mode === 'ground' ? STANDING_LIFT : 0));
     if (mode === 'ground' || mode === 'swim') this.centre.addScaledVector(WORLD_UP, this.bounce() - this.squash.value * 0.92);
 
-    const stepping = mode === 'ground' && !this.striding ? (this.feet[0].stepping ? -1 : 0) + (this.feet[1].stepping ? 1 : 0) : 0;
+    const stepping = (mode === 'ground' && !this.striding) || mode === 'climb' ? (this.feet[0].stepping ? -1 : 0) + (this.feet[1].stepping ? 1 : 0) : 0;
     this.weightShift.step(stepping * 0.05, 2.6, 1, dt);
     if (Math.abs(this.weightShift.value) > 1e-4) this.centre.addScaledVector(this.sideways(a1), this.weightShift.value);
     if (mode === 'climb') this.centre.addScaledVector(up, -0.06 * c.strain).addScaledVector(facing, -0.05 * c.strain);

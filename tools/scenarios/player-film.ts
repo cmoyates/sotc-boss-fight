@@ -27,6 +27,7 @@ const REELS: Record<string, Take[]> = {
     { name: 'traverse', at: 'climb-wall', drive: '{moveY:t<1.2?1:0,moveX:t<1.2?0:1,grip:true}', from: 1.4, seconds: 2.6, angle: 12, distance: 5.4, height: 1, pitch: 6 },
     { name: 'braced against shaking', at: 'climb-wall', drive: '{moveY:t<1.4?1:0,grip:true}', from: 1.2, seconds: 3.4, angle: 50, distance: 5.2, height: 1, pitch: 6, act: 'braced' },
     { name: 'rest on moss', at: 'climb-wall', drive: '{moveY:t<1.4?1:0,grip:true}', from: 1.2, seconds: 7.4, angle: 30, distance: 5, height: 1.1, pitch: 4, act: 'rest' },
+    { name: 'under a roof', at: 'climb-wall', drive: '{moveY:t<7.2?1:-1,grip:true}', from: 5.6, seconds: 5, angle: 75, distance: 6, height: 1, pitch: -4 },
     { name: 'along a moving limb', at: 'limb', drive: '{moveY:1,grip:true,jump:t>.3&&t<.6}', from: 0.6, seconds: 5, angle: -130, distance: 7, height: 0.9 },
     { name: 'draw', at: 'stay', drive: '{moveY:t<1.3||t>2?1:0,grip:t>.6}', from: 1, seconds: 5, angle: 60, distance: 5.4, height: 0.9 },
     { name: 'fall', at: 'drop-20', drive: '{moveY:t<.8?1:0}', from: 0.5, seconds: 4.6, ...side },
@@ -38,7 +39,7 @@ export default async ({ page, record, out }: CaptureContext) => {
   for (const [i, take] of takes.entries()) {
     await page.evaluate((take) => {
       const t = (window as any).__toll, body = t.player.controller, feel = Object.getPrototypeOf(body).feelShake;
-      t.station(take.at); t.setDriver(take.drive, 0); t.setFraming({ angle: take.angle, distance: take.distance, height: take.height ?? 0.9, pitch: take.pitch ?? 4, fov: 26 });
+      t.courseSettings.limbSwing = 0.2; t.station(take.at); t.setDriver(take.drive, 0); t.setFraming({ angle: take.angle, distance: take.distance, height: take.height ?? 0.9, pitch: take.pitch ?? 4, fov: 26 });
       // The playground's wall stands still: what a shaking or mossy one would tell the body is put in by hand.
       const plain = (t.plainFrame ??= t.frame); let time = 0, shoved = false; delete body.feelShake;
       if (take.act === 'braced') body.feelShake = (dt: number, load: number) => { const on = time > 1.9 && time < 3.6 ? 15 : 0; body.frameAcceleration.set(on * Math.sin(time * 7), 0, 0); feel.call(body, dt, Math.max(load, on)); };

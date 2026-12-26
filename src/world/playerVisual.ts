@@ -33,7 +33,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   keepOutOfLens(world);
   vec2 threads = vUv * 520.0; float fade = weaveFade(threads), cloth = weave(threads); vec4 worn = texture(uDetail, vUv * 1.3), fine = texture(uDetail, vUv * 6.0);
   s.albedo = vColor * vec3(0.66, 0.46, 0.44) * (0.70 + 0.46 * worn.b) * mix(1.0, 0.60 + 0.50 * cloth, fade); s.albedo = mix(s.albedo, s.albedo * vec3(0.75, 0.62, 0.55), smoothstep(0.55, 0.8, worn.a) * 0.5);
-  s.roughness = 0.92; s.sheen = 0.5; s.wrap = 0.08; s.translucency = 0.6; s.transmission = vec3(0.62, 0.062, 0.016) * (0.7 + 0.5 * worn.b);
+  s.roughness = 0.92; s.sheen = 0.5; s.wrap = 0.08; s.translucency = 0.42; s.transmission = vec3(0.34, 0.03, 0.009) * (0.7 + 0.5 * worn.b);
   s.normal = normalize(s.normal + (fine.rgr - 0.5) * 0.22);
 }`;
 const METAL = /* glsl */ `${WEAVE}
