@@ -27,6 +27,8 @@ const ARM = SIDES.map((s) => ({ clavicle: B[`clavicle${s}`], upper: B[`upperArm$
 
 /** Fastest swing of the hook about its ring, radians per second. */
 const SHAFT_TURN = 4.5;
+/** Where left and right hand hold the shaft. */
+const KEY_HANDS = [-0.36, -0.12] as const;
 const a0 = new Vector3(), a1 = new Vector3(), a2 = new Vector3(), a3 = new Vector3(), a4 = new Vector3(), a5 = new Vector3(), a6 = new Vector3(), lateralScratch = new Vector3(), toesScratch = new Vector3();
 const q0 = new Quaternion(), q1 = new Quaternion(), q2b = new Quaternion();
 /** Fastest turn of the whole body while it holds on, radians per second. */
@@ -1404,7 +1406,7 @@ export class PlayerAnimator {
     if (this.lastMode !== 'draw') this.onKey = 0; this.onKey = lerp(this.onKey, 1, approach(12, dt));
     for (const s of [0, 1] as const) {
       const sign = s ? -1 : 1, hand = this.hands[s]; hand.planted = true; hand.seen = true; hand.stepping = false;
-      a1.set(0, s ? -0.12 : -0.36, 0).applyQuaternion(this.gripRotation).add(this.gripPosition);
+      a1.set(0, KEY_HANDS[s], 0).applyQuaternion(this.gripRotation).add(this.gripPosition);
       hand.target.copy(a1);
       fingersA.copy(across).multiplyScalar(-sign); // knuckles across the shaft
       a2.set(0, 1, 0).applyQuaternion(this.gripRotation); basisUp.crossVectors(fingersA, a2).normalize(); if (basisUp.dot(this.renderUp) < 0) basisUp.multiplyScalar(-1);
@@ -1441,6 +1443,16 @@ export class PlayerAnimator {
     basisZ.crossVectors(basisX, basisY);
     this.gripRotation.setFromRotationMatrix(a7.makeBasis(basisX, basisY, basisZ));
     this.gripPosition.set(-0.07, -0.57, 0).applyQuaternion(this.gripRotation).add(this.grip);
+    // Until the body has arrived the key is in the raised hands, not on the stay: they carry the hook up to it.
+    const arriving = 1 - smoothstep(0.6, 0.9, this.body.modeTime); if (arriving <= 0) return;
+    for (let round = 0; round < 3; round++) {
+      let missing = 0;
+      for (const s of [0, 1] as const) {
+        a1.set(0, KEY_HANDS[s], 0).applyQuaternion(this.gripRotation).add(this.gripPosition); a3.copy(this.rig.position[ARM[s]!.upper]!).sub(a1);
+        const short = a3.length() - ARM_REACH * 0.93; if (short > missing) { missing = short; a5.copy(a3).normalize(); }
+      }
+      if (missing <= 0) break; this.gripPosition.addScaledVector(a5, missing * arriving);
+    }
   }
   /** The key rides on the back and swings into the hands to draw a stay. */
   private placeKey(dt: number): void {

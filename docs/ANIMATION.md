@@ -75,5 +75,6 @@ hand held while the body goes over, no drawn drift from the simulated body, and 
   cases.
 - **Over things**: a vault's movement comes from its path alone, so nothing adds the body's own speed on top. Low walls taken at a run are
   hurdled (`HURDLE_*`): the leading leg goes over, the trailing one follows, no hand down. Slower or higher, a hand takes the edge.
-- **Key**: it hangs across the back and turns about its ring so that the shaft passes the hood on the right, however the head turns.
+- **Key**: it hangs across the back and turns about its ring so that the shaft passes the hood on the right, however the head turns. On the way to a
+  stay both hands already hold it and carry the hook up; it is on the stay when the body has arrived.
 - **Run**: the body is upright, arms swing from the shoulder with soft elbows, and the crouch spring takes every landing.
