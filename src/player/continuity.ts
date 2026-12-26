@@ -28,12 +28,17 @@ export class LimbMemory {
   constructor(readonly bones: LimbBones) {}
 
   remember(rig: Rig, dt: number): void {
-    const { root, middle, end, held } = this.bones, hips = rig.position[B.hips]!;
+    const { end } = this.bones, hips = rig.position[B.hips]!;
     line.copy(rig.position[end]!).sub(hips); if (this.known && dt > 1e-5) this.velocity.copy(line).sub(this.end).divideScalar(dt); this.end.copy(line);
+    this.rememberDrawn(rig);
+    this.known = true;
+  }
+  /** Updates the drawn hand/foot transform and bend direction after clearance pushes, without feeding those pushes back into `smooth`. */
+  rememberDrawn(rig: Rig): void {
+    const { root, middle, end, held } = this.bones, hips = rig.position[B.hips]!;
     this.held.copy(rig.position[held]!).sub(hips); this.heldRotation.copy(rig.rotation[held]!);
     line.copy(rig.position[end]!).sub(rig.position[root]!).normalize(); swing.copy(rig.position[middle]!).sub(rig.position[root]!); flatten(swing, line);
     if (swing.lengthSq() > 1e-4) this.bend.copy(swing).normalize().applyQuaternion(parent.copy(rig.rotation[BONE_PARENT[root]!]!).invert()); // a straight limb keeps the direction it had
-    this.known = true;
   }
   forget(): void { this.known = false; this.owned = false; this.velocity.set(0, 0, 0); this.carry.reset(swing.set(0, 0, 0)); }
 

@@ -878,9 +878,13 @@ export class PlayerAnimator {
           rig.rotation[end]!.copy(q2b); a5.sub(joint).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
         }
       }
-      if (planner.limbs[i]!.state === Hold.Free && near) this.keepLimbOut(i, dt, (i < 2 ? this.hands[i]! : this.feet[i - 2]!).braced && (i < 2 ? this.hands[i]! : this.feet[i - 2]!).weight > 0.95);
-      else { this.pushedOut[i]!.end.set(0, 0, 0); this.pushedOut[i]!.joint.set(0, 0, 0); }
       drawn.owned = owned; drawn.remember(rig, dt);
+      const holdingKey = mode === 'draw' && i < 2;
+      if (planner.limbs[i]!.state === Hold.Free && near) {
+        const limb = i < 2 ? this.hands[i]! : this.feet[i - 2]!;
+        this.keepLimbOut(i, dt, holdingKey || (limb.braced && limb.weight > 0.95));
+        drawn.rememberDrawn(rig);
+      } else { this.pushedOut[i]!.end.set(0, 0, 0); this.pushedOut[i]!.joint.set(0, 0, 0); }
     }
   }
   private readonly pushedOut = [0, 1, 2, 3].map(() => ({ end: new Vector3(), joint: new Vector3() }));
@@ -897,7 +901,16 @@ export class PlayerAnimator {
     const pushed = this.pushedOut[i]!; for (const [now, wanted] of [[pushed.end, a5], [pushed.joint, a4]] as const) { wanted.sub(now); const way = wanted.length(), most = PUSH_OUT_SPEED * dt; if (way > most) wanted.multiplyScalar(most / way); now.add(wanted); }
     if (pushed.end.lengthSq() < 1e-8 && pushed.joint.lengthSq() < 1e-8) return;
     a6.copy(pushed.end); a4.copy(pushed.joint);
-    a5.copy(rig.position[end]!); a6.add(a5); q2b.copy(rig.rotation[end]!); a4.multiplyScalar(2.5).add(rig.position[middle]!).sub(rig.position[root]!);
+    a5.copy(rig.position[end]!); a6.add(a5); q2b.copy(rig.rotation[end]!);
+    // A knee pressed head-on against a wall opens out to its side (never into rock on that side) rather than trying to bend backwards through the leg.
+    const pushJoint = a4.length();
+    a2.copy(rig.position[middle]!).sub(rig.position[root]!);
+    const headOn = foot && pushJoint > 1e-4 ? -a4.dot(a2) / Math.max(a2.length(), 1e-4) : 0;
+    const out = this.sideways(a1).multiplyScalar(i === 2 ? 1 : -1);
+    const openSide = headOn > 0 && a4.dot(out) >= -0.25 * pushJoint ? headOn * 3.5 : 0;
+    a4.multiplyScalar(2.5).add(a2);
+    if (openSide > 0) a4.addScaledVector(out, openSide);
+    this.planner.drawn[i]!.steer(rig, a6, a4, dt);
     solveTwoBone(rig, root, middle, end, foot ? THIGH : UPPER_ARM, foot ? SHIN : FOREARM, a6, a4, !foot, 0.99);
     rig.rotation[end]!.copy(q2b); a5.sub(rig.position[end]!).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
   }
@@ -1408,7 +1421,7 @@ export class PlayerAnimator {
     this.keyFromGrip();
     if (this.lastMode !== 'draw') this.onKey = 0; this.onKey = lerp(this.onKey, 1, approach(12, dt));
     for (const s of [0, 1] as const) {
-      const sign = s ? -1 : 1, hand = this.hands[s]; hand.planted = true; hand.seen = true; hand.stepping = false;
+      const sign = s ? -1 : 1, hand = this.hands[s]; hand.planted = true; hand.seen = true; hand.stepping = false; hand.weight = this.onKey;
       a1.set(0, KEY_HANDS[s], 0).applyQuaternion(this.gripRotation).add(this.gripPosition);
       hand.target.copy(a1);
       fingersA.copy(across).multiplyScalar(-sign); // knuckles across the shaft

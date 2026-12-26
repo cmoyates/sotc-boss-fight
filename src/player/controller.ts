@@ -2005,11 +2005,27 @@ export class PlayerController {
     const stay = this.drawing!;
     this.stayWorld(stay, v1, this.drawAxis);
     const axis = this.drawAxis, effort = this.drawEffort;
-    // Up along the surface; on level ground, the side away from where we face.
-    v3.copy(WORLD_UP); flatten(v3, axis);
-    if (v3.length() < 0.35) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
-    if (v3.lengthSq() < 1e-4) v3.set(1, 0, 0);
-    v3.normalize();
+    // Up along the surface; on level ground, keep the tangent continuous instead of flipping when the stay tilts past vertical.
+    if (keep) {
+      v3.copy(WORLD_UP); flatten(v3, axis);
+      if (v3.length() < 0.35) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
+      if (v3.lengthSq() < 1e-4) { v3.set(1, 0, 0); flatten(v3, axis); }
+      v3.normalize();
+    } else {
+      v3.copy(this.drawUpLocal); if (stay.frame) v3.transformDirection(stay.frame.matrix);
+      flatten(v3, axis);
+      if (v3.lengthSq() < 1e-4) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
+      if (v3.lengthSq() < 1e-4) { v3.set(1, 0, 0); flatten(v3, axis); }
+      v3.normalize();
+      v4.copy(WORLD_UP); flatten(v4, axis);
+      const upness = smoothstep(0.3, 0.7, v4.length());
+      if (upness > 0.01) {
+        v4.normalize();
+        if (v3.dot(v4) < -0.95) v4.addScaledVector(v2.crossVectors(axis, v3), 0.2).normalize();
+        v3.lerp(v4, approach(4 * upness, dt)); flatten(v3, axis).normalize();
+      }
+    }
+    this.drawUpLocal.copy(v3); if (stay.frame) this.drawUpLocal.transformDirection(stay.frame.inverse);
     v2.crossVectors(axis, v3);
     if (keep) { this.drawSide = v0.copy(keep).sub(v1).dot(v2) < 0 ? -1 : 1; this.drawTravel = 0; this.drawFloor = NaN; }
     const flat = smoothstep(0.55, 0.9, axis.y);
@@ -2049,7 +2065,7 @@ export class PlayerController {
     }
     this.position.copy(v5).addScaledVector(this.up, -CENTRE);
   }
-  private drawSide = 1; private drawFloor = NaN;
+  private drawSide = 1; private drawFloor = NaN; private readonly drawUpLocal = new Vector3(0, 1, 0);
   /** Where the body came from, local to the stay's frame, and how far it is on its way to the spike. */
   private readonly drawFrom = new Vector3(); private drawArrivalTime = 0.3; drawArrival = 1;
   /** How far the hook has come with the spike since it was last seated. */
