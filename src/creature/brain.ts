@@ -2,6 +2,8 @@ import { Vector3 } from 'three';
 import type { CreatureMood, CreatureView, EventBus, PlayerView } from '../contracts';
 import { type Drive, type Gait, type Side } from './gait';
 import { clamp, smooth } from './ik';
+import { Resistance, zone } from './resistance';
+import { Offer } from './offer';
 import { inValley, LastWalk } from './shallows';
 import type { Senses } from './senses';
 
@@ -9,8 +11,8 @@ export const circuitDefault: number[][] = [
   [-70, -120], [0, -135], [70, -110], [72, -20], [62, 60], [-10, 88], [-85, 72], [-128, 10], [-100, -60],
 ];
 export const durations: Record<CreatureMood, number> = {
-  dormant: 14, patrol: Infinity, drink: 21, rest: 22, toll: 9, watchMoon: 19, curious: 17, inspect: 12,
-  wary: 8, brush: 10, shake: 6, stomp: 6, scrape: 27, reach: 10, stagger: 4.5, kneel: 19,
+  dormant: 14, patrol: Infinity, drink: 21, rest: 22, toll: 9, watchMoon: 19, curious: 17, inspect: 9,
+  wary: 8, brush: 8, shake: 7, stomp: 7, scrape: 9, reach: 8, stagger: 4.5, kneel: 19,
   shelter: 11, surrender: Infinity, dying: 25, dead: Infinity,
 };
 export const tower = new Vector3(-125, 51, -98);
@@ -21,6 +23,11 @@ const legPattern = /thigh|shin|foot|toes/;
 
 export class Brain {
   readonly drive: Drive;
+  readonly palm = new Offer();
+  readonly resistance = new Resistance();
+  readonly scrapeTarget = new Vector3();
+  get defending() { return violent.has(this.view.mood); }
+  get respite() { return this.recovery; }
   readonly params = { speed: 6, turn: 0, single: false, shuffle: false };
   readonly attention = new Vector3();
   readonly destination = new Vector3();
@@ -84,10 +91,10 @@ export class Brain {
   private enter(to: CreatureMood) {
     const { view, senses, gait } = this;
     const from = view.mood;
-    if (violent.has(from)) this.recovery = 6 + (1 - view.distress) * 6;
+    if (violent.has(from)) this.recovery = 12 + (1 - view.distress) * 10;
     view.mood = to;
     this.elapsed = 0;
-    this.anticipation = violent.has(to) ? 1.5 - 0.15 * view.distress : 1.45 - 0.4 * view.distress;
+    this.anticipation = violent.has(to) ? 2.3 - 0.9 * view.distress : 1.45 - 0.4 * view.distress;
     this.location = senses.touch;
     this.side = this.location.endsWith('L') ? 'L' : this.location.endsWith('R') ? 'R' :
       heading.subVectors(senses.memory, gait.centre).dot(gait.lateral) > 0 ? 'L' : 'R';
@@ -95,6 +102,11 @@ export class Brain {
     // the wrist through the shoulder and makes the elbow reverse in one tick.
     if ((to === 'brush' || to === 'reach') && armPattern.test(this.location))
       this.side = this.side === 'L' ? 'R' : 'L';
+    if (to === 'scrape') {
+      this.scrapeTarget.copy(tower);
+      if (Math.abs(gait.centre.x - 92) < 37 && Math.abs(gait.centre.z) < 88)
+        this.scrapeTarget.set(92, 45, clamp(Math.round(gait.centre.z / 15) * 15, -75, 60));
+    }
     if (to === 'toll') this.sinceToll = 0;
     if (to === 'kneel') this.sinceKneel = 0;
     if (to === 'inspect') this.inspecting = true;
@@ -104,7 +116,7 @@ export class Brain {
     if (from === to) return;
     this.events.emit('creature/mood', { from, to });
     const kind = to === 'curious' ? 'curious' : to === 'dying' ? 'lament' :
-      to === 'stagger' ? 'groan' : to === 'surrender' ? 'sigh' : to === 'shake' ? 'alarm' : null;
+      to === 'stagger' ? 'groan' : to === 'surrender' ? 'sigh' : to === 'shake' ? 'alarm' : violent.has(to) ? (view.distress < 0.35 ? 'curious' : 'groan') : null;
     if (kind) this.events.emit('creature/voice', { kind, position: view.headPosition.clone() });
   }
 
@@ -118,6 +130,19 @@ export class Brain {
   private decide() {
     const { view, senses, gait } = this;
     const { awareness, distress, drawn, mood } = view;
+    const contact = senses.touch && this.quiet <= 0 && this.recovery <= 0 &&
+      !this.defending && this.elapsed > 1.8 && awareness + distress * 0.3 > 0.27;
+    if (contact) {
+      this.trip++;
+      const part = zone(senses.touch);
+      const nearWall = Math.hypot(gait.centre.x - tower.x, gait.centre.z - tower.z) < 35 ||
+        Math.abs(gait.centre.x - 92) < 34 && Math.abs(gait.centre.z) < 82;
+      const response = part === 'leg' ? 'stomp' : part === 'hips' ? 'brush' :
+        part === 'arm' ? (this.inspecting ? 'shake' : 'inspect') :
+        part === 'back' ? (nearWall ? 'scrape' : 'shake') : 'reach';
+      this.enter(response);
+      return;
+    }
     if (mood !== 'patrol' && this.elapsed < durations[mood]) return;
     if (mood !== 'patrol') {
       this.enter('patrol');
@@ -134,18 +159,8 @@ export class Brain {
     if (this.time > this.nextRest && towerDistance < 43 && (!drawn.shoulder || this.quiet <= 0 && this.recovery <= 0)) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
     if (nearWater && this.time > this.nextDrink) this.offer('drink', 0.82);
     if (this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
-    if (this.recovery <= 0 && this.quiet <= 0) {
-      if (!senses.touch) this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
-      else {
-        const aware = awareness + distress * 0.28;
-        if (armPattern.test(senses.touch)) this.offer(this.inspecting ? 'shake' : 'inspect', aware * 1.36);
-        if (legPattern.test(senses.touch)) this.offer('stomp', aware * (this.trip % 2 ? 0.8 : 1.3));
-        if (/yoke|head|neck|spine|chest/.test(senses.touch)) this.offer('reach', aware * 1.15);
-        this.offer('brush', aware);
-        this.offer('shake', distress * (this.trip % 3 ? 0.9 : 1.65));
-        if (drawn.shoulder) this.offer('shelter', this.trip % 3 === 1 ? 1.05 : 0.2);
-      }
-    }
+    if (!senses.touch && this.recovery <= 0 && this.quiet <= 0)
+      this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
     if (this.choice === 'patrol') return;
     this.trip++;
     const chosen = this.choice as CreatureMood;
@@ -236,6 +251,8 @@ export class Brain {
       if (!this.forced) this.decide();
     }
     const mood = view.mood;
+    this.palm.step(dt, this, player);
+    this.resistance.step(dt, this);
     this.death = mood === 'dead' ? 1 : smooth(this.dying / 25);
     this.windup = violent.has(mood) ? smooth(this.elapsed / 0.61) *
       (1 - smooth((this.elapsed - this.anticipation) / 0.85)) : 0;
@@ -266,27 +283,28 @@ export class Brain {
     } else if ((mood === 'stomp' || (mood === 'shake' && legPattern.test(this.location))) &&
         this.elapsed > this.anticipation && gait.stepCount <= this.stampCount) {
       drive.stamp = this.side;
-      drive.kick = mood === 'shake' || view.distress < 0.45;
+      drive.kick = true;
     } else if (mood === 'curious') {
       const distance = Math.hypot(this.target.x - origin.x, this.target.z - origin.z);
       this.steer(this.target.x, this.target.z, distance > 39 ? 3.5 : 0);
     } else if (mood === 'rest' || mood === 'scrape' && this.elapsed >= this.anticipation) {
-      const distance = Math.hypot(tower.x - origin.x, tower.z - origin.z);
+      const wall = mood === 'scrape' ? this.scrapeTarget : tower;
+      const distance = Math.hypot(wall.x - origin.x, wall.z - origin.z);
       // Back into the stone instead of spending the entire respite turning around.
       if (mood === 'scrape') {
-        drive.heading = Math.atan2(origin.x - tower.x, origin.z - tower.z);
-        if (distance > 17 && this.elapsed < 21) drive.speed = -3.5;
+        drive.heading = Math.atan2(origin.x - wall.x, origin.z - wall.z);
+        if (distance > 17 && this.elapsed < 6.5) drive.speed = -3.5;
       } else this.steer(tower.x, tower.z, distance > 30 && this.elapsed < 12 ? 4 : 0);
     }
     this.target.copy(this.forced || mood === 'surrender' ? player.position : senses.memory);
-    if (!this.forced) {
+    if (!this.forced && mood !== 'surrender') {
       this.target.x += (1 - view.awareness) * 3 * Math.sin(this.trip);
       this.target.z += (1 - view.awareness) * 3 * Math.cos(this.trip);
     }
     forwardTarget.copy(origin).addScaledVector(gait.forward, 65);
     forwardTarget.y += 14;
-    if (mood === 'toll' || mood === 'watchMoon' || (mood === 'surrender' && this.elapsed % 18 > 9))
-      forwardTarget.set(190, 326, -925).add(origin);
+    if (mood === 'toll' || mood === 'watchMoon' || (mood === 'surrender' && this.palm.atBell > 1.5))
+      forwardTarget.set(70, 259, -998).add(origin);
     else if (mood === 'inspect') forwardTarget.setFromMatrixPosition(view.boneMatrix('hand' + this.side));
     else if (mood === 'curious' || mood === 'surrender' || mood === 'wary' || violent.has(mood))
       forwardTarget.copy(this.target).addScaledVector(player.up, 1.3);

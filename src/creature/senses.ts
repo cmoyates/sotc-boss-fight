@@ -17,6 +17,8 @@ export class Senses {
   private heard = 0;
   private masked = 0;
   private sampleIn = 0;
+  private contactIn = 0;
+  private anchor = '';
   private noticed = false;
   private first = true;
   private readonly disposeHandlers: (() => void)[];
@@ -75,8 +77,22 @@ export class Senses {
       this.look(player);
       this.sampleIn += 0.1;
     }
+    // The controller releases its floor support while hanging or climbing.
+    // Sample the stone at the hands, including when crossing a bone seam.
     const frame = player.support?.frame;
-    this.touch = frame && BONE_BY_NAME[frame.id] && this.view.frame(frame.id) === frame ? frame.id : '';
+    if (!frame && (player.mode === 'climb' || player.mode === 'hang')) {
+      this.contactIn -= dt;
+      if (this.contactIn <= 0) {
+        this.contactIn = 0.075;
+        guessed.copy(player.position).addScaledVector(player.up, 1.18);
+        const near = this.world.closestSurface(guessed, 1.35, this.hit) && this.hit.frame;
+        this.anchor = near && BONE_BY_NAME[near.id] && this.view.frame(near.id) === near ? near.id : '';
+      }
+    } else {
+      this.contactIn = 0;
+      this.anchor = '';
+    }
+    this.touch = frame && BONE_BY_NAME[frame.id] && this.view.frame(frame.id) === frame ? frame.id : this.anchor;
     let pressure = 0;
     if (this.touch) {
       const sensitivity = /hand|finger|neck|head|thumb/.test(this.touch) ? 1.6 :

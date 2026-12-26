@@ -6,6 +6,7 @@ import { createSettings } from '../ui/settings';
 import { OcclusionSolver, type ProbeDebug } from './occlusion';
 import { PhotoCameraController, type PhotoAuxInput } from './photo';
 import { CameraShake } from './shake';
+import { Standpoint } from './standpoint';
 import {
   clamp,
   CriticallyDampedSpring,
@@ -46,6 +47,10 @@ export interface CameraDebugState {
   underCreature: boolean;
   predictiveWarning: boolean;
   probes: ReadonlyArray<ProbeDebug>;
+  /** 0 when the climber is in plain view, 1 when hidden behind the body. */
+  blocked: number;
+  /** Away from the rock under the climber. */
+  outward: Vector3;
 }
 
 export interface TollCameraRig extends CameraRig {
@@ -72,6 +77,7 @@ const BASE_FOV_VISTA = 44;
 const MAX_FOV_ACTION = 62;
 const MAX_ROLL_RAD = 2.8 * DEG2RAD; // Hard safety cap below 3 deg
 const MAX_AUTO_ANGULAR_RATE = 1.15; // rad/s (~1.1 deg/frame at 60 fps, always well under 2.5 deg)
+const MAX_RESCUE_RATE = 2.3; // rad/s, only while the climber cannot be seen at all
 const MIN_PITCH_RAD = -64 * DEG2RAD;
 const MAX_PITCH_NORMAL_RAD = 72 * DEG2RAD;
 const MAX_PITCH_UNDER_RAD = 85 * DEG2RAD;
@@ -92,6 +98,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
   const occlusion = new OcclusionSolver();
   const shake = new CameraShake();
+  const standpoint = new Standpoint();
   const photo = new PhotoCameraController();
 
   // Separate critically damped springs for horizontal, vertical, distance, FOV, shoulder, look-ahead
@@ -165,8 +172,10 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   const limbVel = new Vector3();
   const toPlayer = new Vector3();
   const euler = new Euler(0, 0, 0, 'YXZ');
-  const prevSupportFrameId: { current: string | null } = { current: null };
-  const climbWallNormal = new Vector3(0, 0, 1);
+  // Away from the rock under the climber, filtered, and how far the pivot is moved that way so that it never sits inside the wall.
+  const outward = new Vector3(0, 0, 1);
+  const pivotLift = new Vector3();
+  const liftGoal = new Vector3();
 
   const debugState: CameraDebugState = {
     pivot,
@@ -185,6 +194,8 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     underCreature: false,
     predictiveWarning: false,
     probes: occlusion.probes,
+    blocked: 0,
+    outward,
   };
 
   // Subscribe to world/creature impact events for physical camera shake
@@ -251,6 +262,9 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     fadedCreatureParts.length = 0;
     limbPosPrimed = false;
     shake.reset();
+    standpoint.reset();
+    outward.set(0, 0, 1);
+    pivotLift.set(0, 0, 0);
 
     // Place camera immediately at starting pose
     const cp = Math.cos(renderPitch);
@@ -287,6 +301,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       player.mode === 'draw' ||
       player.support?.frame != null;
     const isClimbing = player.mode === 'climb' || player.mode === 'hang' || player.mode === 'draw';
+    const airborne = player.mode === 'air' || player.mode === 'tumble' || player.mode === 'vault';
     const isFalling =
       (player.mode === 'air' || player.mode === 'tumble') &&
       (player.velocity.y < -4.2 || player.heightAboveGround > 5.5);
@@ -349,9 +364,19 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     // --- 2. Smoothed Pivot (upper body; inherits creature translation only, NEVER rotation) ---
     // Lower pivot slightly when pitching sharply up under the creature to emphasize towering scale.
     const lowAngleDrop = underFactor * smoothstep(25 * DEG2RAD, 75 * DEG2RAD, orbitPitch) * 0.72;
-    const targetPivotX = player.renderPosition.x;
-    const targetPivotZ = player.renderPosition.z;
-    const targetPivotY = player.renderPosition.y + 1.38 - lowAngleDrop;
+    liftGoal.set(0, 0, 0);
+    if (onCreature || airborne) {
+      if (isClimbing && player.support) liftGoal.copy(player.support.normal);
+      else liftGoal.set(-dxC, 0, -dzC).normalize();
+      outward.lerp(liftGoal, 1 - Math.exp(-3.5 * dt)).normalize();
+      // Against a wall or under an overhang a point straight above the feet can lie inside the rock.
+      if (isClimbing && player.support) liftGoal.copy(player.support.normal).multiplyScalar(0.55).setY(Math.min(0, player.support.normal.y) * 1.1);
+      else liftGoal.set(0, 0, 0);
+    }
+    pivotLift.lerp(liftGoal, 1 - Math.exp(-6 * dt));
+    const targetPivotX = player.renderPosition.x + pivotLift.x;
+    const targetPivotZ = player.renderPosition.z + pivotLift.z;
+    const targetPivotY = player.renderPosition.y + 1.38 - lowAngleDrop + pivotLift.y;
 
     // Velocity look-ahead (gentle horizontal lead on foot; muted while climbing so player stays anchored)
     const lookAheadScale = onCreature ? 0.035 : clamp(horizSpeed / 12, 0, 1) * 0.085;
@@ -378,17 +403,6 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       pivotZ.step(targetPivotZ + leadZ, horizSmooth, dt),
     );
 
-    // Remember climb wall normal (world space, filtered) for three-quarter auto-help framing
-    if (isClimbing && player.support) {
-      const n = player.support.normal;
-      if (Math.hypot(n.x, n.z) > 0.25) {
-        climbWallNormal.set(n.x, 0, n.z).normalize();
-      }
-      prevSupportFrameId.current = player.support.frame?.id ?? null;
-    } else {
-      prevSupportFrameId.current = null;
-    }
-
     // --- 3. Auto-Help (strictly after 1.6 s idle, never fights mouse, backpedaling, or small strafes) ---
     const activeDevice = getDevice ? getDevice() : 'gamepad';
     const autoAlignEnabled =
@@ -404,19 +418,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       let autoPitchStrength = 0;
 
       if (isClimbing) {
-        // Frame the climb wall at a ~38 deg three-quarter angle with the route above visible,
-        // using a generous dead-band so the camera never whips around and inverts climb directions.
-        const wallYaw = Math.atan2(climbWallNormal.x, climbWallNormal.z);
-        const candA = wrapAngle(wallYaw + 38 * DEG2RAD);
-        const candB = wrapAngle(wallYaw - 38 * DEG2RAD);
-        desiredAutoYaw =
-          Math.abs(shortestAngleDelta(orbitYaw, candA)) <= Math.abs(shortestAngleDelta(orbitYaw, candB))
-            ? candA
-            : candB;
-        if (Math.abs(shortestAngleDelta(orbitYaw, desiredAutoYaw)) > 22 * DEG2RAD) {
-          autoYawStrength = 0.42;
-        }
-
+        // The side to look from is the standpoint's business. Here only the pitch is helped, so that the route above stays in view.
         // Near the top (high altitude on the creature), periodically drift slightly downward to show the valley floor.
         const highUp = player.renderPosition.y > 40 || player.heightAboveGround > 34;
         if (highUp) {
@@ -478,6 +480,18 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
         orbitPitch = clamp(orbitPitch + stepPitch, MIN_PITCH_RAD, maxPitch);
       }
     }
+
+    // --- 3b. Standpoint: while on the creature, drift to a side from which the climber can be seen ---
+    // A mouse is always in hand, so it gets a longer grace and help only when the Ringer is hidden.
+    const mouse = activeDevice !== 'gamepad';
+    if ((onCreature || (airborne && creatureHorizDist < 24)) && !input.focus && cfg.autoAlign !== 'off') {
+      standpoint.update(dt, world, pivot, orbitYaw, orbitPitch, distSpring.value, outward, isClimbing);
+      const patience = mouse ? 1.2 : lerp(1.1, 0.4, standpoint.blocked);
+      if (timeSinceLookInput > patience && (!mouse || standpoint.blocked > 0.5)) {
+        orbitYaw = wrapAngle(orbitYaw + standpoint.yawRate * dt);
+        orbitPitch = clamp(orbitPitch + standpoint.pitchRate * dt, MIN_PITCH_RAD, maxPitch);
+      }
+    } else standpoint.reset();
 
     // --- 4. Focus Mode (frames creature head and player together, blends smoothly, allows offset) ---
     const focusW = focusSpring.step(input.focus ? 1 : 0, 0.24, dt);
@@ -645,7 +659,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     // Any residual automatic angular change (focus blend, obstacle nudge, framing) is strictly rate-capped
     // so frame-to-frame view angle change without look input stays well below 2.5 deg at 60 fps.
-    const maxAutoDelta = MAX_AUTO_ANGULAR_RATE * dt;
+    const maxAutoDelta = lerp(MAX_AUTO_ANGULAR_RATE, MAX_RESCUE_RATE, onCreature ? standpoint.blocked : 0) * dt;
     const remYaw = shortestAngleDelta(renderYaw, baseTargetYaw);
     const remPitch = baseTargetPitch - renderPitch;
     renderYaw = wrapAngle(renderYaw + clamp(remYaw, -maxAutoDelta, maxAutoDelta));
@@ -793,6 +807,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     debugState.focusWeight = focusW;
     debugState.underCreature = underFactor > 0.4;
     debugState.predictiveWarning = occ.predictiveWarning;
+    debugState.blocked = standpoint.blocked;
   };
 
   return {
