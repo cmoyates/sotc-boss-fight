@@ -98,6 +98,14 @@ export class Wildlife {
         if (physics.raycast(origin, direction.copy(back).negate(), 1.6, hit) && !hit.frame) this.specs.push({ kind: 'ribbon', frame: null, point: hit.point.clone(), normal: hit.normal.clone(), length: random.range(0.32, 0.62), width: random.range(0.045, 0.075) });
       }
     }
+    // One single faded Ringer's ribbon tied near the top of the roadside tally stele.
+    for (const { part, position, quaternion } of data.placements) {
+      if (part !== 'tally_stele') continue;
+      const [x, y, z] = position as [number, number, number], turn = new Quaternion().fromArray(quaternion);
+      const front = new Vector3(0, 0, 1).applyQuaternion(turn);
+      origin.set(x, y + 1.38, z).addScaledVector(front, 0.8);
+      if (physics.raycast(origin, direction.copy(front).negate(), 1.2, hit) && !hit.frame) this.specs.push({ kind: 'ribbon', frame: null, point: hit.point.clone(), normal: hit.normal.clone(), length: 0.58, width: 0.055 });
+    }
   }
 
   /** What was fixed to a plate, a pillar or a lintel that has fallen finds the stone behind it, or is gone. */

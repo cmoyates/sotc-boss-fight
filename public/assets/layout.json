@@ -10028,6 +10028,153 @@
         1
       ],
       "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "vigil_circle",
+      "position": [
+        -9.5,
+        1.813,
+        -21.5
+      ],
+      "quaternion": [
+        0.0,
+        0.9975641,
+        0.0,
+        0.0697565
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "tally_stele",
+      "position": [
+        11.0,
+        11.201,
+        166.0
+      ],
+      "quaternion": [
+        0.0,
+        0.5591929,
+        0.0,
+        0.8290376
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "child_bell",
+      "position": [
+        5.5,
+        7.191,
+        128.0
+      ],
+      "quaternion": [
+        0.0,
+        0.4067366,
+        0.0,
+        0.9135455
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "cooking_hearth",
+      "position": [
+        120.0,
+        1.765,
+        23.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.2419219,
+        0.0,
+        0.9702957
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "broken_ladder",
+      "position": [
+        -132.15,
+        6.999,
+        -98.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "wayfarer_cairns",
+      "position": [
+        31.5,
+        14.558,
+        -228.0
+      ],
+      "quaternion": [
+        0.0,
+        0.656059,
+        0.0,
+        0.7547096
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/stories.tmsh.gz",
+      "part": "wayfarer_cairns",
+      "position": [
+        -16.0,
+        1.565,
+        -24.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.3255682,
+        0.0,
+        0.9455186
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
     }
   ],
   "circuit": [
