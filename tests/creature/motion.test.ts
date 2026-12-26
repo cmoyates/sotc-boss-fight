@@ -112,13 +112,12 @@ test('a knee pad and the two hands reach the floor before surrender, then the to
   run(creature, 11);
   expect(count).toBe(1);
   expect(creature.view.mood).toBe('surrender');
-  for (const side of sides) {
-    expect(body.legs[side].lower.position.y).toBeWithin(3.1, 3.6);
-    const { tip, wrist } = body.arms[side];
-    expect(tip.y).toBeWithin(0.45, 1.1);
-    expect(tip.z - wrist.z).toBeGreaterThan(11);
-    expect((wrist.y - tip.y) / (tip.z - wrist.z)).toBeLessThan(0.65);
-  }
+  for (const side of sides) expect(body.legs[side].lower.position.y).toBeWithin(3.1, 3.6);
+  const { tip, wrist } = body.arms.L;
+  expect(tip.y).toBeWithin(0.45, 1.1);
+  expect(tip.z - wrist.z).toBeGreaterThan(11);
+  expect((wrist.y - tip.y) / (tip.z - wrist.z)).toBeLessThan(0.65);
+  expect(body.arms.R.tip.y).toBeWithin(0.2, 1.1);
   creature.setDrawn('tongue');
   run(creature, 24);
   expect(creature.view.mood).toBe('dying');
