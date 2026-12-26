@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import map_coordinates, gaussian_filter
+from scipy.ndimage import map_coordinates
 
 from generate import OUT
 
@@ -90,7 +90,7 @@ def sample(array,x,z,step=.5):
 def vista(label,x,y,z,heading,down):
     # Each column is a ray in the horizontal plane. First crossing of each
     # projected scanline gives the visible sample at that vertical angle.
-    w,h,f = 980,430,690
+    w,h,f = 980,430,610
     a = np.deg2rad(heading)
     u = (np.arange(w,dtype='f')-w/2)/f
     depth = np.geomspace(.65,5850,2160,dtype='f')[:,None]
@@ -138,7 +138,7 @@ def vista(label,x,y,z,heading,down):
 
 
 studies = Image.new('RGB',(980,4*430))
-for i,args in enumerate([('Palm • north',18,27.7,232,0,-.085),
+for i,args in enumerate([('Palm • north',18,27.7,232,0,-.16),
                          ('Lake • northwest',-23,1.7,24,-39,-.066),
                          ('Campanile • southeast',-125,59,-98,135,.27),
                          ('Gully • down the run',33,core[1084,834]+1.7,158,-42,.07)]):

@@ -13,7 +13,7 @@ CIRCUIT = [(-70,-120),(0,-135),(70,-110),(72,-20),(62,60),(-10,88),
 LINES = {
     "West fan": [(-94,226),(-87,200),(-71,162),(-83,135),(-74,102),(-68,50)],
     "Pilgrim": [(18,232),(18,205),(18,173),(12,144),(5,111),(-4,82),(-7,52)],
-    "Half pipe": [(61,224),(70,190),(56,168),(33,158),(13,128),(-17,108),(-40,70),(-41,52)],
+    "Half pipe": [(61,224),(70,190),(56,168),(35,156),(15,130),(-14,104),(-40,70),(-41,52)],
     "East spur": [(116,225),(108,195),(89,162),(84,125),(55,98),(32,71),(25,37)]
 }
 
@@ -100,11 +100,18 @@ def far_field():
         h = np.maximum(h,peak)
     # Drop the outer mesh into the lee of a continuous last ridge.
     h += (38*noise(n,3,98)+12*noise(n,1.6,55))*ramp(550,1850,radius)
+    h += (19-32*abs(noise(n,4.7,231)))*ramp(620,1270,radius)
+    h *= 1-.21*hill((radius-850)/480)
     h = np.maximum(h,270*ramp(4100,5200,radius))
     h = mix(h,6,ramp(5330,6050,np.maximum(abs(x),abs(z))))
     h = mix(50+11*noise(n,11,44)-38*hill((x-52)/80)*ramp(-150,-360,z),
             h, ramp(550,715,radius))
-    return np.clip(erode(h,12,18)[0], 4, 1420)
+    h = erode(h,12,18)[0]
+    for px,pz in [(-312,-1608),(624,-1044)]:
+        summit = h[512+pz//12,512+px//12]
+        h = mix(h,summit,ramp(83,24,np.hypot(x-px,z-pz)))
+    h = np.minimum(h,1280)+140*np.tanh(np.maximum(h-1280,0)/140)
+    return np.maximum(h,4)
 
 
 def resample_border(far):
@@ -141,6 +148,10 @@ def core_field(far):
     channel = ramp(53,85,z)*ramp(213,184,z)
     bed = 1+17*t+5.1*(1-hill(bank/11))+.87*np.sin((z-190)*.18)*hill(bank/9)
     h = mix(h,bed,channel*ramp(34,12,abs(bank)))
+    # Shallow takeoffs across the fan and a double crest on the eastern spur.
+    for cx,cz,width,skew in [(-75,144,15,-.12),(85,122,14,.29),(36,81,12,.28)]:
+        along = z-cz-skew*(x-cx)
+        h += hill((x-cx)/width)*(1.12*hill(along/3.2)-.58*hill((along-6)/5))
     terrace = ramp(176,215,z+3*broad)
     h = mix(h,26+1.1*broad+.05*(z-221),terrace)
     # Eroded limestone beds and cones of debris below the escarpment.
@@ -153,14 +164,14 @@ def core_field(far):
         intact = ramp(-.9,.45,np.sin(.035*z+i*1.3)+.36*broad)
         bed = mix(ramp(start-15,start+20,cut),ramp(start,start+width,cut),intact)
         h += cliff*rise*bed
-    h += cliff*(3.4*mid+1.24*fine)*ramp(-9,36,west)
+    h += cliff*(1.24*mid+.38*fine)*ramp(-9,36,west)
     h += 6*mound(-166,-38,17,31)+4*mound(-154,65,24,18)
     h += 22*ramp(160,283,x)+13*mound(196,81,26,53)
     crag = ramp(-182,-268,z)*ramp(21,86,abs(x-46+6*broad))
     h += crag*(56+9*broad+2*mid)+32*mound(-67,-248,32,48)
     h += ramp(240,343,np.hypot(x,np.maximum(z,0)))*(30+6*broad)
     rugged = ramp(15,68,h)*(1-terrace*.88)
-    h += rough*(1+4*rugged)
+    h += rough*(1+2.2*rugged)
     h, flow = erode(h,.5,22)
 
     # Restore constructed grades and protected surfaces after erosion.
@@ -186,6 +197,9 @@ def core_field(far):
         u = np.clip(((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2),0,1)
         distance = np.minimum(distance,np.hypot(x-a-u*(c-a),z-b-u*(d-b)))
     h = mix(h,blur(h,14),ramp(27,10,distance))
+    h = mix(h,18,ramp(7,1,np.hypot(x-70,z-190)))
+    h -= (h[908,688]-1)*mound(-40,70,17,19)
+    h = np.maximum(h,-.89)
     h = np.minimum(h,85)+24*np.tanh(np.maximum(h-85,0)/24)
     join = 1-(1-ramp(294,373,abs(x)))*(1-ramp(294,373,abs(z)))
     h = mix(blur(h,.81),resample_border(far),join)
@@ -196,21 +210,32 @@ def splat(h,road,flow,broad,mid,z,props):
     slope = np.hypot(*np.gradient(h,.5))
     curvature = laplace(blur(h,3))*4
     rock = ramp(.46,.87,slope+.082*mid-.42*curvature)
-    path = ramp(5.4,3.65,road+.46*mid)*ramp(-276,-254,z)*ramp(224,204,z)*ramp(-.4,.4,h)
+    half_width = 4.1+3*ramp(167,174,z)*ramp(210,204,z)
+    path = ramp(half_width+1.5,half_width,road+.27*mid)*ramp(-276,-254,z)*ramp(224,204,z)*ramp(-.4,.4,h)
     sand = ramp(1.28,.22,h+.18*mid)
     grass = np.clip(.72+.21*broad+.11*mid+flow*2+curvature*.34,0,1)
     grass *= ramp(49,13,h)*ramp(.58,.21,slope)
+    # Clear ground footprints in local coordinates, including long spans.
+    footprints = dict(giant_step=(7,2),dead_hand=(9,10),dead_ribs=(13,18),
+                      arch_giant=(13,3),arcade=(10,3),pillar_fallen=(14,2),
+                      wall_straight=(6,2),wall_arch=(6,2),wall_collapsed=(6,4),
+                      amphitheatre_terrace=(9,4),tower_base=(10,10))
     for prop in props:
         if '/ruins/' not in prop['asset']:
             continue
         x,_,pz = prop['position']
-        r = 9 if prop['part'].startswith(('tower_','pylon')) else 4
+        part = prop['part']
+        w,d = footprints.get(part,(10,10) if part.startswith('pylon') else (3,3))
+        r = int(np.hypot(w,d))+3
         i,j = round(768+2*x),round(768+2*pz)
         if max(abs(x),abs(pz))>360:
             continue
         window = slice(j-2*r,j+2*r+1), slice(i-2*r,i+2*r+1)
-        v = np.arange(-2*r,2*r+1)
-        grass[window] *= ramp(1.5*r,2*r,np.hypot(v[:,None],v))
+        v = np.arange(-2*r,2*r+1)*.5
+        yaw = 2*np.arctan2(prop['quaternion'][1],prop['quaternion'][3])
+        u = v*np.cos(yaw)-v[:,None]*np.sin(yaw)
+        t = v*np.sin(yaw)+v[:,None]*np.cos(yaw)
+        grass[window] *= ramp(0,1.6,np.maximum(abs(u)-w,abs(t)-d))
     grass *= ramp(.35,.02,np.maximum.reduce([rock,path,sand]))
     return np.rint(np.stack([grass,rock,path,sand],-1)*255).astype('u1')
 

@@ -37,9 +37,9 @@ def compose(core, far, circuit, road_x):
         if asset=='trees':
             trees.append(position)
 
-    # Six vigils. A pair of distant silhouettes closes the valley.
+    # Five bodies and a bell. A pair of distant silhouettes closes the valley.
     vigils = [('hand',18,232,19,244),('ribs',-178,20,-158,27),('face',-85,5,-69,14),
-              ('kneeling',-696,-1068,-145,-171),('kneeling',996,-1380,151,-156)]
+              ('kneeling',-312,-1608,-145,-171),('kneeling',624,-1044,151,-156)]
     for i,(body,x,z,a,b) in enumerate(vigils):
         add('dead_'+body,'dead_'+body,x,z,[pi,.98,.34,.51,-.54][i],collide=i<3,radius=9 if i<3 else 0)
         add('figures','kneeler_'+'abc'[i%3],a,b,atan2(x-a,z-b),radius=1)
@@ -106,7 +106,7 @@ def compose(core, far, circuit, road_x):
 
     for x,z,count in [(35,214,6),(-44,222,5),(-98,145,7),(115,104,5),
                       (-148,-64,6),(147,-89,7),(87,-165,6),(-59,-183,4),
-                      (55,70,1),(-85,85,1),(-117,-42,1),(79,-69,1)]:
+                      (55,70,1),(-85,85,1),(-128,-56,1),(79,-69,1)]:
         group = []
         while len(group)<count:
             a,b = (x+rng.gauss(0,7),z+rng.gauss(0,6)) if count>1 else (x,z)
@@ -117,7 +117,7 @@ def compose(core, far, circuit, road_x):
                 rand(-.55,.55),scale=rand(.78,1.19),radius=1)
 
     for x,z in [(-170,i) for i in range(-150,165,26)]+[
-            (52,148),(73,165),(12,151),(-37,98),(-47,89),(-124,126),(156,14),
+            (52,148),(73,165),(12,151),(-37,98),(-47,97),(-124,126),(156,14),
             (129,-10),(104,29),(89,-58),(-140,-87),(25,-241),(73,-233),
             (-93,37),(145,147),(153,-134),(-106,167),(-60,196)]:
         for i in range(rng.randrange(7,12)):
