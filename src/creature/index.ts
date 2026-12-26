@@ -52,6 +52,8 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
 
   function setDrawn(name: Stay, drawn = true) {
     if (view.drawn[name] === drawn) return;
+    if (drawn && name !== 'tongue' && view.drawProgress[name] > 0)
+      brain.resistance.spasm.begin(name, true);
     view.drawn[name] = drawn;
     view.drawProgress[name] = drawn ? 1 : 0;
     if (!drawn) {
@@ -76,9 +78,7 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     const previous = view.drawProgress[name];
     view.drawProgress[name] = clamp(amount);
     brain.pull = view.drawProgress[name];
-    if (previous < 0.62 && brain.pull >= 0.62 && !view.drawn.crown && name !== 'tongue') {
-      gait.push(gait.lateral.clone().multiplyScalar(name === 'shoulder' ? -1.95 : 1.95));
-    }
+    if (name !== 'tongue' && brain.pull > 0) brain.resistDraw(name, previous, brain.pull);
     body.flinches[name].pull(brain.pull, brain.time);
     const bone = STAYS.find(stay => stay.name === name)?.bone ?? 'tongue';
     events.emit('creature/strain', { bone, amount: brain.pull });
