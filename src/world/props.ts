@@ -11,8 +11,10 @@ const largestScale = ({ scale }: PropPlacement): number => (Array.isArray(scale)
 
 interface Batch {
   mesh: InstancedMesh; coarse: InstancedMesh | null; near: InstancedMesh; far: InstancedMesh;
-  matrices: Matrix4[]; centres: Vector3[]; radii: number[]; reach: number;
+  matrices: Matrix4[]; centres: Vector3[]; radii: number[]; reach: number; placements: PropPlacement[];
 }
+/** A prop lifted out of the scenery so that it can move. */
+export interface TakenProp { geometry: BufferGeometry; coarse: BufferGeometry; matrix: Matrix4 }
 
 /** A static collision copy in world space, sharing nothing with the render mesh. */
 function placedGeometry(source: BufferGeometry, matrix: Matrix4): BufferGeometry {
@@ -64,13 +66,27 @@ export class Props {
       near.layers.set(NEAR_LAYER); far.layers.set(FAR_LAYER); shadows.scene.add(near, far);
       const sphere = geometry.boundingSphere!;
       const centres = matrices.map((m) => sphere.center.clone().applyMatrix4(m)), radii = list.map((p) => sphere.radius * largestScale(p));
-      this.batches.push({ mesh, coarse: low, near, far, matrices, centres, radii, reach: Math.max(45, sphere.radius * 9) });
+      this.batches.push({ mesh, coarse: low, near, far, matrices, centres, radii, reach: Math.max(45, sphere.radius * 9), placements: list });
       list.forEach((placement, i) => {
         if (placement.collide === false) return;
         const placed = placedGeometry(coarse ?? geometry, matrices[i]!);
         this.colliders.set(placement, world.add(new Collider(placed, surfaceArrays(placed))));
       });
     }
+  }
+
+  /** Removes one prop, its shadow and its collider, and hands over what is needed to draw it elsewhere. */
+  take(placement: PropPlacement, world: World): TakenProp | null {
+    for (const batch of this.batches) {
+      const i = batch.placements.indexOf(placement);
+      if (i < 0) continue;
+      const collider = this.colliders.get(placement), matrix = batch.matrices[i]!;
+      if (collider) { world.remove(collider); this.colliders.delete(placement); }
+      for (const list of [batch.placements, batch.matrices, batch.centres, batch.radii]) list.splice(i, 1);
+      batch.matrices.forEach((m, k) => batch.far.setMatrixAt(k, m)); batch.far.count = batch.matrices.length; batch.far.instanceMatrix.needsUpdate = true;
+      return { geometry: batch.mesh.geometry, coarse: batch.near.geometry, matrix };
+    }
+    return null;
   }
 
   private readonly sphere = new Sphere();

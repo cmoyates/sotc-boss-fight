@@ -14,6 +14,11 @@ const JOINTS: [bone: string, loop: LoopName, size: number][] = [
 const LOOP_NAMES: LoopName[] = ['grindHuge', 'grindLarge', 'grindSmall'];
 /** Below this a brush of the clapper, above it a real toll. The creature emits both. */
 const FULL_TOLL = 0.35;
+/** Takes of the bronze complaint low enough to be used beside the bell without being taken for it. */
+const LOW_BRONZE = [0, 1, 2, 5];
+const NEAR_THE_BELL = new Set(['head', 'neck1', 'chest', 'spine1', 'upperArmL', 'upperArmR']);
+/** Seconds from the start of the falling-foot swell to its loudest moment. */
+const SWELL_LEAD = 0.72;
 /** Bone-local rest position of the middle of the hollow chest. */
 const CHEST_CENTRE = { x: 0, y: 39, z: 0.5 };
 
@@ -27,6 +32,7 @@ export class CreatureSounds {
   private strainReadyAt = new Map<string, number>();
   private nextStress = 6;
   private readonly hands = [{ bone: 'handL', last: null as Point | null, speed: 0 }, { bone: 'handR', last: null as Point | null, speed: 0 }];
+  private readonly feet = ['footL', 'footR'].map((bone) => ({ bone, last: NaN, fall: 0, armed: true }));
   private tension = 0;
   private stage = 'arrival';
   private readonly scratch: Point = { x: 0, y: 0, z: 0 };
@@ -38,22 +44,22 @@ export class CreatureSounds {
   constructor(private readonly mixer: Mixer, events: EventBus) {
     const { picker } = mixer;
     this.unsubscribe = [
-      events.on('creature/footstep', ({ position, impact, material }) => {
+      events.on('creature/footstep', ({ position, foot, impact, material }) => {
         const throughBody = mixer.contact > 0.5;
         const gain = 20 * Math.log10(Math.max(0.12, Math.min(impact, 1.5)));
-        const at = { position, gain, throughBody };
+        const at = { position, gain, throughBody, part: `foot${foot}` };
         mixer.play('stepThump', at);
         if (material === 'water') mixer.play('stepWater', at);
         else {
-          mixer.play('stepCrack', { ...at, gain: gain + (material === 'grass' || material === 'sand' ? -6 : 0) });
-          mixer.play('stepDebris', { ...at, gain: gain + (material === 'grass' ? -5 : 0) });
+          // The stone answers the weight a little late, never by the same amount.
+          mixer.play('stepCrack', { ...at, delay: picker.between(0, 0.05), gain: gain + (material === 'grass' || material === 'sand' ? -6 : 0) });
+          mixer.play('stepDebris', { ...at, delay: picker.between(0.02, 0.09), gain: gain + (material === 'grass' ? -5 : 0) });
         }
         const distance = mixer.distanceTo(position);
-        if (distance < 90) mixer.play('stepAir', { ...at, skip: 0.45 });
         if (distance < 9 && !throughBody) this.nearMiss(distance, 9);
       }),
-      events.on('creature/footLift', ({ position }) => {
-        mixer.play('footLift', { position, throughBody: mixer.contact > 0.5 });
+      events.on('creature/footLift', ({ position, foot }) => {
+        mixer.play('footLift', { position, part: `foot${foot}`, throughBody: mixer.contact > 0.5 });
         if (picker.between(0, 1) < 0.5) mixer.play('root', { position, delay: 0.4 });
       }),
       events.on('creature/handImpact', ({ position, impact }) => {
@@ -63,7 +69,12 @@ export class CreatureSounds {
         if (distance < 10) this.nearMiss(distance, 10);
       }),
       events.on('creature/toll', ({ position, strength }) => this.toll(position, strength)),
-      events.on('creature/voice', ({ kind }) => mixer.play(kind, { track: this.headTracker })),
+      events.on('creature/voice', ({ kind }) => {
+        mixer.play(kind, { track: this.headTracker, part: 'head' });
+        const travel = this.creature ? mixer.distanceTo(this.creature.headPosition) / 343 : 0;
+        if (kind === 'lament') mixer.duck('lament', 1, travel);
+        else if (kind === 'alarm' || kind === 'pain') mixer.duck('cry', 1, travel);
+      }),
       events.on('creature/notice', ({ position, first }) => {
         if (!first) mixer.play('curious', { position, gain: -3 });
       }),
@@ -75,18 +86,19 @@ export class CreatureSounds {
       }),
       events.on('creature/collapse', ({ position }) => {
         mixer.play('collapse', { position });
-        mixer.duck.trigger(mixer.context.currentTime, 5, 0.1, 2, 6);
+        mixer.duck('collapse');
       }),
       events.on('creature/stayDrawn', ({ name, position }) => {
-        if (name === 'tongue') return;
-        mixer.play('spikeFree', { position });
+        // Each comes out of a different place and rings differently. The last hardly rings at all.
+        mixer.play('spikeFree', { position, variant: { knee: 0, shoulder: 1, crown: 2, tongue: 1 }[name], gain: name === 'tongue' ? -7 : 0 });
+        mixer.duck('stayDrawn');
         // With the crown gone nothing holds the bell: it drops into the cradle of the chest and cracks.
-        if (name === 'crown') mixer.play('bellBroken', { track: this.boneTracker('bell'), delay: 1.7 });
+        if (name === 'crown') mixer.play('bellBroken', { track: this.boneTracker('bell'), part: 'bell', delay: 1.7 });
       }),
       events.on('world/structureBreak', ({ position, size }) => mixer.play('structureBreak', { position, gain: 3 * Math.log2(Math.max(0.3, size / 4)) })),
       events.on('world/bellStruck', ({ position }) => {
         mixer.play('bellHuman', { position });
-        mixer.duck.trigger(mixer.context.currentTime, 9, 0.02, 2.5, 7);
+        mixer.duck('human');
       }),
     ];
   }
@@ -102,6 +114,7 @@ export class CreatureSounds {
     this.grinds(dt, alive);
     this.breathe(state, alive);
     this.sweepHands(dt);
+    this.fallingFeet(state);
     this.stress(state, alive);
 
     // Inside: what the hands and feet can hear.
@@ -130,7 +143,7 @@ export class CreatureSounds {
     const { mixer } = this;
     const drawn = this.creature?.drawn;
     if (strength < FULL_TOLL) {
-      mixer.play('bellClink', { position, gain: 20 * Math.log10(Math.max(0.1, strength / 0.2)) });
+      mixer.play('bellClink', { position, part: 'bell', gain: 20 * Math.log10(Math.max(0.1, strength / 0.2)) });
       return;
     }
     const wounds = drawn ? Number(drawn.knee) + Number(drawn.shoulder) + Number(drawn.crown) : 0;
@@ -138,7 +151,7 @@ export class CreatureSounds {
     // Near contact it comes up through the stone at once, otherwise it has to cross the valley.
     const throughBody = mixer.contact > 0.5;
     const gain = 20 * Math.log10(Math.min(1.2, strength));
-    const at = { position, gain, throughBody, variant: 0 };
+    const at = { position, gain, throughBody, variant: 0, part: 'bell' };
     if (distance > 230 && wounds === 0) mixer.play('tollDistant', { ...at, delay: 0 });
     else {
       // One bell in several voices, all started on the same sample. Whatever has been taken from it stays silent.
@@ -149,8 +162,7 @@ export class CreatureSounds {
       if (!drawn?.crown) mixer.play('tollCrown', at);
       if (wounds) mixer.play('tollWound', { ...at, gain: gain - 9 + 3 * wounds });
     }
-    const arrival = mixer.context.currentTime + (throughBody ? 0 : distance / 343);
-    mixer.duck.trigger(arrival, 11 * ramp(distance, 420, 40) + 3, 0.12, 1.4, 6);
+    mixer.duck('toll', 0.35 + 0.65 * ramp(distance, 420, 40), throughBody ? 0 : distance / 343);
   }
 
   private strain(bone: string, amount: number): void {
@@ -161,7 +173,33 @@ export class CreatureSounds {
     this.strainReadyAt.set(bone, now + mixer.picker.between(0.5, 1.5) * (1.4 - 0.7 * clamp01(amount)));
     const roll = mixer.picker.between(0, 1);
     const sound: SoundName = roll < 0.5 ? 'grind' : roll < 0.75 ? 'bronze' : 'root';
-    mixer.play(sound, { track: this.boneTracker(bone), gain: -7 + 9 * clamp01(amount), throughBody: mixer.contact > 0.5 });
+    this.complain(sound, bone, -7 + 9 * clamp01(amount));
+  }
+
+  /** One creak, groan of metal or grind from somewhere on the body. */
+  private complain(sound: SoundName, bone: string, gain: number): void {
+    const { mixer } = this;
+    const variant = sound === 'bronze' && NEAR_THE_BELL.has(bone) ? LOW_BRONZE[Math.floor(mixer.picker.between(0, LOW_BRONZE.length))] : undefined;
+    mixer.play(sound, { track: this.boneTracker(bone), part: bone, gain, variant, throughBody: mixer.contact > 0.5 });
+  }
+
+  /** The air a foot pushes ahead of it is heard before the foot lands, so the landing has to be seen coming. */
+  private fallingFeet({ world, dt }: AudioState): void {
+    if (dt <= 0 || !this.creature) return;
+    for (const foot of this.feet) {
+      if (!positionOf(this.creature, foot.bone, this.scratch)) continue;
+      const { x, y, z } = this.scratch;
+      const height = y - BONE_BY_NAME[foot.bone]!.head[1] - world.terrainHeight(x, z);
+      if (!Number.isNaN(foot.last)) foot.fall += (Math.max(-40, Math.min(40, (foot.last - y) / dt)) - foot.fall) * Math.min(1, dt * 12);
+      foot.last = y;
+      if (foot.fall < -1) foot.armed = true;
+      if (!foot.armed || foot.fall < 2 || height < 0.4 || height / foot.fall > SWELL_LEAD) continue;
+      foot.armed = false;
+      const distance = this.mixer.distanceTo(this.scratch);
+      if (distance > 45) continue;
+      const lead = height / foot.fall;
+      this.mixer.play('stepAir', { track: this.boneTracker(foot.bone), part: foot.bone, skip: Math.max(0, SWELL_LEAD - lead), gain: -9 + 13 * ramp(distance, 40, 7) });
+    }
   }
 
   /** The loudest joint of each size gets that size's continuous grind; a joint that starts to move speaks once. */
@@ -175,7 +213,7 @@ export class CreatureSounds {
       if (joint.armed && joint.speed > 0.16) {
         joint.armed = false;
         mixer.play('grind', {
-          track: this.boneTracker(joint.bone), gain: -8 + 10 * ramp(joint.speed, 0.16, 0.9) + 3 * (joint.size - 1),
+          track: this.boneTracker(joint.bone), part: joint.bone, gain: -8 + 10 * ramp(joint.speed, 0.16, 0.9) + 3 * (joint.size - 1),
           rate: 1.25 - 0.25 * joint.size, throughBody: mixer.contact > 0.5,
         });
       } else if (joint.speed < 0.05) joint.armed = true;
@@ -187,7 +225,7 @@ export class CreatureSounds {
       if (!joint) continue;
       const effort = alive ? ramp(joint.speed, 0.03, 0.8) : 0;
       positionOf(this.creature!, joint.bone, this.scratch);
-      mixer.loop(name, effort ** 0.8, { position: this.scratch, rate: 0.82 + 0.4 * effort, time: 0.12 });
+      mixer.loop(name, effort ** 0.8, { position: this.scratch, part: joint.bone, rate: 0.82 + 0.4 * effort, time: 0.12 });
     }
   }
 
@@ -201,8 +239,8 @@ export class CreatureSounds {
     const strength = (0.55 + 0.45 * creature.distress) * present;
     const inward = clamp01(this.breathFlow / 0.4), outward = clamp01(-this.breathFlow / 0.4);
     const rate = 0.92 + 0.25 * creature.distress;
-    this.mixer.loop('breathIn', inward ** 0.8 * strength, { position: creature.headPosition, rate, time: 0.3 });
-    this.mixer.loop('breathOut', outward ** 0.8 * strength, { position: creature.headPosition, rate, time: 0.3 });
+    this.mixer.loop('breathIn', inward ** 0.8 * strength, { position: creature.headPosition, part: 'head', rate, time: 0.3 });
+    this.mixer.loop('breathOut', outward ** 0.8 * strength, { position: creature.headPosition, part: 'head', rate, time: 0.3 });
   }
 
   private sweepHands(dt: number): void {
@@ -215,7 +253,8 @@ export class CreatureSounds {
         hand.speed += (Math.min(speed, 60) - hand.speed) * Math.min(1, dt * 10);
         const distance = this.mixer.distanceTo(this.scratch);
         if (hand.speed > 11 && distance < 45) {
-          this.mixer.play('handSweep', { track: this.boneTracker(hand.bone), gain: -6 + 9 * ramp(hand.speed, 11, 26), rate: 0.85 + 0.3 * ramp(hand.speed, 11, 26), skip: 0.35 });
+          // Full force is for a hand that really nearly had you.
+          this.mixer.play('handSweep', { track: this.boneTracker(hand.bone), part: hand.bone, gain: -14 + 6 * ramp(hand.speed, 11, 26) + 11 * ramp(distance, 26, 5), rate: 0.85 + 0.3 * ramp(hand.speed, 11, 26), skip: 0.35 });
           if (distance < 9) this.nearMiss(distance, 9);
         }
       }
@@ -231,7 +270,7 @@ export class CreatureSounds {
     const { picker } = this.mixer;
     this.nextStress = picker.between(7, 22);
     const [bone] = JOINTS[Math.floor(picker.between(0, JOINTS.length))]!;
-    this.mixer.play(picker.between(0, 1) < 0.45 ? 'bronze' : 'root', { track: this.boneTracker(bone), gain: -5 + 5 * creature.distress });
+    this.complain(picker.between(0, 1) < 0.45 ? 'bronze' : 'root', bone, -5 + 5 * creature.distress);
   }
 
   private nearMiss(distance: number, reach: number): void {

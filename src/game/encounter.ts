@@ -8,9 +8,17 @@ import type { Pipeline } from '../render/pipeline';
 import { globals } from '../render/globals';
 import type { CreatureVisual } from '../world/creatureVisual';
 import type { PlayerSystem, Stay } from './playerSystem';
+import type { PracticeStay } from './practice';
+import type { Ruin } from './ruin';
 
 const ease = (value: number, target: number, rate: number, dt: number) => value + (target - value) * (1 - Math.exp(-rate * dt));
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Seconds the eye stays shut after each strike. The last one is never answered. */
+const LULL = [24, 15, 9];
+/** How long the opening eye waits for the next strike before the bell-ringer has, in effect, walked away. */
+const PATIENCE = 26;
+/** Seconds of stillness that count as having knelt. */
+const SETTLE = 1.2;
 /** Which loose masonry falls when each stay comes out. */
 const PLATES: Record<string, string> = { knee: 'plate_shin', shoulder: 'plate_back' };
 
@@ -27,13 +35,18 @@ export class Encounter {
   private readonly tongue: Stay;
   private readonly bell = new Vector3();
   private readonly scratch = new Vector3();
-  private moon = 0; private stir = 0; private ringing = 0; private struck = false;
+  /** Seconds the surrendered creature has knelt without sinking further. The bell's tongue is offered only after it settles. */
+  private kneeling = 0; private pelvisHeight = 0;
+  private moon = 0; private stir = 0; private strikes = 0; private sinceStrike = 0; private interactWasDown = false; private afterTolls = 0;
   /** Seconds of black still owed; the game reads `finished` to begin again. */
   fade = 0; finished = false;
+  /** 0 is black, 1 is the full picture: the valley comes up out of the dark when the game starts. */
+  arrival = 1; arrivalSeconds = 1;
 
   constructor(
     private readonly events: EventBus, private readonly creature: Creature, private readonly player: PlayerSystem,
     private readonly visual: CreatureVisual, private readonly pipeline: Pipeline, private readonly places: Places,
+    private readonly practice: PracticeStay | null, private readonly ruin: Ruin,
   ) {
     const { view } = creature;
     this.stays = STAYS.map((spec) => ({
@@ -41,8 +54,9 @@ export class Encounter {
       localDirection: new Vector3(...spec.dir).normalize(), length: spec.length, progress: 0,
     }));
     this.tongue = { name: 'tongue', frame: view.frame('tongue'), localPosition: new Vector3(0, -7.6, 0.75), localDirection: new Vector3(0, -0.55, 0.83).normalize(), length: 2.4, progress: 0 };
-    player.setStays([...this.stays]);
+    player.setStays(this.available());
     player.onDraw = (name) => {
+      if (name === 'practice') { if (this.practice!.stay.progress >= 1) { this.practice!.drawn(this.ruin); player.setStays(this.available()); } return; }
       const stay = name === 'tongue' ? this.tongue : this.stays.find((s) => s.name === name)!;
       if (stay.progress >= 1) { this.creature.setDrawn(name as StayName); player.setStays(this.available()); } else this.creature.pullStay(name as StayName, stay.progress);
     };
@@ -56,9 +70,10 @@ export class Encounter {
   }
   get count(): number { const { drawn } = this.creature.view; return +drawn.knee + +drawn.shoulder + +drawn.crown; }
   private available(): Stay[] {
-    const left = this.stays.filter((stay) => stay.progress < 1);
-    return this.stage === 'surrender' && this.tongue.progress < 1 ? [this.tongue] : left;
+    const left = this.stays.filter((stay) => stay.progress < 1); if (this.practice && this.practice.stay.progress < 1) left.push(this.practice.stay);
+    return this.stage === 'surrender' && this.tongueOffered && this.tongue.progress < 1 ? [this.tongue] : left;
   }
+  get tongueOffered(): boolean { return this.kneeling > SETTLE; }
 
   enter(stage: GameStage): void {
     if (stage === this.stage) return;
@@ -76,39 +91,64 @@ export class Encounter {
   }
 
   step(dt: number, input: InputFrame): void {
-    this.stageTime += dt;
+    this.stageTime += dt; this.practice?.step(dt);
     const { view } = this.creature, position = this.player.view.position;
-    if (this.stage === 'surrender' && this.stageTime < 0.1) this.player.setStays(this.available());
-    if (this.stage === 'silence' && this.stageTime > 46) this.enter('choice');
-    if (this.stage === 'choice') {
-      this.bell.setFromMatrixPosition(view.boneMatrix('bell'));
-      const near = Math.hypot(this.bell.x - position.x, this.bell.z - position.z) < 9.5;
-      if (near && input.interact && !this.struck) { this.struck = true; this.ringing = 1; this.events.emit('world/bellStruck', { position: this.bell.clone() }); this.enter('remain'); }
-      else if (this.stageTime > 4 && this.places.spawn.distanceTo(position) < 7) this.enter('leave');
+    if (this.stage === 'surrender') {
+      // It walks to the water first. Until it has knelt there, the bell stays out of reach.
+      const height = view.boneMatrix('pelvis').elements[13]!, offered = this.tongueOffered;
+      this.kneeling = view.mood === 'surrender' && Math.abs(height - this.pelvisHeight) < 0.6 * dt ? this.kneeling + dt : offered ? this.kneeling : 0;
+      this.pelvisHeight = height;
+      if (offered !== this.tongueOffered || this.stageTime < 0.1) this.player.setStays(this.available());
     }
-    if (this.stage === 'remain' && this.stageTime > 34) this.fade = Math.min(1, this.fade + dt / 7);
-    if (this.stage === 'leave' && this.stageTime > 9) this.fade = Math.min(1, this.fade + dt * (this.stageTime > 13 ? 12 : 0));
-    if (this.fade >= 1 && this.stageTime > (this.stage === 'remain' ? 46 : 20)) this.finished = true;
+    if (this.stage === 'silence' && this.stageTime > 46) this.enter('choice');
+    const pressed = input.interact && !this.interactWasDown; this.interactWasDown = input.interact; this.sinceStrike += dt;
+    if (this.stage === 'choice' || this.stage === 'remain') {
+      this.bell.setFromMatrixPosition(view.boneMatrix('bell'));
+      const near = this.creature.bellFallen && Math.hypot(this.bell.x - position.x, this.bell.z - position.z) < 9.5;
+      const listening = this.stage === 'choice' || (this.strikes <= LULL.length && this.sinceStrike > 4);
+      if (near && pressed && listening) this.strike();
+      else if (this.stage === 'choice' && this.stageTime > 4 && this.places.spawn.distanceTo(position) < 7) this.enter('leave');
+      else if (this.stage === 'remain' && this.strikes <= LULL.length && this.sinceStrike > LULL[this.strikes - 1]! + PATIENCE) this.enter('choice');
+    }
+    if (this.stage === 'remain' && this.strikes > LULL.length) {
+      // The dark comes down over the work, and in the dark the work goes on.
+      this.fade = Math.min(1, this.fade + (this.sinceStrike > 7 ? dt / 9 : 0));
+      if (this.fade >= 1 && this.sinceStrike > 19 + this.afterTolls * 7 && this.afterTolls < 2) { this.afterTolls++; this.events.emit('world/bellStruck', { position: this.bell.clone() }); }
+      if (this.sinceStrike > 38) this.finish();
+    }
+    if (this.stage === 'leave' && this.stageTime > 13) { this.fade = 1; if (this.stageTime > 20) this.finish(); }
   }
+  private strike(): void {
+    this.strikes++; this.sinceStrike = 0;
+    this.events.emit('world/bellStruck', { position: this.bell.clone() });
+    this.enter('remain');
+  }
+  private finish(): void { this.finished = true; }
 
   /** Wind, sky and light. The wind is the creature's breath: it swells and falls with it and stops when it stops. */
   render(dt: number, sky: Sky): void {
+    if (this.arrival < 1) this.arrival = Math.min(1, this.arrival + dt / this.arrivalSeconds);
+    this.practice?.render();
     const { view } = this.creature, over = this.stage === 'silence' || this.stage === 'choice' || this.stage === 'leave', t = this.stageTime;
     const breath = 0.86 + 0.24 * Math.sin(view.breath * Math.PI * 2) + 0.45 * view.distress;
-    const wind = this.stage === 'silence' ? breath * (1 - smooth(3, 22, t)) : over ? 0 : this.stage === 'remain' ? 0.42 * smooth(5, 16, t) : breath;
+    const inhale = this.stage === 'leave' ? smooth(1.2, 11, t) : 0;
+    const wind = this.stage === 'silence' ? breath * (1 - smooth(3, 22, t)) : this.stage === 'leave' ? -1.25 * inhale : over ? 0 : this.stage === 'remain' ? 0.46 * smooth(4, 14, this.sinceStrike) * (1 - this.moon * 1.5) : breath;
+    // At the very end the valley breathes in: every blade and ribbon leans towards the open eye.
     windState.strength = ease(windState.strength, wind, over ? 1.6 : 0.9, dt);
-    sky.cloudSpeed = Math.min(1, windState.strength * 1.1);
-    const opening = this.stage === 'silence' ? smooth(27, 45, t) : this.stage === 'choice' || this.stage === 'leave' ? 1 : this.stage === 'remain' ? 1 - smooth(3, 13, t) : 0;
-    this.moon = this.stage === 'choice' || this.stage === 'leave' ? ease(this.moon, 1, 0.7, dt) : opening;
+    sky.cloudSpeed = Math.max(-1, Math.min(1, windState.strength * 1.1));
+    const reopening = this.strikes > LULL.length ? 0 : 0.62 * smooth(0, PATIENCE, this.sinceStrike - (LULL[this.strikes - 1] ?? 0));
+    const opening = this.stage === 'silence' ? smooth(27, 45, t) : this.stage === 'choice' || this.stage === 'leave' ? 1 : 0;
+    if (this.stage === 'choice' || this.stage === 'leave') this.moon = ease(this.moon, 1, 0.7, dt);
+    else if (this.stage === 'remain') this.moon = this.sinceStrike < 3 ? this.moon : ease(this.moon, reopening, 0.55, dt);
+    else this.moon = opening;
     this.stir = ease(this.stir, over ? 1 : this.count * 0.27, 0.22, dt);
     sky.uniforms.uMoonOpen.value = this.moon; sky.uniforms.uMoonStir.value = this.stir;
     // The pupil finds the only warm thing left in the valley, slowly.
     const gaze = sky.uniforms.uMoonGaze.value as Vector3, p = this.player.view.renderPosition;
-    this.scratch.set(Math.max(-1, Math.min(1, p.x / 260)) * 0.9, -0.55, this.moon > 0.5 ? 0.105 : 0.15); gaze.lerp(this.scratch, 1 - Math.exp(-dt * 0.5 * this.moon));
+    this.scratch.set(Math.max(-1, Math.min(1, p.x / 260)) * 0.9, -0.55, this.moon > 0.5 ? 0.105 + 0.11 * inhale : 0.15); gaze.lerp(this.scratch, 1 - Math.exp(-dt * 0.5 * this.moon));
     globals.uDread.value = this.moon;
     this.visual.lamp = ease(this.visual.lamp, this.stage === 'silence' ? 1 - smooth(1, 13, t) : over || this.stage === 'remain' ? 0 : 1, 3, dt);
     this.pipeline.grade.x = ease(this.pipeline.grade.x, this.moon * 0.42, 1, dt);
-    this.pipeline.fade = 1 - this.fade;
-    this.ringing *= Math.exp(-dt * 0.08);
+    this.pipeline.fade = (1 - this.fade) * this.arrival;
   }
 }

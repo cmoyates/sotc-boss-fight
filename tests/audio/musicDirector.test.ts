@@ -169,6 +169,18 @@ describe('the end', () => {
     expect(session.plans.every((plan) => !audible(plan).length)).toBe(true);
   });
 
+  test('stopping the ringing brings the sky back, and ringing again brings the song back', () => {
+    const session = new Session();
+    session.run(1, { stage: 'silence' });
+    session.run(2, { stage: 'choice' });
+    session.run(5, { stage: 'remain' });
+    session.commands.length = 0;
+    session.run(2, { stage: 'choice' });
+    expect(session.commands.map(({ type }) => type)).toEqual(['cut', 'stinger']);
+    session.run(2, { stage: 'remain' });
+    expect(session.stingers()).toEqual(['skyTone', 'remain']);
+  });
+
   test('the last stay is heard out before the lullaby, although surrender begins in the same frame', () => {
     const session = new Session();
     session.run(1);

@@ -195,6 +195,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
   unsubs.push(events.on('creature/plateBreak', (e) => shake.addImpulse(e.position, e.size * 0.45, camera.position)));
   unsubs.push(events.on('world/structureBreak', (e) => shake.addImpulse(e.position, e.size * 0.55, camera.position)));
   unsubs.push(events.on('creature/toll', (e) => shake.addImpulse(e.position, e.strength * 0.32, camera.position)));
+  unsubs.push(events.on('world/bellStruck', (e) => shake.addImpulse(e.position, 0.5, camera.position)));
   unsubs.push(
     events.on('player/land', (e) => {
       // Impact is in m/s. An ordinary landing must stay well below one of the creature's footsteps.

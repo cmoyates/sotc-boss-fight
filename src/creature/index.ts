@@ -3,6 +3,7 @@ import type { CreatureView, EventBus, PlayerView } from '../contracts';
 import type { World } from '../physics/world';
 import { STAYS } from './anatomy';
 import { Body } from './body';
+import { FallenBell } from './fallenBell';
 import { Brain, circuitDefault } from './brain';
 import { Gait, type Obstacle } from './gait';
 import { clamp } from './ik';
@@ -40,6 +41,7 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
   const senses = new Senses(view, world, events);
   const brain = new Brain(view, events, gait, senses, circuit);
   const body = new Body(rig, brain);
+  const fallenBell = new FallenBell(rig, brain);
   const releaseGripListener = events.on('player/gripLost', event => {
     if (event.cause === 'thrown') brain.thrown();
   });
@@ -52,7 +54,10 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     if (view.drawn[name] === drawn) return;
     view.drawn[name] = drawn;
     view.drawProgress[name] = drawn ? 1 : 0;
-    if (!drawn) return;
+    if (!drawn) {
+      if (name === 'tongue' && view.mood === 'dead') brain.force(null);
+      return;
+    }
     const stay = STAYS.find(item => item.name === name);
     const joint = rig.bones[stay?.bone ?? 'tongue'];
     const position = stay ? new Vector3().fromArray(stay.pos).sub(new Vector3().fromArray(joint.spec.head))
@@ -83,12 +88,16 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     view, eyes: body.secondary.eyes, params: brain.params, force: brain.force, attachParts: rig.attachParts,
     setDrawn, pullStay, applyImpulse: (velocityChange: Vector3) => gait.push(velocityChange),
     debug: { body, brain, gait, senses, rig },
+    get bellFallen() { return fallenBell.settled; },
     step(dt: number) {
       if (dt <= 0) return;
-      if (view.mood === 'dead' && view.drawn.tongue && body.kneel.value > 0.999) {
+      if (view.mood === 'dead' && (view.drawn.tongue || brain.death === 1) && body.kneel.value > 0.999) {
+        brain.elapsed += dt;
+        fallenBell.step(dt);
         rig.advance(dt);
         return;
       }
+      if (fallenBell.released) fallenBell.reset();
       const current = player();
       senses.step(dt, current);
       brain.step(dt, current);

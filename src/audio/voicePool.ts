@@ -9,6 +9,8 @@ export interface VoiceRequest {
   start: number;
   end: number;
   maxInGroup: number;
+  /** Never cut short to make room: the tail of a toll. */
+  protected?: boolean;
 }
 export interface PooledVoice extends VoiceRequest { id: number }
 
@@ -18,6 +20,9 @@ export const INAUDIBLE = -72;
 export class VoicePool {
   private readonly voices: PooledVoice[] = [];
   private nextId = 1;
+
+  /** Places taken by continuous sounds, which are not voices but cost the same. */
+  reserved = 0;
 
   constructor(readonly capacity: number, private readonly evict: (id: number) => void) {}
 
@@ -35,12 +40,14 @@ export class VoicePool {
         inGroup++;
         if (!oldestInGroup || voice.start < oldestInGroup.start) oldestInGroup = voice;
       }
-      if (!weakest || rank(voice, now) < rank(weakest, now)) weakest = voice;
+      if (!voice.protected && (!weakest || rank(voice, now) < rank(weakest, now))) weakest = voice;
     }
-    if (inGroup >= wanted.maxInGroup) this.remove(oldestInGroup!);
-    else if (this.voices.length >= this.capacity) {
-      if (rank(weakest!, now) >= rank(wanted, now)) return 0;
-      this.remove(weakest!);
+    if (inGroup >= wanted.maxInGroup) {
+      if (oldestInGroup!.protected) return 0;
+      this.remove(oldestInGroup!);
+    } else if (this.voices.length >= this.capacity - this.reserved) {
+      if (!weakest || rank(weakest, now) >= rank(wanted, now)) return 0;
+      this.remove(weakest);
     }
     const id = this.nextId++;
     this.voices.push({ ...wanted, id });

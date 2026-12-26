@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import type { LastWalk } from './shallows';
 import { FOOTPRINT } from './anatomy';
 import { angle, clamp, smooth, Spring } from './ik';
 import type { EventBus, PhysicsWorld } from '../contracts';
@@ -77,6 +78,7 @@ export class Foot extends Print {
 }
 
 export interface Drive {
+  walk?: LastWalk;
   speed: number;
   heading: number;
   limp: boolean;
@@ -153,15 +155,15 @@ export class Gait {
   }
 
   private plan(drive: Drive) {
-    const catching = this.catchOffset.lengthSq() > 2.4 ** 2;
+    const catching = !drive.walk && this.catchOffset.lengthSq() > 2.4 ** 2;
     const side = drive.stamp ?? (catching ? (this.catchOffset.dot(this.lateral) > 0 ? 'L' : 'R') : this.next);
     const foot = this.feet[side], other = this.feet[side === 'L' ? 'R' : 'L'];
     const turning = angle(drive.heading - this.desiredYaw);
     const speed = Math.abs(drive.speed) * (drive.limp ? (side === 'R' ? 0.68 : 0.48) : 1);
     const closing = speed < 0.1 && !drive.single && !drive.stamp && !catching;
     const spread = offset.subVectors(other.position, foot.position).dot(this.forward);
-    if (closing && Math.abs(turning) < 0.06 && Math.abs(angle(foot.yaw - other.yaw)) < 0.08 && Math.abs(spread) < 1) return;
-    const yaw = this.desiredYaw + clamp(turning, -0.54, 0.54);
+    if (!drive.walk && closing && Math.abs(turning) < 0.06 && Math.abs(angle(foot.yaw - other.yaw)) < 0.08 && Math.abs(spread) < 1) return;
+    let yaw = this.desiredYaw + clamp(turning, -0.54, 0.54);
     const stepForward = Math.sin(yaw), stepSouth = Math.cos(yaw);
     const stride = drive.single ? 9 : Math.sign(drive.speed) * Math.min(13.2, speed * 2.07) * clamp(1.32 - Math.abs(turning), 0, 1);
     candidate.copy(other.position);
@@ -174,6 +176,11 @@ export class Gait {
     }
     if (catching) candidate.addScaledVector(this.catchOffset, 0.74);
     if (drive.stamp) candidate.copy(foot.position);
+    if (drive.walk) {
+      const planned = drive.walk.plan(candidate, foot, other, this.desiredYaw);
+      if (planned === null) return;
+      yaw = planned;
+    }
     for (const obstacle of this.obstacles) {
       const dx = candidate.x - obstacle.x, dz = candidate.z - obstacle.z;
       const distance = Math.hypot(dx, dz), margin = obstacle.radius + 7.5;
@@ -185,6 +192,7 @@ export class Gait {
     }
     let safe = false;
     for (let attempt = 0; attempt < 5; attempt++) {
+      if (drive.walk?.blocked(candidate)) return;
       if (foot.target.sample(this.world, candidate.x, candidate.z, yaw) &&
           Math.abs(foot.target.position.y - other.position.y) < 6 &&
           foot.target.position.distanceTo(other.position) < 23) {
@@ -215,6 +223,11 @@ export class Gait {
     this.duration = this.shiftTime + (drive.stamp ? 2.2 : Math.max(1.75, Math.sqrt(length / 4.85)) *
       (drive.speed > 7 ? 0.91 : 1) * (drive.limp && side === 'L' ? 0.88 : 1));
     this.height = drive.stamp ? 4.2 : clamp(length * 0.095, 0.9, 2.85);
+    if (drive.walk) {
+      // Keep the bad leg low and let the hips catch up before lifting again.
+      this.height = drive.walk.crossesPlayer(foot.position, foot.target.position) ? 4.5 : side === 'R' ? 0.82 : 1.65;
+      this.duration = this.shiftTime + Math.max(1.57, Math.sqrt(length / 5.1));
+    }
     this.restTime = 0;
   }
 
@@ -228,7 +241,10 @@ export class Gait {
     let load = 0;
     const foot = this.active;
     if (foot) {
-      this.elapsed += dt;
+      // A player can step into a print after lift-off. Hold the sole aloft
+      // until they clear it, including steps already in flight at surrender.
+      const blocked = drive.walk?.blocked(foot.target.position);
+      if (!blocked || (this.height > 3 && this.elapsed < (this.duration + this.shiftTime) / 2)) this.elapsed += dt;
       const phase = clamp((this.elapsed - this.shiftTime) / (this.duration - this.shiftTime));
       load = -foot.sign * (1 - smooth((phase - 0.58) / 0.42));
       if (phase > 0 && foot.planted) {

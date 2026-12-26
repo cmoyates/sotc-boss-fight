@@ -1,4 +1,16 @@
 {
+  "practiceStay": {
+    "position": [
+      23.243,
+      29.442,
+      222.563
+    ],
+    "direction": [
+      0,
+      1,
+      0
+    ]
+  },
   "props": [
     {
       "asset": "/assets/ruins/dead_hand.tmsh.gz",
@@ -3394,6 +3406,90 @@
         -0.2133474,
         0.0,
         0.9769764
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "arch_giant",
+      "position": [
+        19.0,
+        28.726,
+        249.0
+      ],
+      "quaternion": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.38,
+        0.86,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_arch",
+      "position": [
+        -9.0,
+        12.015,
+        152.0
+      ],
+      "quaternion": [
+        0.0,
+        0.6131169,
+        0.0,
+        0.7899922
+      ],
+      "scale": [
+        0.83,
+        0.83,
+        0.83
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_collapsed",
+      "position": [
+        -14.0,
+        10.088,
+        142.0
+      ],
+      "quaternion": [
+        0.0,
+        0.4573384,
+        0.0,
+        0.8892927
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_drum",
+      "position": [
+        12.0,
+        5.836,
+        95.0
+      ],
+      "quaternion": [
+        0.0,
+        0.6248973,
+        0.0,
+        0.780707
       ],
       "scale": [
         1,
@@ -9911,6 +10007,27 @@
         0.9635
       ],
       "collide": false
+    },
+    {
+      "asset": "/assets/terrain/plinth.tmsh.gz",
+      "part": "stay_plinth",
+      "position": [
+        23.0,
+        25.982,
+        223.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.2508413,
+        0.0,
+        0.9680282
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
     }
   ],
   "circuit": [
@@ -10041,6 +10158,11 @@
       75.0,
       88.0,
       -250.0
+    ],
+    [
+      19.0,
+      50.726,
+      249.0
     ]
   ],
   "trees": [
@@ -10575,6 +10697,21 @@
       "x": 69.0,
       "z": 225.0,
       "r": 4
+    },
+    {
+      "x": -9.0,
+      "z": 152.0,
+      "r": 4
+    },
+    {
+      "x": -14.0,
+      "z": 142.0,
+      "r": 4
+    },
+    {
+      "x": 12.0,
+      "z": 95.0,
+      "r": 3
     },
     {
       "x": 56.007,
@@ -11124,6 +11261,11 @@
     {
       "x": -54.382,
       "z": 194.613,
+      "r": 2
+    },
+    {
+      "x": 23.0,
+      "z": 223.0,
       "r": 2
     }
   ]

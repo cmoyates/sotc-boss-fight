@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { CreatureMood, CreatureView, EventBus, PlayerView } from '../contracts';
 import { type Drive, type Gait, type Side } from './gait';
 import { clamp, smooth } from './ik';
+import { inValley, LastWalk } from './shallows';
 import type { Senses } from './senses';
 
 export const circuitDefault: number[][] = [
@@ -157,7 +158,17 @@ export class Brain {
     this.enter(chosen);
   }
 
-  private seekWater() {
+  private seekWater(dt: number, player: PlayerView) {
+    if (!this.waterFound && inValley(this.gait)) {
+      this.waterFound = true;
+      this.drive.walk = new LastWalk(this.gait);
+    }
+    if (this.drive.walk) {
+      this.drive.walk.update(dt, player);
+      this.approach = !this.drive.walk.arrived;
+      return;
+    }
+    // Lab worlds may have a different shore, or no water at all.
     const { gait } = this;
     this.approach = false;
     if (!this.waterFound) {
@@ -214,11 +225,12 @@ export class Brain {
       const state = this.dying >= 25 ? 'dead' : 'dying';
       if (view.mood !== state) this.enter(state);
     } else if (drawn.crown) {
-      this.seekWater();
+      this.seekWater(dt, player);
       const state = this.approach ? 'shelter' : 'surrender';
       if (view.mood !== state) this.enter(state);
     } else {
       this.waterFound = this.approach = false;
+      this.drive.walk = undefined;
       this.dying = 0;
       if (!this.forced && (view.mood === 'surrender' || view.mood === 'dead' || view.mood === 'dying')) this.enter('patrol');
       if (!this.forced) this.decide();
@@ -237,7 +249,10 @@ export class Brain {
     drive.kick = false;
     const origin = gait.centre;
     if (this.elapsed <= dt) this.target.copy(this.forced ? player.position : senses.memory);
-    if (this.approach) this.steer(this.destination.x, this.destination.z, 6);
+    if (drive.walk) {
+      drive.lock = drive.walk.arrived || mood !== 'shelter';
+      drive.heading = gait.heading.value;
+    } else if (this.approach) this.steer(this.destination.x, this.destination.z, 6);
     else if (mood === 'patrol') {
       if (this.forced) {
         drive.heading += params.turn * dt;

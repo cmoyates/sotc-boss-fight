@@ -218,6 +218,8 @@ export class MusicDirector {
       this.silenceClock = 0;
       this.commands.push({ type: 'cut', fade: 0.9 });
     } else if (stage === 'choice') {
+      // Back from ringing: the bell-ringer stopped, the eye opened again, and their song stops with them.
+      if (this.section === 'remain') this.commands.push({ type: 'cut', fade: 6 });
       if (this.section !== 'sky') this.play('skyTone');
       this.section = 'sky';
     } else if (stage === 'remain' || stage === 'leave') {

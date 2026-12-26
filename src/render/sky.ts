@@ -69,7 +69,11 @@ float cloudDensity(vec3 p, bool detailed) {
   vec3 q = p + vec3(0.64, 0.0, 0.77) * uCloudTime * 14.0; q.y += uCloudTime * 2.0;
   vec4 n = textureLod(uNoise, q / vec3(3600.0, 3000.0, 3600.0), 0.0);
   float shape = saturate((n.r * 0.75 + n.g * 0.45) * profile * (0.5 + cover) - (0.62 - 0.32 * cover)) * 2.4;
-  if (detailed && shape > 0.0) { float e = textureLod(uNoise, q / 820.0, 0.0).b; shape = saturate(shape - (1.0 - e) * 0.34 * mix(1.0, 0.45, h) * (1.0 - shape * 0.5)); }
+  if (detailed && shape > 0.0) {
+    // Billows at the top, torn wisps at the base.
+    float e = textureLod(uNoise, q / 900.0, 0.0).b, f = textureLod(uNoise, (q + e * 90.0) / 290.0, 0.0).b; float billow = (1.0 - e) * 0.62 + (1.0 - f) * 0.38, wisp = e * 0.6 + f * 0.4;
+    shape = saturate((shape - mix(wisp, billow, saturate(h * 5.0)) * 0.62 * (1.0 - shape * 0.55)) * 1.7);
+  }
   return shape;
 }
 `;
@@ -90,8 +94,8 @@ void main() {
     vec3 p = d * t; p.y += t * t / (2.0 * R); float density = cloudDensity(p, true); if (density < 0.004) continue;
     float occlusion = 0.0, ls = 70.0; vec3 q = p; for (int j = 0; j < 6; j++) { q += uSunDirection * ls; occlusion += cloudDensity(q, j < 2) * ls; ls *= 1.75; }
     float h = saturate((p.y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE)); float sigma = density * 0.0105;
-    float beer = exp(-occlusion * 0.0095) + 0.22 * exp(-occlusion * 0.0021); float powder = 1.0 - 0.75 * exp(-density * 9.0 - occlusion * 0.004);
-    vec3 source = sun * beer * phase * powder * 3.1 + mix(side * 0.55, up * 1.15, h) * (0.35 + 0.65 * h) * 0.8;
+    float beer = exp(-occlusion * 0.0125) + 0.16 * exp(-occlusion * 0.0026); float powder = 1.0 - 0.75 * exp(-density * 9.0 - occlusion * 0.004);
+    vec3 source = sun * beer * phase * powder * 2.35 + mix(side * 0.42, up * 1.05, h) * (0.30 + 0.70 * h) * 0.74;
     float stepT = exp(-sigma * dt); light += transmittance * source * (1.0 - stepT); depthSum += transmittance * (1.0 - stepT) * t; weight += transmittance * (1.0 - stepT); transmittance *= stepT;
   }
   float distanceToCloud = weight > 0.0 ? depthSum / weight : 0.0; float haze = exp(-max(distanceToCloud - 2000.0, 0.0) / 21000.0) * smoothstep(0.012, 0.055, d.y);
@@ -149,7 +153,7 @@ void main() {
   outNormalVelocity = vec4(0.0, 0.0, (current.xy / current.w - previous.xy / previous.w) * 0.5);
 }`;
 
-const DOME_WIDTH = 2048, DOME_HEIGHT = 1024, STRIPS = 64;
+const DOME_WIDTH = 4096, DOME_HEIGHT = 1280, STRIPS = 128;
 
 export class Sky {
   readonly uniforms = {

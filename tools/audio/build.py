@@ -32,10 +32,10 @@ OUTPUT = ROOT / "public" / "assets" / "audio"
 #: sample rate, channels, kbit/s. Low rates where there is nothing up there: it saves download and decoded memory.
 BANKS = {
     "bell": (24000, 1, 80),
-    "creature": (32000, 1, 88),
+    "creature": (32000, 1, 72),
     "player": (44100, 1, 104),
     "world": (44100, 1, 96),
-    "wind": (32000, 2, 128),
+    "wind": (32000, 2, 112),
     "space": (48000, 2, 160),
 }
 MARKER_TIME = 0.1
@@ -88,6 +88,17 @@ def loudest(x: np.ndarray) -> float:
     return float(momentary(x).max())
 
 
+def without_silence(data: np.ndarray) -> np.ndarray:
+    """Drop the end of a one-shot once it has fallen 66 dB below its peak for good."""
+    size = np.abs(data) if data.ndim == 1 else np.abs(data).max(axis=1)
+    audible = np.flatnonzero(size > size.max() * 10 ** (-66 / 20))
+    end = min(len(data), audible[-1] + 1 + int(SR * 0.03))
+    out = data[:end].copy()
+    ramp = np.linspace(1, 0, int(SR * 0.03))
+    out[-len(ramp):] *= ramp if out.ndim == 1 else ramp[:, None]
+    return out
+
+
 def pack() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     manifest = {"marker": MARKER_TIME, "banks": {}, "groups": {}}
@@ -108,10 +119,17 @@ def pack() -> None:
         cursor = len(pieces[0])
         for recipe in (r for r in RECIPES.values() if r.bank == bank):
             clips = []
+            shared = None
+            if recipe.tags.get("uneven"):  # some takes are meant to be quieter than others
+                takes = [load(c) for c in recipe.clip_names()]
+                scale = PEAK / max(np.abs(take).max() for take in takes)
+                shared = (scale, max(loudest(take * scale) for take in takes))
             for clip in recipe.clip_names():
                 data = load(clip)
-                scale, loudness = families.get(recipe.family, (PEAK / np.abs(data).max(), None))
+                scale, loudness = families.get(recipe.family, shared or (PEAK / np.abs(data).max(), None))
                 data = data * scale
+                if not recipe.loop and recipe.bank != "space":
+                    data = without_silence(data)
                 if data.ndim == 1:
                     data = data[:, None].repeat(channels, 1) / (np.sqrt(channels) if channels == 2 else 1)
                 elif channels == 1:

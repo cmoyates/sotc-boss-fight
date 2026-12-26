@@ -12,6 +12,8 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
   await page.evaluate(() => (window as any).__toll.game.encounter.jump('surrender'));
   await stand(75); await seconds(3); await shot(`${out}-0-surrender3.png`); console.log(await state());
   await seconds(14); await shot(`${out}-1-surrender17.png`); console.log(await state());
+  // It walks to the water and kneels before the bell can be reached.
+  for (let i = 0; i < 40 && !(await page.evaluate(() => (window as any).__toll.game.encounter.tongueOffered)); i++) await seconds(3);
   await page.evaluate(() => (window as any).__toll.game.encounter.jump('silence'));
   let k = 2; for (const s of [6, 12, 14, 10]) { await seconds(s); await shot(`${out}-${k++}-silence.png`); console.log(await state()); }
   await seconds(6); await look(0.05, 0.28); await seconds(1); await shot(`${out}-${k++}-choice.png`); console.log(await state());

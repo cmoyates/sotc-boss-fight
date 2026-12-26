@@ -1,4 +1,5 @@
 import type { AudioState, EventBus, SurfaceMaterial } from '../contracts';
+import { Breathing, type BreathStage } from './breathing';
 import type { Mixer } from './mixer';
 import { approach, clamp01, ramp } from './propagation';
 import type { LoopName, SoundName } from './soundMap';
@@ -15,11 +16,23 @@ const SLIDE: Partial<Record<SurfaceMaterial, LoopName>> = {
 };
 const SLIDES: LoopName[] = ['slideStone', 'slideGrass', 'slideSoft', 'slideWater'];
 
-/** Landing speed in m/s (gravity is 19.6): a small hop is about 6, a two-storey drop 14. */
-const HEAVY_LANDING = 11;
+/** Landing speeds in m/s: an ordinary jump comes down at about 7.5, a tumble begins near 21. */
+const ORDINARY_LANDING = 7.5, HEAVY_LANDING = 13, TUMBLE = 21;
+/** Hops closer together than this lose their puff of air. */
+const HOP_SECONDS = 1.4;
+const HEAVE_TAKES = 3;
+const BREATHS = [
+  { sound: 'Gentle', gain: -4, length: 1.35, rest: 1.5 },
+  { sound: 'Effort', gain: -2, length: 0.7, rest: 0.26 },
+  { sound: 'Exhausted', gain: -1, length: 0.52, rest: 0.1 },
+  { sound: 'Exhausted', gain: 3, length: 0.42, rest: 0 },
+] as const satisfies Record<BreathStage, object>;
 
 export class PlayerSounds {
-  private exertion = 0;
+  private readonly breathing = new Breathing();
+  private lastJump = -10;
+  private hops = 0;
+  private heaving = 0;
   private breathTimer = 1;
   private inhaling = true;
   private sliding: LoopName | null = null;
@@ -36,27 +49,35 @@ export class PlayerSounds {
         mixer.play(FOOTSTEP[material], { gain: -5 + 8 * effort, rate: 0.97 + 0.08 * effort });
       }),
       events.on('player/jump', ({ power }) => {
-        mixer.play('jump', { gain: -3 + 4 * clamp01(power) });
-        if (power > 0.6 || this.exertion > 0.6) mixer.play('effort', { gain: -7 });
+        const now = mixer.context.currentTime;
+        this.hops = now - this.lastJump < HOP_SECONDS ? Math.min(this.hops + 1, 3) : 0;
+        this.lastJump = now;
+        mixer.play('jump', { gain: -3 + 4 * clamp01(power) - 3 * this.hops });
+        if ((power > 0.7 && !this.hops) || this.breathing.stage >= 2) mixer.play('effort', { gain: -8 });
       }),
       events.on('player/land', ({ material, impact, rolled }) => {
-        if (rolled) mixer.play('roll');
-        else if (impact > HEAVY_LANDING) mixer.play('landHeavy', { gain: 5 * ramp(impact, HEAVY_LANDING, 20) });
-        else mixer.play('landLight', { gain: -7 + 8 * ramp(impact, 2, HEAVY_LANDING) });
+        const soft = material === 'moss' || material === 'grass' ? -5 : 0;
+        if (rolled) mixer.play('roll', { gain: soft });
+        else if (impact > HEAVY_LANDING) mixer.play('landHeavy', { gain: -3 + 7 * ramp(impact, HEAVY_LANDING, TUMBLE) });
+        else mixer.play('landLight', { gain: -9 + 4 * ramp(impact, 3, ORDINARY_LANDING) + 7 * ramp(impact, ORDINARY_LANDING, HEAVY_LANDING) });
         mixer.play(FOOTSTEP[material], { gain: 2, delay: 0.01 });
-        if (material === 'water') mixer.play('splash', { gain: -4 + 5 * ramp(impact, 3, 12) });
+        if (material === 'water') mixer.play('splash', { gain: -8 + 9 * ramp(impact, 4, 16) });
       }),
       events.on('player/grab', ({ material, oneHanded }) => {
         mixer.play(GRAB[material] ?? 'grabStone', { gain: oneHanded ? 2 : 0 });
         if (oneHanded) mixer.play('effort', { delay: 0.05, gain: -3 });
       }),
-      events.on('player/gripLost', () => {
-        mixer.play('slip');
-        mixer.play('effort', { delay: 0.1 });
-      }),
+      events.on('player/gripLost', ({ cause = 'slip' }) => this.gripLost(cause)),
       events.on('player/slide', ({ material, active }) => { this.sliding = active ? SLIDE[material] ?? 'slideStone' : null; }),
       events.on('player/hurt', ({ severity }) => mixer.play('effort', { gain: 5 * clamp01(severity), rate: 0.94 })),
-      events.on('player/heave', ({ progress }) => mixer.play('heave', { gain: -2 + 4 * progress, rate: 1 - 0.06 * progress })),
+      events.on('player/heave', ({ progress }) => {
+        // Three sets of takes: hardly moving, moving, almost out. Each pull is worth more than the one before.
+        const set = Math.min(2, Math.floor(progress * 3));
+        const variant = set * HEAVE_TAKES + mixer.picker.next(`heave${set}`, HEAVE_TAKES);
+        this.heaving = mixer.play('heave', { variant, gain: -2 + 5 * progress, rate: 1 - 0.05 * progress });
+        mixer.duck('heave', 0.5 + 0.5 * progress, 0.28);
+      }),
+      events.on('creature/stayDrawn', () => this.stopHeaving(0.08)),
       events.on('player/splash', ({ strength }) => mixer.play('splash', { gain: -6 + 8 * clamp01(strength) })),
     ];
   }
@@ -65,6 +86,7 @@ export class PlayerSounds {
     const { player, creature, dt } = state;
     const { mixer } = this;
     const speed = player.velocity.length();
+    if (this.heaving && player.mode !== 'draw') this.stopHeaving(0.12);
     const relativeSpeed = player.relativeVelocity.length();
 
     for (const name of SLIDES) {
@@ -101,26 +123,53 @@ export class PlayerSounds {
     this.unsubscribe.forEach((off) => off());
   }
 
-  private breathe({ player, dt }: AudioState, speed: number): void {
+  private stopHeaving(fade: number): void {
+    if (this.heaving) this.mixer.stop(this.heaving, fade);
+    this.heaving = 0;
+  }
+
+  /** Four ways to lose hold, told apart by what the hand and the lungs do. */
+  private gripLost(cause: 'slip' | 'thrown' | 'drawBroken' | 'exhausted'): void {
     const { mixer } = this;
+    if (cause === 'slip') mixer.play('slip', { gain: -5 }); // one hand: a scrape, and the other still holds
+    else if (cause === 'thrown') {
+      mixer.play('slip', { gain: 2, rate: 1.12 });
+      mixer.play('cloth', { gain: 7, delay: 0.05 });
+      mixer.play('effort', { gain: 3, delay: 0.06 });
+    } else if (cause === 'drawBroken') {
+      this.stopHeaving(0.06);
+      mixer.play('grabBronze', { gain: 3, rate: 0.84 }); // the spike knocks back against its socket
+      mixer.play('slip', { gain: -3, delay: 0.03 });
+      mixer.play('effort', { delay: 0.12 });
+    } else {
+      mixer.play('breathExhaustedOut', { gain: 3 }); // the breath goes first, then the fingers
+      mixer.play('slip', { gain: -2, rate: 0.88, delay: 0.09 });
+      this.breathTimer = 0.55;
+      this.inhaling = true;
+    }
+  }
+
+  private breathe({ player, dt }: AudioState, speed: number): void {
+    const { mixer, breathing } = this;
     const running = player.mode === 'ground' ? 0.5 * ramp(speed, 5, 10) : 0;
-    const climbing = player.mode === 'climb' || player.mode === 'hang' ? 0.3 : player.mode === 'draw' ? 0.75 : 0;
-    const target = clamp01(Math.max(running, climbing, 0.95 * (1 - player.stamina), player.strain));
-    // Out of breath quickly, back in breath slowly.
-    this.exertion = approach(this.exertion, target, dt, target > this.exertion ? 2.2 : 7);
+    const climbing = player.mode === 'climb' || player.mode === 'hang' ? 0.28 : player.mode === 'draw' ? 0.6 : 0;
+    const before = breathing.stage;
+    breathing.update(player.stamina, Math.max(running, climbing), dt);
     if (player.mode === 'dead') return;
+    // A stage begins with a breath of its own, at once: it is the only warning there is.
+    if (breathing.stage > before) this.breathTimer = Math.min(this.breathTimer, 0.12);
     this.breathTimer -= dt;
     if (this.breathTimer > 0) return;
 
-    const level = this.exertion;
+    const stage = breathing.sounding;
     // When everything has stopped, so has this: a held breath, until effort forces it out.
-    if (mixer.life === 0 && level < 0.33 && speed < 0.5) return;
-    const strength = level < 0.33 ? 'Gentle' : level < 0.7 ? 'Effort' : 'Exhausted';
+    if (mixer.life === 0 && stage === 0 && speed < 0.5) return;
+    const { sound, gain, length, rest } = BREATHS[stage];
     const inward = this.inhaling;
     this.inhaling = !inward;
-    mixer.play(`breath${strength}${inward ? 'In' : 'Out'}`, { gain: strength === 'Gentle' ? -4 + 10 * level : -3 + 5 * level });
-    // Breaths have a rest after the out, which vanishes with effort.
-    const length = { Gentle: 1.35, Effort: 0.68, Exhausted: 0.47 }[strength];
-    this.breathTimer = length * mixer.picker.between(0.92, 1.12) + (inward ? 0.05 : { Gentle: 1.5, Effort: 0.22, Exhausted: 0.06 }[strength]);
+    mixer.play(`breath${sound}${inward ? 'In' : 'Out'}`, { gain: gain + 2 * breathing.exertion, rate: stage === 3 ? 1.07 : 1 });
+    // At the very end the voice comes with it.
+    if (stage === 3 && !inward && mixer.picker.between(0, 1) < 0.45) mixer.play('effort', { gain: -5 });
+    this.breathTimer = length * mixer.picker.between(0.9, 1.14) + (inward ? 0.05 : rest * mixer.picker.between(0.6, 1.3));
   }
 }

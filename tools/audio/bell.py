@@ -69,15 +69,19 @@ def toll_nominal(rng, variant):
 
 @sound("bell/toll/wound", "bell", family="toll")
 def toll_wound(rng, variant):
-    """Loose bronze buzzing against the bell: contact noise gated by the bell's own vibration."""
+    """A loose tier. It is thrown hard against its neighbour, twice and at once, then twice more from somewhere off to the side."""
     seconds = 9.0
-    t = timeline(seconds)
-    drive = np.sin(TAU * PRIME * t) * np.clip(1 + 0.4 * slow_random(len(t), 3.5, rng), 0.2, 2)
-    contact = np.maximum(drive - 0.62 - 0.5 * t / seconds, 0) ** 1.4
-    plates = [modal(rng.uniform(380, 3400, 9), rng.uniform(0.3, 1, 9), rng.uniform(0.04, 0.16, 9), 0.3, rng) for _ in range(3)]
-    rattle = sum(convolve(contact * rng.standard_normal(len(t)), plate)[: len(t)] for plate in plates)
+    out = np.zeros(samples(seconds))
+    def contact(brightness, length):
+        plate = modal(rng.uniform(340, 3300 * brightness, 14), rng.uniform(0.3, 1, 14), rng.uniform(0.03, 0.14, 14) * length, 0.4, rng, attack=0.0006)
+        edge = bandpass(rng.standard_normal(samples(0.4)), 700, 3800 * brightness) * np.exp(-timeline(0.4) / 0.006)
+        return plate / np.abs(plate).max() + 0.8 * edge / np.abs(edge).max()
+    place(out, contact(1.0, 1.0), 0.012, 0.5)
+    place(out, contact(1.1, 0.7), 0.051, 0.36)
+    place(out, lowpass(contact(0.7, 1.2), 1500), 0.43, 0.085)
+    place(out, lowpass(contact(0.6, 1.4), 1100), 0.97, 0.05)
     sour = ring([(1.07, 0.5, 9, 0.05), (1.78, 0.4, 6, 0.02), (3.71, 0.24, 4, 0.01)], rng, seconds)
-    return fade(0.5 * rattle / np.abs(rattle).max() * np.exp(-t / 1.6) + sour * 0.55, 0.004, 3.0)
+    return fade(out + sour * 0.55, 0.0005, 3.0)
 
 
 @sound("bell/distant", "bell")
@@ -95,16 +99,26 @@ def distant_toll(rng, variant):
 
 @sound("bell/clink", "bell", variants=6)
 def soft_clink(rng, variant):
-    """Tongue brushing the lip as the body sways. The bell answers from very far down."""
+    """Tongue brushing the lip as the body sways. Never quite the same place twice, so never quite the same note."""
     seconds = 4.5
     strength = [0.4, 0.55, 0.7, 0.5, 0.9, 0.35][variant]
-    pairs = [(1, 0.35, 6, 0.09), (1.2, 0.3, 5, 0.08), (1.5, 0.22, 4.5, 0.06), (2, 0.5, 4.5, 0.03), (3, 0.34, 3.2, 0.012),
-             (4.02, 0.34 * strength, 2.6, 0.008), (5.43, 0.22 * strength, 1.8, 0.006)]
-    body = ring([(r, a * rng.uniform(0.5, 1.2), d, rise) for r, a, d, rise in pairs], rng, seconds)
+    glancing = variant in (1, 5)
+    low = 0.3 if variant % 2 else 1.0  # on half of them the bell itself hardly answers
+    partials = [(1, 0.30, 5 * low, 0.09), (1.2, 0.26, 4.5 * low, 0.08), (1.5, 0.2, 4 * low, 0.06), (2, 0.42 * low, 4 * low, 0.03), (3, 0.3, 2.6, 0.012)]
+    body = ring([(r, a * rng.uniform(0.2, 1.3), d, rise) for r, a, d, rise in partials], rng, seconds)
+    # Which of the high modes wake depends on where it is touched.
+    high = np.sort(rng.choice([4.02, 4.8, 5.43, 5.97, 6.79, 8.2, 9.05, 10.1, 12.4, 15.0, 18.1, 21.6], 6, replace=False)) * rng.uniform(0.985, 1.015, 6)
+    body += modal(PRIME * high, rng.uniform(0.1, 1, 6) * 0.36 * strength * (4 / high) ** 0.4, 2.2 * (4 / high) ** 0.8, seconds, rng, attack=0.003, doublet=0.6)
     touch = fade(clapper(rng, seconds, 0.35), 0.002, 1.0) * strength * 0.5
-    out = body + touch
+    if glancing:
+        scrape = shaped_noise(0.7, lambda t, f: np.exp(-0.5 * ((t - 0.22) / 0.1) ** 2) * (bell_curve(f, 1500 + 900 * t, 0.7) + sum(1.6 * bell_curve(f, PRIME * h, 0.03) for h in high)), rng, size=1024)
+        scrape *= np.clip(1 + 0.7 * slow_random(len(scrape), 26, rng), 0.1, 3)
+        out = body * 0.55
+        place(out, scrape / np.abs(scrape).max(), 0, 0.42)
+    else:
+        out = body + touch
     if variant in (2, 4):  # sometimes it bounces
-        place(out, (body * 0.45 + touch * 0.3)[: len(out)], rng.uniform(0.17, 0.33))
+        place(out, (body * 0.45 + touch * 0.3)[: len(out)].copy(), rng.uniform(0.17, 0.33))
     return fade(out, 0.001, 1.6)
 
 
@@ -134,11 +148,23 @@ def human_strike(rng, variant):
     The hum hardly wakes. The tierce, which the wounds had taken, comes back late and very quietly.
     """
     seconds = 16.0
-    partials = [(1.0, 0.16, 15, 0.35), (1.2, 0.26, 15, 1.1), (1.5, 0.2, 12, 0.3), (2.0, 0.5, 12, 0.05), (2.4, 0.3, 10, 0.6),
-                (3.0, 0.46, 9, 0.02), (4.02, 0.5, 7.5, 0.008), (5.43, 0.36, 5.5, 0.005), (8.2, 0.24, 3.4, 0.003), (10.1, 0.14, 2.4, 0.002)]
-    out = ring(partials, rng, seconds)
-    t = timeline(seconds)
-    ratios = rng.uniform(12, 90, 40)
-    tick = modal(PRIME * ratios, rng.uniform(0.2, 1, 40) * (12 / ratios) ** 0.5, 0.35 * (12 / ratios) ** 0.6, seconds, rng)
-    wood = bandpass(rng.standard_normal(len(t)), 300, 2200) * np.exp(-t / 0.008)
-    return fade(out + tick * 0.05 + wood * 0.7 * (1 + 0.3 * variant), 0.0005, 6.0)
+    partials = [(1.0, 0.16, 15, 0.35), (1.2, 0.26, 15, 1.1), (1.5, 0.2, 12, 0.3), (2.0, 0.42, 12, 0.05), (2.4, 0.3, 10, 0.6),
+                (3.0, 0.40, 9, 0.02), (4.02, 0.40, 7.5, 0.008), (5.43, 0.32, 5.5, 0.005), (8.2, 0.24, 3.4, 0.003), (10.1, 0.16, 2.4, 0.002),
+                (12.7, 0.13, 1.6, 0.001), (17.3, 0.10, 1.1, 0.001), (23.9, 0.07, 0.7, 0.001)]
+    note = ring([(r * rng.uniform(0.997, 1.003), a * rng.uniform(0.75, 1.2), d, rise) for r, a, d, rise in partials], rng, seconds)
+    out = np.zeros(samples(seconds))
+    def key(weight, dull):
+        """The hook meets the bronze: skin and cloth first, then an uneven, dry edge."""
+        t = timeline(0.12)
+        ratios = rng.uniform(14, 80, 34)
+        edge = modal(PRIME * ratios, rng.uniform(0.2, 1, 34) * (14 / ratios) ** 0.6, 0.09 * (14 / ratios) ** 0.6, 0.12, rng)
+        hand = bandpass(rng.standard_normal(len(t)), 240, 1700 * dull) * np.exp(-t / 0.007)
+        return fade((edge / np.abs(edge).max() * 0.5 + hand / np.abs(hand).max()) * weight, 0.0003, 0.03)
+    lead = [0.006, 0.011][variant]
+    place(out, key(0.62, 1.0), 0.0)
+    place(out, key(0.4, 1.5), lead)
+    place(out, note, lead + 0.001)
+    if variant == 1:  # the hand was not steady: it touches once more
+        place(out, key(0.2, 0.8), 0.148)
+        place(out, note * 0.12, 0.149)
+    return fade(out, 0.0002, 6.0)

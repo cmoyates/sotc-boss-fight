@@ -256,7 +256,7 @@ class Grid:
     """A field sampled once, then looked up trilinearly. Used for occlusion, which needs a hundred lookups per vertex."""
     def __init__(self, field, lo, hi, step):
         self.lo = _a(lo); self.step = step; self.n = np.ceil((_a(hi) - self.lo) / step).astype(int) + 1; xs = [np.arange(k) * step + l for k, l in zip(self.n, self.lo)]
-        slabs = [np.stack(np.meshgrid(x, xs[1], xs[2], indexing="ij"), -1).reshape(-1, 3).astype(F) for x in np.array_split(xs[0], max(1, self.n[0] // 6))]
+        slabs = [np.stack(np.meshgrid(x, xs[1], xs[2], indexing="ij"), -1).reshape(-1, 3).astype(F) for x in np.array_split(xs[0], max(1, self.n[0] // 24))]
         self.v = np.concatenate([field(np.ascontiguousarray(s)) for s in slabs]).reshape(self.n).astype(F)
     def __call__(self, p): out = np.empty(len(p), F); _sample(np.ascontiguousarray(p, F), self.lo, F(self.step), self.v, out); return out
 @jit

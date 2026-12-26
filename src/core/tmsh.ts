@@ -57,7 +57,7 @@ export function surfaceArrays(geometry: BufferGeometry): { vertexMaterial: Uint8
   const vertexMaterial = new Uint8Array(count), vertexGrip = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const moss = data[i * 4 + 2]! / 255, material = data[i * 4 + 3]!;
-    vertexMaterial[i] = moss > 0.5 ? 7 : material;
+    vertexMaterial[i] = moss > 0.5 ? 7 : material === 11 ? 6 : material; // 11 in a sculpt is freshly broken stone
     // Bronze (8) is slick; root (9) and wood (10) hold well; stone sits between.
     const bare = material === 8 ? 0.02 : material === 9 ? 1 : material === 10 ? 0.8 : 0.45;
     vertexGrip[i] = Math.min(1, bare + (1 - bare) * moss);

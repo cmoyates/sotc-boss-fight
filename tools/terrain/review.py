@@ -156,9 +156,9 @@ def vista(label, x, y, z, heading, down):
     view = np.where(sky[:, :, None], skycolor, view)
     angle = a + np.arctan(u)
     elevation = np.arctan((horizon - rows[:, None]) / f / np.sqrt(1 + u * u))
-    moon = np.cos(angle - np.deg2rad(4)) * np.cos(elevation) * np.cos(np.deg2rad(13)) + np.sin(
+    moon = np.cos(angle - np.deg2rad(4)) * np.cos(elevation) * np.cos(np.deg2rad(14.5)) + np.sin(
         elevation
-    ) * np.sin(np.deg2rad(13))
+    ) * np.sin(np.deg2rad(14.5))
     view[sky & (moon > np.cos(np.deg2rad(6.5)))] = [255, 248, 217]
     im = rgb(view)
     draw = ImageDraw.Draw(im)
