@@ -38,6 +38,9 @@ export class Atmosphere {
     globals.uSkyTint.value.set(mix(1, 0.80, 1 - sun) * day, mix(1, 0.88, 1 - sun) * day, mix(1, 0.90, 1 - sun) * day);
     globals.uCloudShadowMap.value.w = mix(mix(0.72, 0.96, smooth(0.1, 0.5, cloud)), 0.0, eye);
 
+    // The eye is a hard light, but its shadows still hold the sky: they are dark, not holes.
+    globals.uAmbientScale.value = mix(1, 2.1, eye);
+
     // Light thrown back by the ground follows the light that falls on it.
     const { x, y, z } = globals.uSunColor.value, lit = (1 - 0.86 * smooth(0.15, 0.95, cloud)) * (1 - eye) + eye;
     globals.uGroundBounce.value.set(0.094 + (x * 0.37 * lit) / 8.6, 0.082 + (y * 0.269 * lit) / 6.5, 0.066 + (z * 0.155 * lit) / 4.25).multiplyScalar(mix(1, 0.55, eye));

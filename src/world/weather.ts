@@ -79,7 +79,9 @@ export class Weather {
     for (const key of ['cloud', 'haze', 'rain', 'squall', 'warmth'] as const) {
       // A change in density would create or erase drops in midair.
       const elapsed = key === 'rain' ? dt * state.fall : dt;
-      state[key] += (target[key] - state[key]) * (1 - Math.exp((-2.2 * elapsed) / PACE[key]));
+      // Rain comes out of a sky that has closed first.
+      const aim = key === 'rain' && input.stage === 'struggle' ? target.rain * smooth(0.66, 0.88, state.cloud + (input.drawn < 2 ? 0.3 : 0)) : target[key];
+      state[key] += (aim - state[key]) * (1 - Math.exp((-2.2 * elapsed) / PACE[key]));
     }
     // Nothing soaks in and nothing dries while the world is stopped.
     const running = state.fall * dt;
