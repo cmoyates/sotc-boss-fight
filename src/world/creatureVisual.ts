@@ -24,7 +24,7 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   vec3 bend = windLocal * (0.50 * g + flutter) + gravity * 0.34; vec3 root = aRoot.xyz + (random - up * dot(random, up)) * 0.10; vec3 centre = root + (grow * t + bend * t * t) * height; vec3 tangent = normalize(grow + bend * 2.0 * t); vec3 eyeLocal = transpose(basis) * normalize(uCameraPosition - worldRoot); vec3 across = normalize(cross(tangent, eyeLocal)); float width = (0.0042 + 0.0042 * r.y) * (1.0 + away * 0.05) * sqrt(8.0 / blades) * (1.0 - t * 0.9);
   p = centre + across * side * width; n = normalize(mix(up, normalize(cross(across, tangent)) * sign(dot(cross(across, tangent), eyeLocal)), 0.45)); vec3 c = mix(vec3(0.085, 0.105, 0.032), vec3(0.225, 0.200, 0.112), saturate(q.x * 0.8 + 0.25 * r.x)); vColor = c * mix(0.6, 1.3, t); vUv = vec2(side, t); vSurface = vec4(mix(0.35, 1.0, t), 0.5, 0.0, 0.0);
 }`;
-const TUFT_SURFACE = /* glsl */ `${CUTAWAY}void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, 1.0, 1.5)) discard; s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.92, 0.95, 0.60); s.sheen = 0.3; s.wrap = 0.35; }`;
+const TUFT_SURFACE = /* glsl */ `${CUTAWAY}void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, 1.0, 1.5)) discard; s.albedo = vColor; s.roughness = 0.66; s.matte = 0.70; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.92, 0.95, 0.60); s.sheen = 0.3; s.wrap = 0.35; }`;
 
 function tuftBlades(): InstancedBufferGeometry {
   const positions: number[] = [], indices: number[] = [];

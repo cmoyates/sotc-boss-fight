@@ -122,13 +122,13 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     Scan flakes = scanAround(SCAN_RUSTY_METAL_04, 1.0, p, px, py, w, 2.3); relief = flakes.height; tilt = flakes.tilt * 0.35; open = mix(1.0, flakes.open, 0.6);
     // Large quiet fields of verdigris first; flakes and grain only roughen their borders. Below ledges it has run down.
     float run = texture(uDetail, vec2(dot(p.xz, vec2(0.61, 0.47)) * 0.9, p.y * 0.065)).a * (1.0 - abs(ln.y));
-    float patina = smoothstep(0.30, 0.70, broad.a * 0.45 + large.y * 0.32 + 0.35 * (0.5 - cavity) + 0.16 * run + 0.14 * ln.y + 0.37 + 0.20 * (fine.y - 0.5) + 0.22 * (relief - 0.5) - edge * 0.20);
-    float rubbed = smoothstep(0.55, 1.0, edge) * smoothstep(0.35, 0.65, fine.x + 0.12);
-    vec3 metal = mix(mix(vec3(0.105, 0.078, 0.058), vec3(0.17, 0.118, 0.078), large.x), vec3(0.45, 0.325, 0.20), rubbed), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.85 + 0.3 * micro.x) * (1.0 - 0.30 * run);
-    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.2), 0.5) * (0.55 + 0.45 * ao); s.metallic = (1.0 - patina) * mix(0.45, 1.0, rubbed); s.roughness = mix(mix(0.58, 0.40, rubbed), 0.90, patina) + 0.10 * (micro.x - 0.5) + 0.20 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(mix(n, n2, 0.35), ln, 0.35) + tilt); // hammered: broad soft dents, no wrinkles
+    float patina = smoothstep(0.30, 0.70, broad.a * 0.45 + large.y * 0.32 + 0.35 * (0.5 - cavity) + 0.16 * run + 0.14 * ln.y + 0.42 + 0.20 * (fine.y - 0.5) + 0.22 * (relief - 0.5) - edge * 0.20);
+    float rubbed = smoothstep(0.60, 1.0, edge) * smoothstep(0.52, 0.78, fine.x + 0.25 * (relief - 0.5));
+    vec3 metal = mix(mix(vec3(0.070, 0.056, 0.045), vec3(0.122, 0.092, 0.066), large.x), vec3(0.42, 0.29, 0.165), rubbed), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.85 + 0.3 * micro.x) * (1.0 - 0.30 * run);
+    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.2), 0.5) * (0.55 + 0.45 * ao); s.metallic = (1.0 - patina) * mix(0.45, 1.0, rubbed); s.roughness = mix(mix(0.54, 0.36, rubbed), 0.90, patina) + 0.10 * (micro.x - 0.5) + 0.40 * (flakes.roughness - 0.70) * (1.0 - patina); s.normal = normalize(mix(mix(n, n2, 0.35), ln, 0.35) + tilt); // hammered: broad soft dents, no wrinkles
   } else if (id == 9) {
     Scan bark = scanAround(SCAN_BARK_WILLOW, 1.0, p, px, py, w, 1.6); relief = bark.height; tilt = bark.tilt * 1.2; open = bark.open;
-    s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = 0.82; s.normal = normalize(n2 + tilt);
+    s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = bark.roughness + 0.04; s.normal = normalize(n2 + tilt);
   } else if (id == 10) { float grain = texture(uDetail, vec2(p.x + p.z, p.y * 0.12) * 1.7).b; s.albedo = mix(vec3(0.115, 0.085, 0.06), vec3(0.30, 0.245, 0.185), grain * 0.75 + edge * 0.3); s.roughness = 0.86; s.normal = n3;
   } else {
     // Stone is scanned at two sizes: veined, scratched rock that reads from across the valley, and what a hand would feel.
@@ -147,7 +147,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     float lichenArea = smoothstep(0.50, 0.70, fine.y + 0.22 * (broad.b - 0.5) + 0.10 * ln.y) * (1.0 - crevice);
     if (lichenArea > 0.01) { Scan crust = scanAround(SCAN_MOSSY_ROCK, close, p + 1.9, px, py, w, 3.4); float grown = lichenArea * mix(0.5, smoothstep(0.02, 0.30, crust.tint.g - 0.5 * (crust.tint.r + crust.tint.b)), uScanAmount[SCAN_MOSSY_ROCK] * close);
       stone = mix(stone, mix(vec3(0.47, 0.49, 0.40), vec3(0.50, 0.37, 0.13), smoothstep(0.58, 0.68, large.y)) * (0.4 + 0.6 * luminance(crust.tint)), grown * 0.7); }
-    s.albedo = stone; s.roughness = 0.90 - 0.10 * edge + 0.16 * (rough.roughness + worn.roughness - 1.0); s.normal = normalize(mix(n3, n, 0.7 * uScanAmount[SCAN_MARBLE_CLIFF_05]) + tilt);
+    s.albedo = stone; s.roughness = clamp(rough.roughness + worn.roughness - 0.85 + 0.04 - 0.08 * edge, 0.62, 0.95); s.normal = normalize(mix(n3, n, 0.7 * uScanAmount[SCAN_MARBLE_CLIFF_05]) + tilt);
     if (id == 11) { // stone that has not seen the light until now
       s.albedo = mix(vec3(0.62, 0.43, 0.25), vec3(0.76, 0.60, 0.40), fine.x) * (0.62 + 0.38 * ao) * mix(vec3(1.0), tint, 0.7); s.albedo = mix(s.albedo, vec3(0.30, 0.19, 0.105), crevice * 0.6); s.roughness = 0.94;
     } else if (id == 12) { // blocks fallen from the cliffs keep the cliffs' beds and colours (rock in terrain.ts)

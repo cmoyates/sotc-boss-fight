@@ -80,7 +80,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float leaf = vSurface.b, plant = vSurface.a; vec3 tone = mix(uLeafOld, uLeafYoung, smoothstep(0.15, 0.95, leaf * 0.6 + vSurface.r * 0.5)); tone = mix(tone, uLeafDry, step(0.90 - 0.10 * plant, leaf) * 0.8); tone *= 0.82 + 0.36 * fract(leaf * 7.3);
   tone = mix(tone, vec3(luminance(tone)) * vec3(1.06, 1.02, 0.84), 0.30 * plant); // no two plants are quite the same green
   float under = step(side * (gl_FrontFacing ? 1.0 : -1.0), 0.0); tone = mix(tone, vec3(luminance(tone)) * vec3(1.35, 1.38, 1.18), 0.35 * under); // undersides are pale and grey
-  s.albedo = tone * mix(vec3(1.0), picture.rgb, 0.85); s.normal = normalize(face * 0.55 + outward); s.roughness = 0.60; s.matte = 0.92;
+  s.albedo = tone * mix(vec3(1.0), picture.rgb, 0.85); s.normal = normalize(face * 0.55 + outward); s.roughness = mix(0.50, 0.68, under); s.matte = 0.60; // wax above, down below
   s.ao = mix(0.22, 1.0, vSurface.r); s.translucency = 0.85 * smoothstep(0.05, 0.6, vSurface.r); s.transmission = tone * vec3(0.92, 0.90, 0.42) * mix(vec3(1.0), picture.rgb, 0.6); s.wrap = 0.30; s.sheen = 0.06;
 }`;
 
@@ -104,7 +104,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   // Old wood bleaches to silver on the ridges and stays brown in the furrows.
   float silver = saturate(vSurface.a * 1.1 + (bark.height - 0.5) * 0.9 + (broad.b - 0.5) * 0.8 + edge * 0.3 - crevice * 0.5); vec3 c = mix(uBark, vec3(0.300, 0.278, 0.240), silver * 0.85) * mix(vec3(1.0), bark.tint, 0.8);
   float lichen = smoothstep(0.52, 0.70, broad.a + 0.35 * vSurface.b + 0.10 * ln.y); c = mix(c, vec3(0.225, 0.240, 0.165) * (0.6 + 0.8 * bark.height), lichen * 0.55);
-  c *= 1.0 - 0.55 * crevice; s.albedo = c; s.normal = normalize(turned(vTurn, normalize(ln + bark.tilt * 1.3 + (broad.rgr - 0.5) * vec3(0.35, 0.0, 0.35)))); s.roughness = 0.90; s.matte = 0.85; s.ao = open * mix(1.0, bark.open, 0.8) * (1.0 - 0.4 * crevice);
+  c *= 1.0 - 0.55 * crevice; s.albedo = c; s.normal = normalize(turned(vTurn, normalize(ln + bark.tilt * 1.3 + (broad.rgr - 0.5) * vec3(0.35, 0.0, 0.35)))); s.roughness = bark.roughness + 0.06; s.matte = 0.50; s.ao = open * mix(1.0, bark.open, 0.8) * (1.0 - 0.4 * crevice);
 }`;
 const PALETTES = {
   tree: { uLeafYoung: [0.158, 0.168, 0.068], uLeafOld: [0.070, 0.086, 0.040], uLeafDry: [0.235, 0.185, 0.080] },

@@ -36,7 +36,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float wet = smoothstep(0.65, 0.02, world.y + (skin.b - 0.5) * 0.2);
   s.albedo = c * mix(1.0, 0.45, wet) * mix(0.60, 1.0, vSurface.r);
   s.normal = normalize(s.normal + vec3(skin.r - 0.5, 0.0, skin.g - 0.5) * 0.85);
-  s.roughness = mix(0.92 - 0.08 * vSurface.g, 0.30, wet * 0.8);
+  s.roughness = mix(0.86 - 0.08 * vSurface.g, 0.30, wet * 0.8);
   s.ao = vSurface.r;
 }
 `;

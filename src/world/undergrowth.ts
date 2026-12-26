@@ -164,8 +164,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   tone = mix(tone, vec3(luminance(tone)) * vec3(1.22, 1.24, 1.10), 0.22 * under);
   s.albedo = tone * mix(vec3(1.0), picture.rgb, isFlower > 0.5 ? 0.78 : 0.85);
   s.normal = normalize(normalize(face) * 0.45 + normalize(vNormal));
-  s.roughness = isFlower > 0.5 ? 0.72 : 0.60;
-  s.matte = 0.90;
+  s.roughness = isFlower > 0.5 ? 0.76 : mix(0.54, 0.70, under);
+  s.matte = isFlower > 0.5 ? 0.90 : 0.65;
   s.ao = mix(0.24, 1.0, ao);
   s.translucency = isFlower > 0.5 ? 0.52 : 0.78;
   s.transmission = s.albedo * (isFlower > 0.5 ? vec3(0.95, 0.90, 0.65) : vec3(0.95, 0.93, 0.52));
@@ -219,7 +219,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float wet = smoothstep(0.85, 0.05, world.y + (fine.b - 0.5) * 0.25);
   s.albedo = tone * mix(1.0, 0.46, wet);
   s.normal = normalize(s.normal + (fine.rgr - 0.5) * vec3(0.55, 0.18, 0.55));
-  s.roughness = mix(0.91 - 0.10 * edge, 0.32, wet * 0.8);
+  s.roughness = mix(0.86 - 0.08 * edge, 0.32, wet * 0.8);
   s.ao = ao * mix(1.0, 0.55, seat);
 }
 `;
