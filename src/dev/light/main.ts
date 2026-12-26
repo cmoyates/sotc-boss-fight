@@ -62,7 +62,7 @@ void main() {
   // An orthographic lens that looks north, a little down.
   vec3 view = normalize(vec3(0.0, 0.25, 1.0)), right = vec3(1.0, 0.0, 0.0), top = cross(view, right); if (r2 > 1.0) { outColor = vec4(vec3(0.0), 0.0); return; }
   vLocalNormal = right * p.x + top * p.y + view * sqrt(1.0 - r2); Surface s = defaultSurface(); surfaceOf(s, int(cell.x), vLocalNormal * 1.6, view);
-  float ratio; vec3 c = game ? shade(s, vLocalNormal, view, 0.0, ratio) : bruteForce(s, view); outColor = vec4(c, 1.0);
+  float ratio; vec3 c = game ? shade(s, vLocalNormal + vec3(0.0, 9.0, 0.0), view, 0.0, ratio) : bruteForce(s, view); outColor = vec4(c, 1.0);
 }`;
 const ADD = /* glsl */ `${HEADER} in vec2 vUv; out vec4 outColor; uniform sampler2D uNew; uniform sampler2D uOld; uniform float uShare; void main() { outColor = mix(textureLod(uOld, vUv, 0.0), textureLod(uNew, vUv, 0.0), uShare); }`;
 const SHOW = /* glsl */ `${HEADER} in vec2 vUv; out vec4 outColor; uniform sampler2D uNew; void main() { vec3 c = textureLod(uNew, vUv, 0.0).rgb * 0.9; outColor = vec4(pow(c / (1.0 + c), vec3(1.0 / 2.2)), 1.0); }`;
