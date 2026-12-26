@@ -4,8 +4,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { inflate } from '../core/tmsh';
 
 const FOLDER = '/assets/plants/', ATLAS_SIZE = 2048, MAX_SPRITES = 40;
-type TypedArray = Uint8Array | Int8Array | Uint16Array | Uint32Array | Float32Array;
-const KINDS: Record<string, new (buffer: ArrayBuffer, start: number, count: number) => TypedArray> = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, uint32: Uint32Array, float32: Float32Array };
+type TypedArray = Uint8Array | Int8Array | Int16Array | Uint16Array | Uint32Array | Float32Array;
+const KINDS: Record<string, new (buffer: ArrayBuffer, start: number, count: number) => TypedArray> = { uint8: Uint8Array, int8: Int8Array, int16: Int16Array, uint16: Uint16Array, uint32: Uint32Array, float32: Float32Array };
 interface Block { start: number; type: string; count: number }
 
 /** A JSON header followed by named typed arrays. */

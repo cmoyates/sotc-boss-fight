@@ -10,10 +10,11 @@ import { Pipeline } from '../render/pipeline';
 import { Disturbance } from './disturbance';
 import { Foliage, type PlantPlacement } from './foliage';
 import { Grass } from './grass';
-import { loadAtlas } from './plantAssets';
+import { atlasUniforms, loadAtlas } from './plantAssets';
 import { Pebbles } from './pebbles';
 import { Props, type PropPlacement } from './props';
 import { TerrainView, type TerrainFields } from './terrain';
+import { loadPlaces, Undergrowth } from './undergrowth';
 import { createWater } from './water';
 import type { Mesh } from 'three';
 
@@ -27,6 +28,7 @@ export class Stage {
   readonly grass: Grass;
   readonly pebbles: Pebbles;
   readonly foliage: Foliage;
+  readonly undergrowth: Undergrowth;
   readonly disturbance: Disturbance;
   readonly props = new Props();
   readonly scans: Scans;
@@ -44,15 +46,23 @@ export class Stage {
     this.grass = new Grass((x, z) => data.source.height(x, z), data.fields.splat, data.fields.coreSize, this.terrain.uniforms);
     this.pebbles = new Pebbles((x, z) => data.source.height(x, z), this.terrain.uniforms);
     this.foliage = new Foliage(this.pipeline.shadows);
-    this.pipeline.scene.add(this.grass.object, this.pebbles.mesh, this.props.object, this.foliage.object);
+    this.undergrowth = new Undergrowth((x, z) => data.source.height(x, z), this.pipeline.shadows);
+    this.undergrowth.bindAtlas(atlasUniforms);
+    this.pipeline.scene.add(this.grass.object, this.pebbles.mesh, this.props.object, this.foliage.object, this.undergrowth.object);
     this.disturbance = new Disturbance(renderer, this.terrain.uniforms);
     this.pipeline.waterScene.add(createWater(this.pipeline.frameUniforms, this.disturbance.uRipple));
-    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = false; };
-    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = true; };
+    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = this.foliage.bushObject.visible = false; };
+    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = this.foliage.bushObject.visible = true; };
   }
 
   async load(): Promise<void> {
-    await Promise.all([this.foliage.load(this.data.placements as PlantPlacement[]), loadAtlas(this.renderer), this.props.load('/assets/', this.data.placements, this.physics, this.pipeline.shadows)]);
+    await Promise.all([this.foliage.load(this.data.placements as PlantPlacement[]), this.props.load('/assets/', this.data.placements, this.physics, this.pipeline.shadows)]);
+  }
+
+  /** Loads the leaf atlas, shrubs and small undergrowth after start so arrival stays fast. Captures await this with atOnce=true. */
+  async loadAfterStart(atOnce: boolean): Promise<void> {
+    const [, places] = await Promise.all([loadAtlas(this.renderer), loadPlaces((x, z) => this.data.source.height(x, z))]);
+    await Promise.all([this.foliage.load(places.bushes, !atOnce), this.undergrowth.load(places, !atOnce)]);
   }
 
   render(camera: PerspectiveCamera, dt: number): void {
@@ -69,7 +79,8 @@ export class Stage {
     this.pebbles.update(camera);
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.props.update(camera, this.frustum);
-    this.foliage.update(camera, this.frustum);
+    this.foliage.update(camera, this.frustum, dt);
+    this.undergrowth.update(camera, this.frustum, dt);
     this.pipeline.render(camera, dt);
     this.pipeline.scene.traverse((object) => { if (object.userData.previousMatrix) rememberMotion(object as Mesh); });
   }
