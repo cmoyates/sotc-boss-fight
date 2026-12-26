@@ -77,7 +77,7 @@ export class Resistance {
     const { view, elapsed, anticipation, location } = brain;
     this.spasm.step(dt);
     const time = elapsed - anticipation;
-    const duration = brain.guarding && zone(location) === 'crown' ? 4.7 : 3.3;
+    const duration = brain.guarding && view.mood === 'reach' ? 4.7 : 3.3;
     this.active = brain.defending && !this.spasm.active && time > 0 && time < duration;
     const part = this.active ? zone(location) : null;
     const force = 16 + 6 * clamp(view.distress);

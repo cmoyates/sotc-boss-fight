@@ -167,7 +167,7 @@ export class Body {
       leg.end.rotation.copy(foot.rotation);
       bones['toes' + side].pose(foot.toePitch);
     }
-    const buck = spasm.recoil.value + shake * 0.076 + recoilBow.value * (brain.guarding && brain.location === 'head' ? 0.034 : 0.043) + (spasm.site === 'crown' ? spasm.value * 0.035 : 0);
+    const buck = spasm.recoil.value + shake * 0.076 + recoilBow.value * (brain.guarding && brain.location === 'head' ? 0.034 : 0.043) + (spasm.site === 'crown' ? spasm.value * 0.033 : 0);
     bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);
     bones.spine2.pose(bow * 0.25 + 0.009 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
     bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);

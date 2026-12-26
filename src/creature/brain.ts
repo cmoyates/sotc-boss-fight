@@ -153,7 +153,7 @@ export class Brain {
         Math.abs(gait.centre.x - 92) < 34 && Math.abs(gait.centre.z) < 82;
       const response = part === 'leg' ? 'stomp' : part === 'hips' ? 'brush' :
         part === 'arm' ? (this.inspecting ? 'shake' : 'inspect') :
-        part === 'back' ? (nearWall ? 'scrape' : 'shake') : 'reach';
+        part === 'back' ? (nearWall ? 'scrape' : this.guarding ? 'reach' : 'shake') : 'reach';
       this.enter(response);
       return;
     }
