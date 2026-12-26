@@ -10,6 +10,7 @@ export const TAIL = 96, COUNT = MANTLE + 2 * TAIL;
 const STEP = 1 / 120, PITCH = 1.55 / (TAIL - 1);
 type Crook = { keyPosition: Vector3; keyRotation: Quaternion; keyInHands: number };
 const chest = BONE_INDEX.spine3;
+const neutral = new Quaternion();
 
 class Capsule {
   readonly start = new Vector3();
@@ -100,7 +101,10 @@ export class Drape {
     for (let side = 0; side < 2; side++) {
       const joint = side ? BONE_INDEX.upperArmR : BONE_INDEX.upperArmL;
       const direction = point.subVectors(rig.position[joint+1],rig.position[joint]).normalize();
-      this.shoulder[side].setFromUnitVectors(this.fall,direction);
+      // Overhead holds lift the sleeve but the back panel still hangs down.
+      const swing = this.shoulder[side].setFromUnitVectors(this.fall, direction);
+      const angle = swing.angleTo(neutral);
+      if (angle > 1.12) swing.slerp(neutral, 1 - 1.12 / angle);
     }
     for (let i = 0; i < MANTLE * 3; i += 3) {
       point.fromArray(rest,i).multiplyScalar(.0001).applyQuaternion(rotation).add(centre);
