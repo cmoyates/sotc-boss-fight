@@ -461,6 +461,9 @@ export class PlayerAnimator {
     out.set(P.CLIMB); P.sided(P.CLIMB_REACH, reach.value > 0 ? 1 : 0, this.layer); P.blendPose(out, this.layer, Math.abs(reach.value));
     const c = this.body, shake = c.handLoose;
     if (shake > 0) { this.add('spine2', 0, (c.looseHand === 'L' ? 26 : -26) * shake, 0); this.add('hips', 0, (c.looseHand === 'L' ? 12 : -12) * shake, 0); }
+    // Cheek to the stone, elbows in, back rounded.
+    if (this.tuck > 0.01) { this.add('head', 16 * this.tuck, 34 * this.tuck, 0); this.add('neck', 8 * this.tuck, 14 * this.tuck, 0); this.add('spine3', 9 * this.tuck, 0, 0); for (const s of SIDES) this.add(`thigh${s}`, -10 * this.tuck, 0, 0); }
+    const flung = this.sway.value.dot(this.sideways(a1)) * (1 - c.braced); this.add('hips', 0, 0, flung * 120); this.add('spine2', 0, 0, flung * -70);
     this.legSwing.value.set(0, 0, 0);
   }
 
@@ -483,6 +486,7 @@ export class PlayerAnimator {
     this.add('spine1', clamp(a3.z * 38, -30, 30), 0, clamp(-a3.x * 30, -20, 20)); this.add('spine3', clamp(a3.z * 26, -22, 22), 0, clamp(-a3.x * 20, -16, 16));
     if (c.handLoose > 0) this.add('spine2', 0, (c.looseHand === 'L' ? 34 : -34) * c.handLoose, 0);
   }
+  private tuck = 0; private readonly sway = new SpringVector();
   private anchor(out: Vector3): Vector3 {
     out.copy(this.body.anchorLocal); return this.body.frame ? out.applyMatrix4(this.matrixOf(this.body.frame)) : out;
   }
@@ -661,6 +665,11 @@ export class PlayerAnimator {
     this.weightShift.step(stepping * 0.05, 2.6, 1, dt);
     if (Math.abs(this.weightShift.value) > 1e-4) this.centre.addScaledVector(this.sideways(a1), this.weightShift.value);
     if (mode === 'climb') this.centre.addScaledVector(up, -0.06 * c.strain).addScaledVector(facing, -0.05 * c.strain);
+    // Shaken: who holds still is pressed flat; who reaches on is thrown about below the hands.
+    this.tuck = lerp(this.tuck, mode === 'climb' || mode === 'draw' ? c.shaken * c.braced : 0, approach(9, dt));
+    a1.set(0, 0, 0); if (mode === 'climb') { a1.copy(c.frameAcceleration).multiplyScalar(-0.011 * (1 - 0.7 * c.braced)); a1.addScaledVector(facing, -a1.dot(facing) * 0.6); if (a1.length() > 0.2) a1.setLength(0.2); }
+    this.sway.step(a1, 2.4, 0.4, dt);
+    if (mode === 'climb') this.centre.addScaledVector(facing, 0.07 * this.tuck).addScaledVector(up, -0.07 * this.tuck).add(this.sway.value);
 
     // --- lean: put the centre of mass where the next moment needs it
     a1.copy(this.acceleration); a1.y = 0;
