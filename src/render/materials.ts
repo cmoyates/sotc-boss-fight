@@ -71,7 +71,7 @@ void main() {
 
 const fragmentShader = (o: MaterialOptions) => /* glsl */ `${FULL_FRAGMENT}${WIND}${DETAIL}${SCANS}
 in vec3 vWorld; in vec3 vNormal; in vec3 vLocal; in vec3 vLocalNormal; in vec4 vSurface; in vec3 vColor; in vec2 vUv; in vec4 vCurrent; in vec4 vPrevious; flat in float vInstance; flat in mat3 vRotation;
-layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; float dissolved = 0.0;
+layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; layout(location = 2) out vec4 outSurface; float dissolved = 0.0;
 ${o.shared ?? ''}
 ${o.surface}
 ${wetness(o.streams !== undefined)}
@@ -84,6 +84,11 @@ void main() {
   float ambientRatio; vec3 c = shade(s, vWorld, view, shadow, ambientRatio);
   outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio + (dissolved > 0.03 ? 2.0 : 0.0)); // alpha: indirect share, and 2 more on what is being dissolved
   outNormalVelocity = vec4(octEncode(s.normal), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
+  // Environment-specular weight matching shade() (ready to swap for the weight exported from shade()).
+  vec3 rEnv = reflect(-view, s.normal); float nvEnv = abs(dot(s.normal, view)) + 1e-4; vec3 f0Env = mix(vec3(0.04), s.albedo, s.metallic);
+  vec3 envWeight = (f0Env + (max(vec3(1.0 - s.roughness), f0Env) - f0Env) * pow(1.0 - nvEnv, 5.0) * (1.0 - s.matte)) * s.ao * s.ao * mix(0.35, 1.0, max(s.metallic, s.gloss)) * saturate(1.0 + rEnv.y);
+  float emissiveShare = saturate(luminance(s.emission) / max(luminance(c), 1e-4));
+  outSurface = vec4(saturate(envWeight), emissiveShare > 0.02 ? 0.75 + 0.25 * emissiveShare : saturate(s.roughness) * 0.75);
 }`;
 
 const shadowFragment = (o: MaterialOptions) => /* glsl */ `${HEADER}

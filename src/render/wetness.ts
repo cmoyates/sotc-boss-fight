@@ -19,8 +19,8 @@ const STANDING_AND_RUNNING = /* glsl */ `
     run = smoothstep(0.50, 0.74, a.b * 0.62 + b.b * 0.38) * reach * smoothstep(0.80, 0.60, geometric.y) * smoothstep(0.05, 0.4, uWeather.y); bend = (a.rg + b.rg - 1.0) * run; }
 `;
 const POOL = /* glsl */ `
-  if (pool * wet > 0.01) { float w = pool * wet; vec2 rings = eye < 26.0 && uWeather.y > 0.01 ? rainRings(world.xz, uWeather.y) * (1.0 - smoothstep(16.0, 26.0, eye)) : vec2(0.0), breeze = (texture(uDetail, world.xz * 0.41 - vec2(0.64, 0.77) * uRainMotion.y * 0.05).rg - 0.5) * 0.10 * uRainMotion.z;
-    s.albedo *= mix(1.0, 0.42, w); s.normal = normalize(mix(s.normal, normalize(vec3(-rings.x * 0.22 - breeze.x, 1.0, -rings.y * 0.22 - breeze.y)), w)); s.roughness = mix(s.roughness, 0.035 + 0.05 * uWeather.y, w); s.ao = mix(s.ao, 1.0, 0.7 * w); s.gloss = max(s.gloss, 0.70 * w); s.matte *= 1.0 - w; s.metallic *= 1.0 - w; s.translucency *= 1.0 - w; s.sheen *= 1.0 - w; }
+  if (pool * wet > 0.01) { float w = pool * wet; vec2 rings = eye < 26.0 && uWeather.y > 0.01 ? rainRings(world.xz, uWeather.y) * (1.0 - smoothstep(16.0, 26.0, eye)) : vec2(0.0), breeze = (texture(uDetail, world.xz * 0.41 - vec2(0.64, 0.77) * uRainMotion.y * 0.05).rg - 0.5) * 0.08 * uRainMotion.z;
+    s.albedo *= mix(1.0, 0.42, w); s.normal = normalize(mix(s.normal, normalize(vec3(-rings.x * 0.22 - breeze.x, 1.0, -rings.y * 0.22 - breeze.y)), w)); s.roughness = mix(s.roughness, 0.03 + 0.045 * uWeather.y, w); s.ao = mix(s.ao, 1.0, 0.75 * w); s.gloss = max(s.gloss, 0.85 * w); s.matte *= 1.0 - w; s.metallic *= 1.0 - w; s.translucency *= 1.0 - w; s.sheen *= 1.0 - w; }
 `;
 
 /**
@@ -36,7 +36,7 @@ void soak(inout Surface s, vec3 world, vec3 geometric, vec3 p, vec3 n) {
   float wet = film * exposed, porous = saturate(s.roughness * 1.5 - 0.35) * (1.0 - s.metallic), leaf = step(0.5, s.translucency);
   vec3 soaked = s.albedo * mix(vec3(1.0), vec3(0.47, 0.49, 0.52), porous); soaked = max(mix(vec3(luminance(soaked)), soaked, 1.22), 0.0); s.albedo = mix(s.albedo, mix(soaked, s.albedo * 0.80, leaf), wet);
   s.roughness = mix(s.roughness, max(0.25, s.roughness * mix(0.67, 0.92, saturate(s.sheen + leaf))), wet); s.gloss = max(s.gloss, wet * 0.25 * (1.0 - saturate(leaf + s.sheen))); s.matte = max(s.matte, wet * porous * 0.55); s.sheen *= 1.0 - 0.5 * wet * (1.0 - leaf);
-  if (run * wet > 0.01) { float w = run * wet; s.albedo *= 1.0 - 0.30 * w; s.roughness = mix(s.roughness, 0.28, w); s.normal = normalize(mix(s.normal, geometric, 0.45 * w) + vec3(bend.x, 0.0, bend.y) * 0.5); }
+  if (run * wet > 0.01) { float w = run * wet; s.albedo *= 1.0 - 0.30 * w; s.roughness = mix(s.roughness, 0.22, w); s.gloss = max(s.gloss, 0.48 * w); s.normal = normalize(mix(s.normal, geometric, 0.45 * w) + vec3(bend.x, 0.0, bend.y) * 0.5); }
   ${streams ? POOL : ''}
 }
 `;
