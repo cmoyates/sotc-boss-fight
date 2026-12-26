@@ -734,21 +734,21 @@
       "parts": {
         "dead_hand": {
           "dimensions": [
-            14.64,
-            15.82,
-            15.22
+            14.46,
+            15.85,
+            15.25
           ],
           "min": [
-            -8.45,
-            -5.54,
-            -7.66
+            -8.38,
+            -5.55,
+            -7.67
           ],
           "max": [
-            6.19,
-            10.28,
-            7.56
+            6.07,
+            10.29,
+            7.58
           ],
-          "triangles": 184548,
+          "triangles": 141432,
           "placement": "Origin on hollow floor. Open view -Z. Fingers +Z, thumb -X."
         }
       }
@@ -758,21 +758,21 @@
       "parts": {
         "dead_face": {
           "dimensions": [
-            9.14,
-            7.94,
-            8.75
+            9.09,
+            8.13,
+            8.76
           ],
           "min": [
-            -4.59,
-            -4.82,
-            -5.13
+            -4.55,
+            -4.97,
+            -5.24
           ],
           "max": [
-            4.56,
-            3.12,
-            3.63
+            4.54,
+            3.15,
+            3.52
           ],
-          "triangles": 114896,
+          "triangles": 84934,
           "placement": "At water level facing +Z and sky."
         }
       }
@@ -782,21 +782,21 @@
       "parts": {
         "dead_ribs": {
           "dimensions": [
-            35.54,
-            36.08,
-            30.13
+            35.45,
+            36.0,
+            30.1
           ],
           "min": [
-            -11.25,
-            -1.61,
+            -11.21,
+            -1.53,
             -14.2
           ],
           "max": [
-            24.28,
+            24.24,
             34.47,
-            15.93
+            15.9
           ],
-          "triangles": 357684,
+          "triangles": 240196,
           "placement": "Cliff behind -X. Arm descends to +X, +Z."
         }
       }
@@ -806,21 +806,21 @@
       "parts": {
         "dead_kneeling": {
           "dimensions": [
-            32.97,
-            41.71,
-            25.22
+            33.0,
+            41.68,
+            25.23
           ],
           "min": [
-            -16.48,
+            -16.5,
             -1.68,
-            -8.49
+            -8.5
           ],
           "max": [
-            16.49,
-            40.03,
-            16.73
+            16.5,
+            40.0,
+            16.74
           ],
-          "triangles": 58780,
+          "triangles": 39548,
           "placement": "Far ridges only. Face +Z, disable collision."
         }
       }
@@ -830,59 +830,59 @@
       "parts": {
         "kneeler_a": {
           "dimensions": [
-            0.84,
+            0.93,
             1.3,
             1.28
           ],
           "min": [
-            -0.43,
+            -0.53,
             0.0,
             -0.51
           ],
           "max": [
-            0.41,
+            0.4,
             1.3,
-            0.77
+            0.76
           ],
-          "triangles": 28228,
+          "triangles": 20014,
           "placement": "Face +Z. Set on level ground."
         },
         "kneeler_b": {
           "dimensions": [
-            0.84,
+            0.95,
             1.28,
             1.28
           ],
           "min": [
-            -0.43,
+            -0.53,
             0.0,
             -0.51
           ],
           "max": [
             0.41,
-            1.28,
-            0.77
+            1.29,
+            0.76
           ],
-          "triangles": 27660,
+          "triangles": 19834,
           "placement": "Face +Z. Set on level ground."
         },
         "kneeler_c": {
           "dimensions": [
-            0.86,
+            0.97,
             1.25,
             1.28
           ],
           "min": [
-            -0.43,
+            -0.53,
             0.0,
             -0.51
           ],
           "max": [
-            0.43,
-            1.25,
-            0.77
+            0.44,
+            1.26,
+            0.76
           ],
-          "triangles": 27452,
+          "triangles": 19578,
           "placement": "Face +Z. Set on level ground."
         },
         "fallen_bell_small": {
@@ -901,7 +901,7 @@
             1.08,
             0.53
           ],
-          "triangles": 40684,
+          "triangles": 29350,
           "placement": "Mouth +Z."
         }
       }
