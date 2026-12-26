@@ -113,10 +113,12 @@ export class PlayerSounds {
     // Cloth: air over the ribbons, whether you move or the wind does.
     const airspeed = Math.hypot(speed, state.wind * 7);
     mixer.loop('clothStream', ramp(airspeed, 5, 26) ** 1.2, { rate: 0.8 + 0.6 * ramp(airspeed, 4, 28), time: 0.2 });
-    this.clothTimer -= dt * 2.5 * ramp(airspeed, 1.5, 16); // no wind, no cloth
+    // At rest the bed already carries the wind. Repeated loose folds can read as another breathing cycle.
+    const moving = ramp(relativeSpeed, 0.5, 5);
+    this.clothTimer -= dt * (0.65 + 1.85 * moving) * ramp(airspeed, 1.5, 16);
     if (this.clothTimer <= 0) {
       this.clothTimer = mixer.picker.between(0.5, 2.6);
-      mixer.play('cloth', { gain: -6 + 8 * ramp(airspeed, 3, 20) });
+      mixer.play('cloth', { gain: -12 + 6 * moving + 8 * ramp(airspeed, 3, 20) });
     }
 
     this.rustleTimer -= dt * ramp(relativeSpeed, 0.5, 7);
