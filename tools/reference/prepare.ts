@@ -86,7 +86,7 @@ const relief = (name: keyof typeof GROUND_TILES, x: number, z: number) => { cons
 /** Height of the loose ground over the game's smooth terrain. */
 const groundRelief = (x: number, z: number, lie: Lie) => {
   const soil = mix(relief('grass_path_2', x, z), relief('rocky_trail', x, z), smooth(0.25, 0.75, lie.stony)), dry = mix(soil, relief('dry_ground_rocks', x, z), smooth(0.35, 0.65, fbm(x * 0.07 + 3, z * 0.07)));
-  return mix(mix(mix(dry, relief('mud_cracked_dry_03', x, z), lie.cracked), relief('damp_sand', x, z), lie.sand), relief('river_small_rocks', x, z), lie.bed) + (fbm(x * 0.9, z * 0.9) - 0.5) * 0.09 * (1 - lie.sand * 0.6);
+  return mix(mix(mix(dry, relief('mud_cracked_dry_03', x, z), lie.cracked), relief('damp_sand', x, z), lie.sand), relief('river_small_rocks', x, z), lie.bed) + (fbm(x * 0.9, z * 0.9) - 0.5) * 0.09 * (1 - lie.sand * 0.6) + 0.022;
 };
 /** Beds of rock pushed out along the slope's own normal. */
 const CLIFF = [{ tile: 340, depth: 26, scan: 'marble_cliff_03', from: 350, to: 1100 }, { tile: 97, depth: 3.5, scan: 'marble_cliff_05', from: 180, to: 600 }, { tile: 31, depth: 2.2, scan: 'marble_cliff_03', from: 0, to: 0 }, { tile: 7.5, depth: 0.5, scan: 'marble_cliff_05', from: 0, to: 0 }];

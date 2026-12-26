@@ -101,7 +101,7 @@ export async function buildView({ fs, bulk, params }) {
   // ---- Light -------------------------------------------------------------------------------------------------------------------
   const [sx, sy, sz] = scene.sun.direction, sun = [sx, -sz, sy], away = 1 / Math.hypot(...sun), light = D.lights.new('sun', 'SUN'), lamp = D.objects.new('sun', light), air = scene.sun.color;
   // The haze box takes a little of the sun on its way down; the game's colour is what arrives, so give that back.
-  light.energy = 1; light.color = [1, 1, 1]; const arriving = air.map((v, k) => v * Math.exp((scene.fog[1] / scene.fog[2] + scene.fog[0] * 350 * [0.55, 1, 1.75][k]) / (sun[2] * away))), strongest = Math.max(...arriving); light.energy = strongest; light.color = arriving.map((v) => v / strongest); light.angle = 0.012;
+  light.energy = 1; light.color = [1, 1, 1]; const arriving = air.map((v, k) => v * Math.exp((scene.fog[1] / scene.fog[2] + scene.fog[0] * 700 * [0.55, 1, 1.75][k]) / (sun[2] * away))), strongest = Math.max(...arriving); light.energy = strongest; light.color = arriving.map((v) => v / strongest); light.angle = 0.012;
   lamp.rotation_mode = 'QUATERNION'; lamp.matrix_world = lookAlong(sun.map((v) => -v * away)); C.scene.collection.objects.link(lamp);
 
   const world = D.worlds.new('sky'); C.scene.world = world; world.use_nodes = true;
@@ -120,9 +120,9 @@ export async function buildView({ fs, bulk, params }) {
     const half = 8300, low = -60, top = 1500, corners = []; for (const z of [low, top]) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) corners.push(x * half, y * half, z);
     const box = await mesh('haze', C.scene.collection, { positions: new Float32Array(corners), index: new Int32Array([0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]), sizes: 4, materials: [] }), { material: haze, g } = Graph.material('haze'), z = g.split(g.geometry('Position'))[2], [rayleigh, mie, falloff] = scene.fog;
     // Light scatters more than once here and never does in the game, so the same veil needs less dust.
-    const thin = params.haze ?? 0.4;
-    const dust = g.mul(mie * thin, g.math('EXPONENT', g.mul(g.max(z, -2), -falloff))), clear = g.mul(rayleigh * 1.75, g.math('EXPONENT', g.mul(g.max(z, 0), -1 / 350)));
-    const both = g.node('ShaderNodeAddShader', {}, { 0: g.node('ShaderNodeVolumeScatter', {}, { Color: [1, 1, 1], Density: dust, Anisotropy: 0.78 }).outputs[0], 1: g.node('ShaderNodeVolumeScatter', {}, { Color: [0.55 / 1.75, 1 / 1.75, 1], Density: clear, Anisotropy: 0 }).outputs[0] }).outputs[0];
+    const thin = params.haze ?? 0.5;
+    const dust = g.mul(mie * thin, g.math('EXPONENT', g.mul(g.max(z, -2), -falloff))), clear = g.mul(rayleigh * 1.75, g.math('EXPONENT', g.mul(g.max(z, 0), -1 / 700)));
+    const both = g.node('ShaderNodeAddShader', {}, { 0: g.node('ShaderNodeVolumeScatter', {}, { Color: [1, 1, 1], Density: dust, Anisotropy: 0.74 }).outputs[0], 1: g.node('ShaderNodeVolumeScatter', {}, { Color: [0.55 / 1.75, 1 / 1.75, 1], Density: clear, Anisotropy: 0 }).outputs[0] }).outputs[0];
     g.node('ShaderNodeOutputMaterial', {}, { Volume: both }); box.data.materials.append(haze); box.visible_shadow = true;
   }
   if (wanted('moon')) await buildMoon({ scene, mesh, home: C.scene.collection, absolute: params.absolute, data, eye });
@@ -136,7 +136,7 @@ export async function buildView({ fs, bulk, params }) {
   shot.matrix_world = Matrix([[m[0], m[4], m[8], m[12]], [-m[2], -m[6], -m[10], -m[14]], [m[1], m[5], m[9], m[13]], [0, 0, 0, 1]]);
   const { render, cycles, view_settings: grade } = C.scene; render.engine = 'CYCLES'; render.resolution_x = 2560; render.resolution_y = 1440; render.resolution_percentage = 100; cycles.device = 'GPU'; cycles.samples = 384; cycles.use_adaptive_sampling = true; cycles.adaptive_threshold = 0.02; cycles.adaptive_min_samples = 48;
   cycles.use_denoising = true; cycles.denoiser = 'OPENIMAGEDENOISE'; cycles.denoising_use_gpu = true; cycles.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; cycles.max_bounces = 8; cycles.diffuse_bounces = 4; cycles.glossy_bounces = 4; cycles.transmission_bounces = 4; cycles.transparent_max_bounces = 16; cycles.volume_bounces = 1; cycles.sample_clamp_indirect = 6; cycles.caustics_reflective = cycles.caustics_refractive = false;
-  render.use_persistent_data = true; grade.view_transform = 'AgX'; grade.look = 'AgX - Medium High Contrast'; grade.exposure = scene.exposureStops;
+  render.use_persistent_data = true; grade.view_transform = 'AgX'; grade.look = 'None'; grade.exposure = scene.exposureStops;
   report.objects = D.objects.length; return report;
 }
 

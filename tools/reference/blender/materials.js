@@ -38,7 +38,7 @@ export function createMaterials({ textures, eye }) {
     const large = g.noise(p, 0.45, { detail: 5 }), fine = g.noise(p, 3.1, { detail: 6, roughness: 0.62 }), cushions = g.not(g.cells(p, 7.5, { feature: 'SMOOTH_F1', smoothness: 0.35 })), sprigs = g.noise(p, 85, { detail: 3, roughness: 0.7 });
     const reach = g.sum(moss, g.mul(g.sub(fine, 0.5), 0.75), g.mul(g.sub(large, 0.5), 0.4), g.mul(crevice, 0.12)), cover = g.smooth(0.47, 0.56, reach), thick = g.smooth(0.47, 0.85, reach);
     const lush = g.smooth(0.35, 0.7, g.sum(g.mul(large, 0.6), g.mul(fine, 0.4), g.mul(g.sub(cushions, 0.5), 0.2))), dead = g.smooth(0.6, 0.72, g.noise(p, 1.3, { detail: 5 }));
-    let colour = g.tint([0.17, 0.155, 0.042], [0.075, 0.1, 0.02], lush); colour = g.tint(colour, [0.16, 0.115, 0.05], g.mul(dead, 0.7)); colour = g.scale(colour, g.range(0.25, 0.75, sprigs, 0.35, 1.5)); colour = g.scale(colour, g.range(0.1, 0.75, cushions, 0.55, 1.15));
+    let colour = g.tint([0.2, 0.185, 0.05], [0.09, 0.12, 0.024], lush); colour = g.tint(colour, [0.16, 0.115, 0.05], g.mul(dead, 0.7)); colour = g.scale(colour, g.range(0.25, 0.75, sprigs, 0.35, 1.5)); colour = g.scale(colour, g.range(0.1, 0.75, cushions, 0.55, 1.15));
     const relief = g.sum(g.mul(thick, 0.035), g.mul(cushions, g.mul(thick, 0.045)), g.mul(sprigs, 0.011));
     return { colour: g.tint(surface.colour, colour, cover), height: g.mix(surface.height, g.add(g.mul(surface.height, 0.3), relief), cover), roughness: g.mix(surface.roughness, 0.95, cover), cover };
   };
@@ -90,7 +90,7 @@ export function createMaterials({ textures, eye }) {
     const broad = g.noise(world, 0.05, { detail: 5 }), fine = g.noise(world, 11, { detail: 5, roughness: 0.65 }), away = g.vec('DISTANCE', world, eye);
     let soil = over(over(over(over(over(path, trail, g.smooth(0.25, 0.75, stony)), stones, dryness), mud, cracked), beach, sand), pebbles, bed); let colour = g.scale(soil.colour, g.range(0.3, 0.7, broad, 0.78, 1.18));
     // Under the meadow the earth is litter; past the last real blades it takes the meadow's own colour.
-    const litter = g.scale(turf, g.range(0.3, 0.7, fine, 0.35, 0.95)); colour = g.tint(colour, litter, g.mul(g.smooth(0.05, 0.5, cover), g.range(40, 260, away, 0.5, 0.96)));
+    const litter = g.scale(g.scale(turf, g.range(0.3, 0.7, fine, 0.35, 0.95)), g.range(60, 380, away, 1, 1.75)); colour = g.tint(colour, litter, g.mul(g.smooth(0.05, 0.5, cover), g.range(40, 260, away, 0.5, 0.96)));
     const beds = scan(g, 'marble_cliff_03', world, 31), blocks = scan(g, 'marble_cliff_05', world, 7.5), mass = scan(g, 'marble_cliff_03', world, 340), steep = g.not(facingUp(g)), scree = g.noise(world, 0.3, { detail: 6, roughness: 0.65 });
     let stone = g.tint(beds.colour([0.305, 0.268, 0.215], { hue: 0.4 }), mass.colour([0.33, 0.29, 0.23], { hue: 0.4 }), g.range(150, 900, away, 0.15, 0.8)); stone = g.scale(stone, g.tint([1, 1, 1], blocks.colour([1, 1, 1], { hue: 0.2 }), g.range(60, 500, away, 0.6, 0.15)));
     stone = g.tint(stone, [0.215, 0.185, 0.135], g.mul(g.smooth(0.45, 0.62, scree), g.smooth(0.55, 0.2, steep))); colour = g.tint(colour, stone, rock);
