@@ -1258,7 +1258,8 @@ export class PlayerAnimator {
     // --- feet braced against the surface
     for (const s of [0, 1] as const) {
       const sign = s ? -1 : 1, foot = this.feet[s];
-      if (fresh || !foot.stepping && !foot.planted) {
+      const other = this.feet[s ? 0 : 1];
+      if (fresh || !foot.stepping && !other.stepping && (!foot.planted || this.drawStepDue(s))) {
         const home = homeB.copy(this.centre).addScaledVector(this.renderUp, flat > 0.5 ? -0.6 : -0.5).addScaledVector(side, sign * 0.19).addScaledVector(this.renderFacing, flat > 0.5 ? (s ? -0.16 : 0.12) : 0.2);
         if (c.drawStanding) {
           home.copy(this.renderPosition).addScaledVector(side, sign * 0.2).addScaledVector(this.renderFacing, s === 0 ? 0.34 : -0.12);
@@ -1276,6 +1277,13 @@ export class PlayerAnimator {
     void rig;
   }
 
+  /** The body has moved on from where this foot stands: on the way to the spike, or as the hook slides back. */
+  private drawStepDue(s: Side): boolean {
+    const foot = this.feet[s]; a1.copy(foot.contact.world).sub(this.renderPosition);
+    const reach = this.body.drawStanding ? a1.setY(0).length() : Math.abs(a1.dot(this.renderUp) - 0.45) + Math.abs(a1.dot(this.sideways(a2)));
+    return reach > 0.62;
+  }
+
   private readonly gripPosition = new Vector3(); private readonly gripRotation = new Quaternion();
   private keyFromGrip(): void {
     const c = this.body, chest = this.rig.position[B.spine2]!;
@@ -1289,7 +1297,7 @@ export class PlayerAnimator {
   }
   /** The key rides on the back and swings into the hands to draw a stay. */
   private placeKey(dt: number): void {
-    this.keyInHands = lerp(this.keyInHands, this.body.mode === 'draw' ? 1 : 0, approach(11, dt));
+    this.keyInHands = lerp(this.keyInHands, this.body.mode === 'draw' ? 1 : 0, approach(this.body.mode === 'draw' ? 18 : 11, dt));
     const spine = B.spine3;
     a1.set(0.03, -0.03, -0.158).applyQuaternion(this.rig.rotation[spine]!).add(this.rig.position[spine]!);
     q1.copy(this.rig.rotation[spine]!).multiply(KEY_ON_BACK);

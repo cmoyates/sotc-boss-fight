@@ -1856,10 +1856,21 @@ export class PlayerController {
       v5.copy(shaft).addScaledVector(v2, lerp(0.34, 0, flat)).addScaledVector(v3, lerp(-0.5, 0.6 + 0.1 * effort, flat))
         .addScaledVector(axis, lerp(0.05 + 0.3 * effort, -0.1 + 0.16 * effort, flat));
     }
-    if (keep) this.smoothing.add(v0.copy(keep).sub(v5));
+    // A real step, or reach, to the spike: the hook is over the shaft before the body has arrived.
+    if (keep) {
+      this.drawFrom.copy(keep); if (stay.frame) this.drawFrom.applyMatrix4(stay.frame.inverse);
+      this.drawArrival = 0; this.drawArrivalTime = clamp(0.14 + 0.16 * keep.distanceTo(v5), 0.25, 0.4);
+    }
+    if (this.drawArrival < 1) {
+      this.drawArrival = Math.min(1, this.drawArrival + dt / this.drawArrivalTime);
+      v0.copy(this.drawFrom); if (stay.frame) v0.applyMatrix4(stay.frame.matrix);
+      v5.lerpVectors(v0, v5, smoothstep(0, 1, this.drawArrival));
+    }
     this.position.copy(v5).addScaledVector(this.up, -CENTRE);
   }
   private drawSide = 1; private drawFloor = NaN;
+  /** Where the body came from, local to the stay's frame, and how far it is on its way to the spike. */
+  private readonly drawFrom = new Vector3(); private drawArrivalTime = 0.3; drawArrival = 1;
   /** How far the hook has come with the spike since it was last seated. */
   private drawTravel = 0;
   /** Whether both feet are on a floor beside the spike rather than braced on the wall. */
