@@ -103,7 +103,7 @@ export class Secondary {
     this.tongue.step(dt, delta, 2.55, drag * 0.6, 0.73);
     const free = (1 - 0.9 * cradle) * (1 - death);
     this.bell.orient(bell.rotation, basis, free);
-    bell.position.y -= cradle * 2.2;
+    bell.position.y -= cradle * 4.5;
     const tongue = bones.tongue.pose();
     this.tongue.orient(tongue.rotation, basis, free);
     const separation = this.bell.tilt.distanceTo(this.tongue.tilt) * free;

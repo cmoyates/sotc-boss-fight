@@ -75,7 +75,7 @@ export class Body {
     const drink = mood === 'drink' ? action * (1 - 0.76 * shock(elapsed, 5.5, 13)) : 0;
     const scrape = mood === 'scrape' ? action * (0.6 + 0.4 * shock(elapsed, 7, 5)) : 0;
     const brace = drawn.knee || drawn.shoulder ? 0.24 : 0;
-    const curious = mood === 'curious' ? 1.94 : final ? 0.66 + death * 0.62 : 0.42;
+    const curious = mood === 'curious' ? 1.94 : final ? 1.15 + death * 0.28 : 0.42;
     const reach = mood === 'brush' ? clamp((33 - brain.target.y + centre.y) / 42) * action : 0;
     const anticipation = (mood === 'shake' || mood === 'stomp' || mood === 'reach') ? shock(elapsed, 0, brain.anticipation * 1.5) : 0;
     const incline = (brace + 0.89 * drink + reach - scrape * 0.26 + toll + anticipation * 0.12) * (1 - knee) +

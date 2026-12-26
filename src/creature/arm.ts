@@ -15,6 +15,7 @@ export class Arm {
   readonly swing = new Spring();
   readonly pitch = new Spring();
   readonly droop = new Spring();
+  readonly elevation = new Spring();
   readonly curls = digits.map(() => new Spring());
   readonly sign: number;
   readonly tip = new Vector3();
@@ -42,7 +43,7 @@ export class Arm {
     const affected = brain.side === side && !slack;
     const brace = !slack && ((drawn.knee && side === 'L') || gait.recovery > 1.1 || knee > 0.15);
     const carried = affected && (mood === 'inspect' || (mood === 'shake' && /arm|hand|finger|thumb/i.test(brain.location)));
-    const elevation = carried ? 0.32 * brain.action : 0;
+    const elevation = this.elevation.update(carried ? 0.32 * brain.action : 0, dt, 4, 0.95, 1.8);
     const droop = this.droop.update(slack ? 0.32 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
     this.clavicle.pose(impact * 0.034, -sign * shake * 0.11,
       sign * (breath * 0.035 + elevation - droop));
@@ -111,11 +112,15 @@ export class Arm {
       action.copy(this.rig.bones.bell.position).addScaledVector(lateral, sign * 4.5).addScaledVector(forward, 2.4);
       action.y -= 12.7;
       goal.lerp(action, cradle);
-      pitch *= 1 - cradle;
+      // A sloping row of fingers leads from the shallows to the lip of the bell.
+      const floor = world.terrainHeight(action.x + forward.x * 12.5, action.z + forward.z * 12.5);
+      const drop = action.y - (Number.isFinite(floor) ? floor : centre.y) - 0.72;
+      const ramp = -Math.acos(clamp(drop / 14.4, 0, 1)) + 0.34;
+      pitch += (clamp(ramp, -1.24, 0) - pitch) * cradle;
       curl += (0.14 - curl) * cradle;
     }
     const ground = world.terrainHeight(goal.x, goal.z);
-    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 + 1.65 * cradle : slack ? 14.08 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
+    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.08 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
     if (!this.started) {
       this.wrist.copy(goal);
       this.started = true;
@@ -128,10 +133,10 @@ export class Arm {
     pole.copy(lateral).multiplyScalar(sign * 0.96).addScaledVector(forward, -1);
     pole.y = -0.6;
     limb.solve(this.wrist, pole, basis, 3.8, dt);
-    limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3, 1, 1.22)));
+    limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3.4, 1, 1.22)));
     for (let index = 0; index < this.fingers.length; index++) {
       const flex = (1 - death) * smooth(1 - Math.abs((time + index * 0.38 + sign * 1.4) % 13 - 6) / 2);
-      const bend = this.curls[index].update(curl + 0.23 * flex * (brace ? 0 : 1), dt, 4.6 - index * 0.42);
+      const bend = this.curls[index].update(curl + 0.23 * flex * (brace ? 0 : 1), dt, 4.6 - index * 0.42, 0.9, 5.5);
       const [proximal, distal] = this.fingers[index];
       proximal.pose(-bend * 0.65, 0, sign * (index === 3 ? 0.3 : 0.055) * bend);
       distal.pose(-bend, 0, 0);

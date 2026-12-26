@@ -94,6 +94,7 @@ export class Gait {
   readonly lateral = new Vector3();
   readonly capture = new Vector3();
   readonly transfer = new Spring();
+  readonly bias = new Spring();
   readonly heading = new Spring();
   readonly elevation = new Spring();
   readonly impulse = new Vector3();
@@ -261,7 +262,7 @@ export class Gait {
     this.velocity.addScaledVector(acceleration, dt);
     this.centre.addScaledVector(this.velocity, dt);
     this.centre.y = this.elevation.update(this.supportCentre.y, dt, 4);
-    midpoint.copy(this.centre).addScaledVector(this.lateral, transfer * 1.75 + (drive.limp ? 0.7 : 0));
+    midpoint.copy(this.centre).addScaledVector(this.lateral, transfer * 1.75 + this.bias.update(drive.limp ? 0.7 : 0, dt, 3.6));
     for (const side of sides) this.feet[side].locateAnkle();
     return midpoint;
   }
