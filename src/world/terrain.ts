@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { createMaterial, trackMotion, type GameMaterial } from '../render/materials';
 import { globals } from '../render/globals';
+import { FAR_LAYER } from '../render/shadows';
 import { createGroundDetail } from '../render/groundDetail';
 import { carveFarRelief, FAR_RELIEF_SIZE, slopeMap } from './terrainRelief';
 
@@ -72,7 +73,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float high = smoothstep(430.0, 820.0, world.y + 260.0 * (broad.b - 0.5)); float ledge = smoothstep(0.66, 0.86, rn.y) * smoothstep(0.38, 0.62, medium.a + 0.6 * hollow) * steep * (1.0 - high);
 
   // Ground under grass: what the meadow looks like when single blades are too small to see.
-  float moisture = saturate(0.5 + 2.2 * hollow); float cover = core ? splat.r : saturate(0.62 + 1.1 * hollow - 0.30 * grade) * (1.0 - high); vec3 meadow = meadowColor(xz, cover); if (!core || remote > 0.0) meadow = mix(meadow, meadow * mix(vec3(1.12, 1.03, 0.92), vec3(0.62, 0.78, 0.60), moisture), core ? remote : 0.85);
+  float moisture = saturate(0.5 + 2.2 * hollow); float cover = core ? splat.r : saturate(0.62 + 1.1 * hollow - 0.30 * grade) * (1.0 - high); vec3 meadow = vec3(0.0); if (rockAmount < 1.0 || ledge > 0.0) meadow = meadowColor(xz, cover); if (!core || remote > 0.0) meadow = mix(meadow, meadow * mix(vec3(1.12, 1.03, 0.92), vec3(0.62, 0.78, 0.60), moisture), core ? remote : 0.85);
   float grassFar = smoothstep(18.0, 95.0, distanceToEye), coverMask = smoothstep(0.03, 0.22, cover + (medium.b - 0.5) * 0.10 + (fine.b - 0.5) * 0.10 * near); float gust = windAt(xz), sheen = (gust - 0.45) * cover; // travels across distant grass exactly as it bends the near blades
   vec3 grassMass = meadow * (0.72 + 0.32 * sheen + 0.12 * (fine.b - 0.5)) * mix(0.50, 0.94, grassFar);
 
@@ -172,7 +173,8 @@ export class TerrainView {
       const mesh = new Mesh(geometry, this.material.color);
       mesh.frustumCulled = false; mesh.renderOrder = 5 + level; trackMotion(mesh);
       this.meshes.push(mesh); this.object.add(mesh); this.quarters.push({ x: sideX * half * cell * 0.5, z: sideZ * half * cell * 0.5, radius: half * cell * 0.75 + cell * 4 });
-      if (level < 5) { const shadow = new Mesh(geometry, this.material.shadow); shadow.frustumCulled = false; this.shadowObject.add(shadow); }
+      // The fifth ring starts beyond the reach of the two near cascades, which are drawn every frame.
+      if (level < 5) { const shadow = new Mesh(geometry, this.material.shadow); shadow.frustumCulled = false; if (level === 4) shadow.layers.set(FAR_LAYER); this.shadowObject.add(shadow); }
     }
   }
   /** Recentres the rings and hides the quarters to the side and behind. The mirror image shares the camera's heading, so it needs the same ones. */
