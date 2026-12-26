@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { Matrix4, Vector3 } from 'three';
+import { CylinderGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import { createEventBus } from '../../src/core/events';
-import { Frame, World, makeHit } from '../../src/physics/world';
-import { ASLEEP, AWAKE, FREE } from '../../src/world/destruction/bodies';
-import { Destruction } from '../../src/world/destruction';
+import { Collider, Frame, World, makeHit } from '../../src/physics/world';
+import { ASLEEP, AWAKE, FREE, KINEMATIC } from '../../src/world/destruction/bodies';
+import { Destruction, type CrumbleBlockSpec } from '../../src/world/destruction';
 import { STEP, count, totalEnergy, upright, wall, worldOf } from './scene';
 
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -94,6 +94,75 @@ describe('campanile top', () => {
     expect(order.length).toBe(60); expect(inversions).toBe(0); expect(tilted).toBeGreaterThan(0); expect(fell).toBeGreaterThan(tilted); expect(broke).toBeGreaterThan(fell); expect(slept - broke).toBeLessThan(12);
     destruction.reset(); run(destruction, 1); expect(tower.state).toBe('intact');
     const hit = makeHit(); expect(world.raycast(v(0, 60, 0), v(0, -1, 0), 30, hit)).toBe(true); expect(hit.frame).toBe(tower.platform.frame); expect(hit.point.y).toBeCloseTo(49.8, 3);
+  });
+
+  test('custom ring crown peels off along courses, falls 45 m, settles cleanly without overlap, and resets', () => {
+    const { destruction, world, breaks } = setup();
+    // Cylindrical tower shaft beneath the parapet up to y = 48.96 (r = 6.12 m, matching the campanile)
+    const shaft = new CylinderGeometry(6.12, 6.12, 48.96, 24);
+    shaft.translate(0, 24.48, 0);
+    world.add(new Collider(shaft, { material: 'stone' }));
+    const blocks: CrumbleBlockSpec[] = [];
+    const radius = 5.38, up = v(0, 1, 0);
+    // Course 0: 9 sill blocks around 300 deg; Course 1: 7 piers; Course 2: 3 arch lintels (19 blocks total)
+    for (let i = 0; i < 9; i++) {
+      const a = ((-60 + i * 34) * Math.PI) / 180;
+      const out = v(Math.sin(a), 0, Math.cos(a));
+      blocks.push({ centre: v(out.x * radius, 49.42, out.z * radius), quaternion: new Quaternion().setFromAxisAngle(up, a), size: v(2.8, 0.94, 1.65), course: 0, outward: out });
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = ((-67.5 + i * 45) * Math.PI) / 180;
+      const out = v(Math.sin(a), 0, Math.cos(a));
+      blocks.push({ centre: v(out.x * radius, 50.95, out.z * radius), quaternion: new Quaternion().setFromAxisAngle(up, a), size: v(2.0, 2.0, 1.65), course: 1, outward: out });
+    }
+    for (const deg of [0, 45, 135]) {
+      const a = (deg * Math.PI) / 180;
+      const out = v(Math.sin(a), 0, Math.cos(a));
+      blocks.push({ centre: v(out.x * radius, 51.55, out.z * radius), quaternion: new Quaternion().setFromAxisAngle(up, a), size: v(2.1, 1.15, 1.65), course: 2, outward: out });
+    }
+    const crown = destruction.addTower('crown', { base: v(0, 48.96, 0), blocks, platform: false, staticColliders: false });
+    expect(crown.bodyIds.length).toBe(19);
+    expect(crown.frames.length).toBe(0);
+    expect(crown.colliders.length).toBe(0);
+    for (const id of crown.bodyIds) expect(destruction.bodies.state[id]).toBe(KINEMATIC);
+
+    crown.hit(v(5.4, 50.5, 0), v(-1.2e6, 0, 0));
+    let firstFall = 0, firstImpact = 0, settled = 0;
+    const p = v();
+    run(destruction, 25, (t) => {
+      if (!firstFall && crown.looseOrder.length > 0) firstFall = t;
+      if (!firstImpact && crown.looseOrder.length > 0) {
+        for (const id of crown.bodyIds) if (destruction.bodies.getPosition(id, p).y < 2.2) { firstImpact = t; break; }
+      }
+      if (!settled && crown.state === 'broken') settled = t;
+      return settled > 0;
+    });
+    const fallDuration = firstImpact - firstFall;
+    const settledPos: Vector3[] = [];
+    for (const id of crown.bodyIds) {
+      const pos = destruction.bodies.getPosition(id, new Vector3());
+      settledPos.push(pos);
+      expect(destruction.bodies.state[id]).toBe(ASLEEP);
+      expect(pos.y).toBeLessThan(4.5); // none stranded on the +48.96 roof
+      expect(pos.y).toBeGreaterThan(0.2); // none fell through the ground
+    }
+    let minGap = Infinity;
+    for (let i = 0; i < settledPos.length; i++) for (let j = i + 1; j < settledPos.length; j++) minGap = Math.min(minGap, settledPos[i]!.distanceTo(settledPos[j]!));
+    console.log(`custom crown: first fall ${firstFall.toFixed(2)} s, first impact ${firstImpact.toFixed(2)} s (fall ${fallDuration.toFixed(2)} s), settled ${settled.toFixed(2)} s, min centre spacing ${minGap.toFixed(2)} m`);
+    expect(crown.looseOrder.length).toBe(19);
+    expect(fallDuration).toBeGreaterThan(2.6);
+    expect(fallDuration).toBeLessThan(3.6);
+    expect(minGap).toBeGreaterThan(0.95);
+    expect(breaks.length).toBeGreaterThanOrEqual(1);
+
+    // Reset puts every block cleanly back at its intact kinematic seat
+    destruction.reset();
+    expect(crown.state).toBe('intact');
+    for (let i = 0; i < crown.bodyIds.length; i++) {
+      const id = crown.bodyIds[i]!;
+      expect(destruction.bodies.state[id]).toBe(KINEMATIC);
+      expect(destruction.bodies.getPosition(id, p).distanceTo(blocks[i]!.centre)).toBeLessThan(1e-4);
+    }
   });
 });
 

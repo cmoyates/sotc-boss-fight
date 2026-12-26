@@ -15,7 +15,7 @@ import { BreakableLintel, CrumbleTower, ToppleStructure, type CrumbleOptions, ty
 export { DebrisBodies, DebrisFrame, type Danger, type DebrisEvent, type PieceBatch } from './bodies';
 export { DebrisEmitters } from './emitters';
 export { pieceShapes, type PieceShape } from './shapes';
-export { BreakableLintel, CrumbleTower, ToppleStructure, type Structure, type StructureState } from './structures';
+export { BreakableLintel, CrumbleTower, ToppleStructure, type CrumbleBlockSpec, type CrumbleOptions, type Structure, type StructureState } from './structures';
 
 export class Destruction {
   readonly bodies: DebrisBodies;

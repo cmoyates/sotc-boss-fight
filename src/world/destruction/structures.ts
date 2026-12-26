@@ -184,12 +184,37 @@ export class ToppleStructure implements Structure {
 
 // ------------------------------------------------------------------ campanile top
 
+export interface CrumbleBlockSpec {
+  /** World centre of the block's rigid box. */
+  centre: Vector3;
+  /** World orientation of the rigid box (+Z points radially outward unless `outward` is given). */
+  quaternion: Quaternion;
+  /** Full box extents (width, height, depth) in metres. */
+  size: Vector3;
+  /** Masonry course index (0 = lowest course, higher = upper courses). */
+  course: number;
+  /** Optional unit outward slip direction in XZ. */
+  outward?: Vector3;
+}
+
 export interface CrumbleOptions {
   /** Centre of the underside of the section (top of the sound masonry). */
   base: Vector3;
   yaw?: number; halfWidth?: number; height?: number; courses?: number; blocksPerSide?: number; wallThickness?: number;
   /** Impulse that loosens the masonry right at the hit, N s. Weaker hits add up. */
   toughness?: number;
+  /** Explicit block placements (for example a circular parapet crown) in place of the generated square walls. */
+  blocks?: readonly CrumbleBlockSpec[];
+  /** Whether to place a breakable roof slab on top of the courses. Defaults to true for generated walls, false for custom blocks. */
+  platform?: boolean;
+  /** Whether to add static box colliders for the intact blocks. Defaults to true; set false when a sculpted prop collider covers them. */
+  staticColliders?: boolean;
+  /** Outward slip speed range [min, max] in m/s when custom blocks release from their courses. */
+  outwardSpeed?: readonly [number, number];
+  /** Seconds each newly freed custom block ignores static geometry so it clears the parapet ledge cleanly. */
+  ghostSeconds?: number;
+  /** Seconds each newly freed block ignores pair contacts with its immediate neighbours while peeling apart. */
+  solitarySeconds?: number;
 }
 
 /** The platform is let go early: the script knows nothing of the blocks it would sink into. */
@@ -198,8 +223,8 @@ const HIT_REACH = 4.5; // m over which a hit fades
 const CRACK_SPEED = 9, CASCADE_SPEED = 3.5; // m/s
 
 /**
- * Four walls of blocks carrying a platform. Loosens from the hit outward; the platform tips to the weak side and falls.
- * Now and then the platform comes to rest whole on the rubble; it can still be stood on, and still breaks if it falls later.
+ * Masonry walls or a circular parapet crown of blocks, optionally carrying a platform. Loosens from the hit outward;
+ * with a platform, the slab tips to the weak side and falls; without one, courses peel outward and settle as rubble.
  */
 export class CrumbleTower implements Structure {
   state: StructureState = 'intact';
@@ -210,11 +235,13 @@ export class CrumbleTower implements Structure {
   /** Block indices in the order they came loose (for tests and sound). */
   readonly looseOrder: number[] = [];
   readonly blockCentres: Vector3[] = [];
+  /** Rigid body id for each block, in the same order as `blockCentres` (and `options.blocks`). */
+  readonly bodyIds: Int32Array;
   private readonly blockTurn: Quaternion[] = [];
   private readonly blockSize: Vector3[] = [];
+  private readonly blockOutward: Vector3[] = [];
   private readonly blockColliders: Collider[] = [];
   private readonly course: number[] = [];
-  private readonly bodyIds: Int32Array;
   private readonly damage: Float64Array;
   private readonly due: Float64Array; // time at which a block comes loose, Infinity = holds
   private readonly loose: Uint8Array;
@@ -229,36 +256,75 @@ export class CrumbleTower implements Structure {
   private readonly weakSide = new Vector3();
   private readonly courses: number;
   private readonly toughness: number;
+  private readonly customBlocks: boolean;
+  private readonly hasPlatform: boolean;
+  private readonly hasStaticColliders: boolean;
+  private readonly outwardSpeed: readonly [number, number];
+  private readonly ghostSeconds: number;
+  private readonly solitarySeconds: number;
   private time = 0; private looseCount = 0; private topLoose = 0; private topCount = 0; private cascading = false; private hinged = false; private freeAt = -1;
 
   constructor(readonly id: string, private readonly context: StructureContext, options: CrumbleOptions) {
     const { world, bodies } = context;
     const half = options.halfWidth ?? 4.2, height = options.height ?? 9, thick = options.wallThickness ?? 1.1, perSide = options.blocksPerSide ?? 3;
-    this.courses = options.courses ?? 5; this.toughness = options.toughness ?? 1.5e5;
+    this.customBlocks = Boolean(options.blocks && options.blocks.length > 0);
+    this.hasPlatform = options.platform ?? !this.customBlocks;
+    this.hasStaticColliders = options.staticColliders ?? true;
+    this.outwardSpeed = options.outwardSpeed ?? [3.1, 3.8];
+    this.ghostSeconds = options.ghostSeconds ?? (this.customBlocks ? 1.05 : 0);
+    this.solitarySeconds = options.solitarySeconds ?? (this.customBlocks ? 0.55 : 0.45);
+    this.toughness = options.toughness ?? 1.5e5;
     this.platformTurn.setFromAxisAngle(UP, options.yaw ?? 0);
-    const rise = height / this.courses, run = (half * 2 - thick) / perSide;
-    for (let level = 0; level < this.courses; level++) for (let wall = 0; wall < 4; wall++) for (let k = 0; k < perSide; k++) {
-      // Pinwheel corners; every other course runs the other way, which breaks the vertical joints.
-      const flip = level % 2 ? -1 : 1, along = (-half + (k + 0.5) * run) * flip;
-      const quarter = new Quaternion().setFromAxisAngle(UP, (wall * Math.PI) / 2);
-      this.blockCentres.push(new Vector3(along, (level + 0.5) * rise, half - thick / 2).applyQuaternion(quarter).applyQuaternion(this.platformTurn).add(options.base));
-      this.blockTurn.push(quarter.premultiply(this.platformTurn));
-      this.blockSize.push(new Vector3(run, rise, thick)); this.course.push(level);
+
+    if (this.customBlocks) {
+      let maxCourse = 0;
+      for (const spec of options.blocks!) {
+        this.blockCentres.push(spec.centre.clone());
+        this.blockTurn.push(spec.quaternion.clone());
+        this.blockSize.push(spec.size.clone());
+        this.course.push(spec.course);
+        maxCourse = Math.max(maxCourse, spec.course);
+        const out = spec.outward ? spec.outward.clone().setY(0) : new Vector3(0, 0, 1).applyQuaternion(spec.quaternion).setY(0);
+        if (out.lengthSq() < 1e-6) out.subVectors(spec.centre, options.base).setY(0);
+        this.blockOutward.push(out.lengthSq() > 1e-6 ? out.normalize() : new Vector3(1, 0, 0));
+      }
+      this.courses = maxCourse + 1;
+    } else {
+      this.courses = options.courses ?? 5;
+      const rise = height / this.courses, run = (half * 2 - thick) / perSide;
+      for (let level = 0; level < this.courses; level++) for (let wall = 0; wall < 4; wall++) for (let k = 0; k < perSide; k++) {
+        // Pinwheel corners; every other course runs the other way, which breaks the vertical joints.
+        const flip = level % 2 ? -1 : 1, along = (-half + (k + 0.5) * run) * flip;
+        const quarter = new Quaternion().setFromAxisAngle(UP, (wall * Math.PI) / 2);
+        const blockQ = quarter.clone().premultiply(this.platformTurn);
+        this.blockCentres.push(new Vector3(along, (level + 0.5) * rise, half - thick / 2).applyQuaternion(quarter).applyQuaternion(this.platformTurn).add(options.base));
+        this.blockTurn.push(blockQ);
+        this.blockOutward.push(new Vector3(0, 0, 1).applyQuaternion(blockQ));
+        this.blockSize.push(new Vector3(run, rise, thick)); this.course.push(level);
+      }
     }
+
     const count = this.blockCentres.length;
     this.bodyIds = new Int32Array(count).fill(-1); this.damage = new Float64Array(count); this.due = new Float64Array(count); this.loose = new Uint8Array(count);
     for (let i = 0; i < count; i++) {
-      const size = this.blockSize[i]!, geometry = new BoxGeometry(size.x, size.y, size.z);
-      geometry.applyMatrix4(matrix.compose(this.blockCentres[i]!, this.blockTurn[i]!, one));
-      this.blockColliders.push(world.add(new Collider(geometry, { material: 'stone' })));
+      if (this.hasStaticColliders) {
+        const size = this.blockSize[i]!, geometry = new BoxGeometry(size.x, size.y, size.z);
+        geometry.applyMatrix4(matrix.compose(this.blockCentres[i]!, this.blockTurn[i]!, one));
+        this.blockColliders.push(world.add(new Collider(geometry, { material: 'stone' })));
+      }
       if (this.course[i] === this.courses - 1) this.topCount++;
     }
     this.colliders.push(...this.blockColliders);
     this.platformSize = new Vector3(half * 2 + 0.6, 0.8, half * 2 + 0.6);
     this.platformRest.copy(options.base); this.platformRest.y += height + 0.4;
     this.platform = SolidPiece.box(world, bodies, `${id}/platform`, this.platformSize.x, this.platformSize.y, this.platformSize.z);
-    for (let i = 0; i < 4; i++) this.quarters.push(SolidPiece.box(world, bodies, `${id}/quarter${i}`, this.platformSize.x / 2, this.platformSize.y, this.platformSize.z / 2));
-    for (const piece of [this.platform, ...this.quarters]) { this.frames.push(piece.frame); this.colliders.push(piece.collider); }
+    if (this.hasPlatform) {
+      for (let i = 0; i < 4; i++) this.quarters.push(SolidPiece.box(world, bodies, `${id}/quarter${i}`, this.platformSize.x / 2, this.platformSize.y, this.platformSize.z / 2));
+      for (const piece of [this.platform, ...this.quarters]) { this.frames.push(piece.frame); this.colliders.push(piece.collider); }
+    } else {
+      // No roof slab: keep the placeholder detached and out of the physics world.
+      this.platform.dispose();
+    }
     this.reset();
   }
 
@@ -269,24 +335,48 @@ export class CrumbleTower implements Structure {
     this.hitPoint.copy(position); this.hitDirection.copy(impulse).normalize();
     this.context.emitters.shedChips(null, position, arm.copy(this.hitDirection).negate(), 8, 0.8);
     let any = false;
+    const reach = this.customBlocks ? HIT_REACH * 2.2 : HIT_REACH;
     for (let i = 0; i < this.damage.length; i++) {
       if (this.loose[i]) continue;
       const distance = this.blockCentres[i]!.distanceTo(position);
-      this.damage[i]! += strength * Math.exp(-distance / HIT_REACH) * 1.4;
-      if (this.damage[i]! >= 1) { this.due[i] = Math.min(this.due[i]!, this.time + distance / CRACK_SPEED); any = true; }
+      this.damage[i]! += strength * Math.exp(-distance / reach) * 1.4;
+      if (this.damage[i]! >= 1) {
+        const courseLag = this.customBlocks ? (this.courses - 1 - this.course[i]!) * 0.10 : 0;
+        this.due[i] = Math.min(this.due[i]!, this.time + distance / CRACK_SPEED + courseLag);
+        any = true;
+      }
     }
     if (any && this.state === 'intact') this.state = 'cracking';
   }
 
   private loosen(i: number): void {
     const { bodies, random, emitters } = this.context;
-    this.loose[i] = 1; this.looseCount++; this.looseOrder.push(i); this.blockColliders[i]!.enabled = false;
-    const id = this.bodyIds[i]!, centre = this.blockCentres[i]!, distance = centre.distanceTo(this.hitPoint), near = Math.exp(-distance / HIT_REACH);
-    // Dry masonry would just stand there, so each block is squeezed out of the wall; about one in five drops inside.
-    arm.set(0, 0, 1).applyQuaternion(this.blockTurn[i]!);
-    velocity.copy(this.hitDirection).multiplyScalar(3.5 * near).addScaledVector(arm, random.next() < 0.2 ? -random.range(0.8, 1.6) : random.range(1.5, 3));
-    bodies.makeDynamic(id, velocity, arm.set(random.signed(), random.signed(), random.signed()).multiplyScalar(0.8));
-    bodies.setSolitary(id, 0.45);
+    this.loose[i] = 1; this.looseCount++; this.looseOrder.push(i);
+    if (this.blockColliders[i]) this.blockColliders[i]!.enabled = false;
+    const id = this.bodyIds[i]!, centre = this.blockCentres[i]!;
+    if (this.customBlocks) {
+      const out = this.blockOutward[i]!;
+      const level = this.course[i]!;
+      const speed = random.range(this.outwardSpeed[0], this.outwardSpeed[1]) + level * 0.20;
+      // Tangential axis = UP x outward (positive spin pitches the top of the block outward over its outer lip).
+      probe.crossVectors(UP, out).normalize();
+      velocity.copy(out).multiplyScalar(speed).addScaledVector(probe, random.signed() * 0.35);
+      velocity.y = random.range(0.0, 0.22) + level * 0.08;
+      arm.copy(probe).multiplyScalar(random.range(0.55, 1.15) + level * 0.12)
+        .addScaledVector(UP, random.signed() * 0.24)
+        .addScaledVector(out, random.signed() * 0.20);
+      bodies.setMaterial(id, 0.92, 0.05, 0.14);
+      bodies.makeDynamic(id, velocity, arm);
+      if (this.ghostSeconds > 0) bodies.setGhost(id, this.ghostSeconds);
+      if (this.solitarySeconds > 0) bodies.setSolitary(id, this.solitarySeconds);
+    } else {
+      const distance = centre.distanceTo(this.hitPoint), near = Math.exp(-distance / HIT_REACH);
+      // Dry masonry would just stand there, so each block is squeezed out of the wall; about one in five drops inside.
+      arm.set(0, 0, 1).applyQuaternion(this.blockTurn[i]!);
+      velocity.copy(this.hitDirection).multiplyScalar(3.5 * near).addScaledVector(arm, random.next() < 0.2 ? -random.range(0.8, 1.6) : random.range(1.5, 3));
+      bodies.makeDynamic(id, velocity, arm.set(random.signed(), random.signed(), random.signed()).multiplyScalar(0.8));
+      bodies.setSolitary(id, this.solitarySeconds);
+    }
     bodies.wakeNear(centre.x, centre.y, centre.z, 1.5);
     if (this.looseCount % 3 === 0) emitters.shedChips(null, centre, UP, 4, 0.8);
     if (this.course[i] === this.courses - 1) { this.topLoose++; this.weakSide.add(arm.copy(centre).sub(this.platformRest).setY(0).normalize()); }
@@ -302,10 +392,23 @@ export class CrumbleTower implements Structure {
       this.cascading = true;
       let nearest = Infinity;
       for (let i = 0; i < count; i++) if (!this.loose[i]) nearest = Math.min(nearest, this.blockCentres[i]!.distanceTo(this.hitPoint));
-      for (let i = 0; i < count; i++) if (!this.loose[i]) this.due[i] = Math.min(this.due[i]!, this.time + 0.15 + (this.blockCentres[i]!.distanceTo(this.hitPoint) - nearest) / CASCADE_SPEED);
+      const cascade = this.customBlocks ? 5.8 : CASCADE_SPEED;
+      for (let i = 0; i < count; i++) if (!this.loose[i]) {
+        const courseLag = this.customBlocks ? (this.courses - 1 - this.course[i]!) * 0.10 : 0;
+        this.due[i] = Math.min(this.due[i]!, this.time + 0.12 + (this.blockCentres[i]!.distanceTo(this.hitPoint) - nearest) / cascade + courseLag);
+      }
       this.context.events?.emit('world/structureBreak', { position: this.hitPoint.clone(), size: this.platformSize.x });
     }
-    this.movePlatform(dt);
+    if (this.hasPlatform) {
+      this.movePlatform(dt);
+    } else {
+      if (this.state === 'cracking' && this.looseCount > 0) this.state = 'falling';
+      if (this.state === 'falling' && this.looseCount === count) {
+        let allAsleep = true;
+        for (let i = 0; i < count; i++) if (!this.context.bodies.isAsleep(this.bodyIds[i]!)) { allAsleep = false; break; }
+        if (allAsleep) this.state = 'broken';
+      }
+    }
   }
 
   private movePlatform(dt: number): void {
@@ -350,7 +453,7 @@ export class CrumbleTower implements Structure {
   }
 
   bodyBroke(id: number): boolean {
-    if (id !== this.platformBody) return false;
+    if (!this.hasPlatform || id !== this.platformBody) return false;
     const { bodies, emitters, random, events } = this.context, size = this.platformSize;
     bodies.getPosition(id, pose); bodies.getQuaternion(id, turn);
     const linear = bodies.getVelocity(id, new Vector3()), spin = bodies.getAngularVelocity(id, new Vector3());
@@ -369,16 +472,22 @@ export class CrumbleTower implements Structure {
 
   reset(): void {
     const { bodies } = this.context;
-    this.state = 'intact'; this.time = 0; this.looseCount = 0; this.topLoose = 0; this.cascading = false; this.hinged = false; this.looseOrder.length = 0;
+    this.state = 'intact'; this.time = 0; this.looseCount = 0; this.topLoose = 0; this.cascading = false; this.hinged = false; this.freeAt = -1; this.looseOrder.length = 0;
     this.weakSide.set(0, 0, 0); this.damage.fill(0); this.due.fill(Infinity); this.loose.fill(0); this.hinge.reset();
-    for (let i = 0; i < 4; i++) { this.quarters[i]!.detach(); if (this.quarterBodies[i]! >= 0) bodies.release(this.quarterBodies[i]!); this.quarterBodies[i] = -1; }
-    if (this.platformBody >= 0) bodies.release(this.platformBody);
-    this.platformBody = this.hold(SLAB, this.platformRest, this.platformTurn, this.platformSize);
-    this.platform.place(matrix.compose(this.platformRest, this.platformTurn, one));
+    for (let i = 0; i < 4; i++) {
+      this.quarters[i]?.detach();
+      if (this.quarterBodies[i]! >= 0) bodies.release(this.quarterBodies[i]!);
+      this.quarterBodies[i] = -1;
+    }
+    if (this.platformBody >= 0) { bodies.release(this.platformBody); this.platformBody = -1; }
+    if (this.hasPlatform) {
+      this.platformBody = this.hold(SLAB, this.platformRest, this.platformTurn, this.platformSize);
+      this.platform.place(matrix.compose(this.platformRest, this.platformTurn, one));
+    }
     for (let i = 0; i < this.bodyIds.length; i++) {
       if (this.bodyIds[i]! >= 0) bodies.release(this.bodyIds[i]!);
       this.bodyIds[i] = this.hold(BLOCK, this.blockCentres[i]!, this.blockTurn[i]!, this.blockSize[i]!);
-      this.blockColliders[i]!.enabled = true;
+      if (this.blockColliders[i]) this.blockColliders[i]!.enabled = true;
     }
   }
   private hold(shape: number, position: Vector3, rotation: Quaternion, size: Vector3): number {
@@ -390,7 +499,7 @@ export class CrumbleTower implements Structure {
     const { bodies, world } = this.context;
     for (const id of [...this.bodyIds, ...this.quarterBodies, this.platformBody]) if (id >= 0) bodies.release(id);
     for (const c of this.blockColliders) world.remove(c);
-    this.platform.dispose(); for (const q of this.quarters) q.dispose();
+    if (this.hasPlatform) { this.platform.dispose(); for (const q of this.quarters) q.dispose(); }
   }
 }
 

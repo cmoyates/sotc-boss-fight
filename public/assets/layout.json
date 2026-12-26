@@ -3017,6 +3017,27 @@
     },
     {
       "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_crown",
+      "position": [
+        -125.0,
+        6.999,
+        -98.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
       "part": "tower_chunk_a",
       "position": [
         -142.0,
