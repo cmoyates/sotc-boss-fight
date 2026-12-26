@@ -135,3 +135,93 @@ def sing(hall, start, octave=24, tempo=BEAT, song=SONG, volume=1, pan=-.13, wet=
         voice = bow(hall.rng,note,length-.034,.46*strength,hall.rng.normal()*2,slide,True)
         hall.put(start+beat*tempo+hall.rng.uniform(-.016,.016),voice,volume*strength,pan,wet)
         last = note
+
+
+def vowel(rng, note, length, cents, open_mouth):
+    time = clock(length)
+    phase = oscillator(rng,time,pitch(note),cents,rng.uniform(9,21),rng.normal()*23)
+    harmonic = np.arange(1,int(7400/pitch(note)))
+    hz = harmonic*pitch(note)
+    throat = rng.uniform(.89,1.13)
+    air = noise(rng,time,820,4800)
+    def formants(centres):
+        energy = .05+np.zeros_like(hz)
+        for centre, width, gain in zip(centres,[85,123,160,290,420],[1.2,.6,.41,.27,.09]):
+            energy += gain / (1+((hz-centre*throat)/width)**2)
+        return unit(table(phase,energy/harmonic**.87))
+    closed = formants([320,830,2380,3150,4180])
+    opened = formants([680,1080,2700,3340,4100])
+    mouth = open_mouth * rise(time,length*.43)*rise(length-time,length*.47)
+    swell = rise(time,min(length*.38,.65))*rise(length-time,min(length*.39,1.25))
+    return swell*(.86+drift(rng,time,3)*.087)*(closed*(1-mouth)+opened*mouth+.031*air)
+
+
+def chorus(hall, start, note, length, volume, openness=.65, count=5):
+    rng = hall.rng
+    for singer in range(count):
+        delay = rng.uniform(0,min(length*.14,.16))
+        sound = vowel(rng,note,length-delay,rng.normal()*9,openness)
+        hall.put(start+delay,sound,volume/np.sqrt(count),rng.uniform(-.75,.75),.95)
+
+
+def metal(rng, note, length, bowed=False, broken=False):
+    time = clock(length)
+    sound = np.zeros_like(time)
+    modes = [.5,1,1.195,1.5,2.004,2.51,2.74,3.012,3.76,4.19,5.38,6.51,8.82]
+    for ratio,level in zip(modes,[.46,1,.34,.24,.58,.105,.16,.14,.085,.07,.05,.043,.02]):
+        detune = rng.normal()*(.008 if broken else .0009)
+        frequency = pitch(note)*ratio*(1+detune)
+        if broken and ratio < 1:
+            continue
+        life = rng.uniform(.74,1.2) * (1.8 if broken else 3.4) / ratio**.74
+        amplitude = np.exp(-time/life)
+        if bowed:
+            amplitude = (.72+.19*drift(rng,time,1.8)) * ratio**-.55
+        # Slightly split circular modes beat as the shell flexes.
+        angle = 2*np.pi*time*frequency
+        pair = np.sin(angle)+.52*np.sin(angle*(1+rng.uniform(.001,.0037)))
+        sound += level * amplitude * pair
+    friction = noise(rng,time,820,5300)
+    if bowed:
+        return (sound+.018*friction)*rise(time,length*.48)*rise(length-time,length*.49)
+    return (sound + .38*friction*np.exp(-time/.014))*rise(time,.002)*rise(length-time,length*.27)
+
+
+def lyre(rng, note, length):
+    time = clock(length)
+    point = rng.uniform(.11,.32)
+    base = pitch(note)
+    sound = np.zeros_like(time)
+    for harmonic in range(1,min(23,int(12000/base))):
+        frequency = base*harmonic*(1+.000063*harmonic**2)
+        angle = 2*np.pi*frequency*(time-.00024*np.exp(-time/.029))
+        strike = np.sin(np.pi*harmonic*point)/harmonic**.95
+        decay = np.exp(-time*(1.13+.16*harmonic**1.32))
+        sound += strike*decay*(np.sin(angle)+.42*np.sin(angle*1.003))
+    nail = noise(rng,time,1700,7300)*.16*np.exp(-time/.009)
+    wood = noise(rng,time,278,720)*.27*np.exp(-time/.044)
+    return (sound+nail+wood)*rise(time,.0013)*rise(length-time,.3)
+
+
+def skin(rng, frame, strength):
+    time = clock(1.22 if frame else 3.2)
+    base = (123.6 if frame else 46.35)*rng.uniform(.94,1.04)
+    membrane = np.zeros_like(time)
+    for ratio,volume in zip([1,1.51,2.08,2.41,2.67,3.48,4.7,6.3],[1,.56,.4,.24,.23,.13,.12,.07]):
+        life = (.22 if frame else .64)*rng.uniform(.85,1.24)/ratio**.79
+        bend = .032*strength*(1-np.exp(-time/.058))
+        angle = 2*np.pi*base*ratio*(time+bend)+rng.uniform(-1,1)
+        membrane += volume*np.sin(angle)*np.exp(-time/life)
+    smack = .49*noise(rng,time,410,5200 if frame else 3100)*np.exp(-time/.036)
+    rim = .73*noise(rng,time,128,590)*np.exp(-time/.089)
+    wave = membrane+.82*smack*strength+rim
+    return np.tanh(wave*1.4)*rise(time,.0025)*rise(time[-1]-time,.14)
+
+
+def air_stone(rng, length, stone=False):
+    time = clock(length)
+    breath = noise(rng,time,170,560) + .45*noise(rng,time,1100,2800)
+    if stone:
+        breath = noise(rng,time,35,116)+.19*noise(rng,time,260,520)
+        breath *= .83+.19*drift(rng,time,26)
+    return breath*(.78+.15*drift(rng,time,4))*rise(time,length*.42)*rise(length-time,length*.49)
