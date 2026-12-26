@@ -56,10 +56,27 @@ export async function loadTerrain(baseUrl = '/assets/terrain') {
   const coreHeights = unpack(core, meta.core);
   const farHeights = unpack(far, meta.far);
   const coreSplat = new Uint8Array(splat);
-  const near = sampler(coreHeights,1537,.5), distant = sampler(farHeights,1025,12);
+  // Extend the edge by reflection for zero slope at the outer clamp.
+  const padded = new Float32Array(1029**2);
+  for (let j=0; j<1029; j++) for (let i=0; i<1029; i++) {
+    const u = 1024 - Math.abs(Math.abs(i-2)-1024);
+    const v = 1024 - Math.abs(Math.abs(j-2)-1024);
+    padded[j*1029+i] = farHeights[v*1025+u];
+  }
+  const near = sampler(coreHeights,1537,.5), farSample = sampler(padded,1029,12);
+  function distant(x: number, z: number) {
+    return farSample(Math.max(-6144, Math.min(6144,x)), Math.max(-6144, Math.min(6144,z)));
+  }
+  function fade(d: number) {
+    const t = Math.max(0,(d-374)/8);
+    return t*t*(3-2*t);
+  }
   function height(x: number, z: number) {
-    if (Math.abs(x) >= 380 || Math.abs(z) >= 380) return distant(x,z);
-    return near(x,z);
+    const a = Math.abs(x), b = Math.abs(z);
+    if (a<=374 && b<=374) return near(x,z);
+    if (a>=382 || b>=382) return distant(x,z);
+    const outer = distant(x,z);
+    return outer + (near(x,z)-outer)*(1-fade(a))*(1-fade(b));
   }
   function water(x: number, z: number) {
     return Math.abs(x+25)<128 && Math.abs(z+15)<92 && height(x,z)<0 ? 0 : -Infinity;
