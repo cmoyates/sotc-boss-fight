@@ -12,10 +12,11 @@ export default async ({ page }: CaptureContext) => {
   await page.evaluate(installBot, { order: ['knee', 'shoulder', 'crown'], ending: process.env.ENDING ?? 'leave', from: process.env.FROM ?? '', brace: true, seed: Number(process.env.SEED ?? 9) });
   await page.evaluate(() => {
     const { game } = (window as any).__toll, log = ((window as any).__late = { rows: [] as any[], times: [] as number[], work: [] as number[], worst: [] as any[] }), draw = game.frame.bind(game);
-    let last = performance.now(); game.leaving = true; // stay on the page: the report is still to come
+    const heap = () => Math.round(((performance as any).memory?.usedJSHeapSize ?? 0) / 1e6); let last = performance.now(), heapBefore = heap(); game.leaving = true; // stay on the page: the report is still to come
     game.frame = (dt: number) => {
       const now = performance.now(), gap = now - last; last = now; log.times.push(gap);
-      if (gap > 40) log.worst.push([+game.time.toFixed(1), Math.round(gap), game.encounter.stage, game.player.view.mode]);
+      if (gap > 40) log.worst.push([+game.time.toFixed(1), Math.round(gap), game.encounter.stage, game.player.view.mode, `script ${log.work.slice(-2).map((n) => Math.round(n)).join('+')}`, heap() - heapBefore, game.stage.renderer.info.programs.length, game.stage.renderer.info.memory.textures]);
+      heapBefore = heap();
       draw(dt); log.work.push(performance.now() - now);
       if (log.times.length < 1800) return;
       const sorted = [...log.times].sort((a, b) => a - b), work = [...log.work].sort((a, b) => a - b), sum = sorted.reduce((a, b) => a + b, 0);
