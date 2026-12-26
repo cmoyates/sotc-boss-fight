@@ -21,7 +21,7 @@ Longest gap between new landmarks is 21.5 s.
 | left pylon | 0–37.6 |
 | right pylon | 0–37.6 |
 | gate | 0–37.6 |
-| moon | 0–36.5 |
+| moon | 0–37.6 |
 | colonnade | 0–10.5, 19.5–26 |
 | ribs | 0–6, 12–20 |
 | disc face | 0–6.5, 7.5–18.5, 20.5–37.6 |
