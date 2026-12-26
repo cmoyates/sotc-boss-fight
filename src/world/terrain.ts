@@ -1,12 +1,12 @@
 import {
   BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, FloatType, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, Object3D, RedFormat, RGBAFormat, Sphere, UnsignedByteType, Vector3, type PerspectiveCamera, type WebGLRenderer,
+  Mesh, Object3D, RedFormat, RGBAFormat, Sphere, UnsignedByteType, Vector3, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three';
 import { createMaterial, trackMotion, type GameMaterial } from '../render/materials';
-import { globals } from '../render/globals';
+import { globals, MOON_DIRECTION, SUN_DIRECTION } from '../render/globals';
 import { FAR_LAYER } from '../render/shadows';
 import { createGroundDetail } from '../render/groundDetail';
-import { carveFarRelief, FAR_RELIEF_SIZE, slopeMap } from './terrainRelief';
+import { carveFarRelief, FAR_RELIEF_SIZE, FAR_SHADE_SIZE, farShade, slopeMap } from './terrainRelief';
 
 export interface TerrainFields {
   /** Square grids, rows north to south. */
@@ -76,7 +76,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float bedTone = textureGrad(uDetail, vec2(rp.y * 0.013, 0.27 + 0.0011 * (rp.x + rp.z)), vec2(px.y * 0.013, 0.0), vec2(py.y * 0.013, 0.0)).a; rock = mix(vec3(0.275, 0.262, 0.240), vec3(0.420, 0.368, 0.290), smoothstep(0.25, 0.72, bedTone * 0.55 + broad.a * 0.45)); rock *= 0.62 + 0.72 * bedHeight;
   if (steep > 0.0) {
     vec2 bent = xz + world.y * vec2(0.11, -0.08) + 7.0 * (broad.ab - 0.5) + 2.0 * (medium.ab - 0.5); vec3 large = towers(bent / 38.0), small = towers(bent / 11.0 + 4.7); float fewer = 1.0 - smoothstep(300.0, 700.0, distanceToEye), upClose = smoothstep(8.0, 40.0, distanceToEye);
-    rn = normalize(rn + steep * upClose * (vec3(large.x, 0.0, large.y) * 0.95 + vec3(small.x, 0.0, small.y) * 0.6 * fewer)); open *= 1.0 - steep * upClose * max(0.6 * large.z, 0.45 * small.z * fewer); rock *= 1.0 + 0.16 * steep * upClose;
+    float whole = 1.0 - smoothstep(700.0, 1900.0, distanceToEye); // from further off a joint is thinner than a line can be drawn, and a net of them looks like crumpled paper
+    rn = normalize(rn + steep * upClose * (vec3(large.x, 0.0, large.y) * mix(0.35, 0.95, whole) + vec3(small.x, 0.0, small.y) * 0.6 * fewer)); open *= 1.0 - steep * upClose * max(0.6 * large.z * whole, 0.45 * small.z * fewer); rock *= 1.0 + 0.16 * steep * upClose;
   }
   // Rain draws dark curtains down the faces; what it cannot reach stays pale and warm.
   float strike = upright.x > 0.5 ? xz.y : xz.x; vec2 across = upright.x > 0.5 ? vec2(px.z, py.z) : vec2(px.x, py.x); float curtain = textureGrad(uDetail, vec2(strike * 0.034 + 0.2 * bedTone, rp.y * 0.0042), vec2(across.x * 0.034, px.y * 0.0042), vec2(across.y * 0.034, py.y * 0.0042)).a * 0.6 + textureGrad(uDetail, vec2(strike * 0.17, rp.y * 0.011 + 0.4), vec2(across.x * 0.17, px.y * 0.011), vec2(across.y * 0.17, py.y * 0.011)).a * 0.4; rock = mix(rock, rock * vec3(0.50, 0.49, 0.48), smoothstep(0.46, 0.66, curtain) * steep * 0.75);
@@ -124,6 +125,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   soilOpen = mix(1.0, soilOpen, 0.55 * (1.0 - 0.8 * sandAmount));
   s.ao = mix(min(soilOpen, 1.0), 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover)); s.ao = mix(s.ao * (0.75 + 0.25 * fine.b), mix(0.25, 1.0, smoothstep(0.15, 0.62, open)), rockAmount);
   s.sunlit = mix(1.0, sunlit, litNear * (1.0 - rockAmount) * (1.0 - wet));
+  if (distanceToEye > 480.0) s.sunlit *= mix(1.0, smoothstep(-6.0, 9.0, world.y - vSurface.x), smoothstep(480.0, 680.0, distanceToEye)); // where the shadow maps end
   s.hollow = clamp(hollow * 1.6 + 0.10 - grade * 2.4, -1.0, 1.0) - rockAmount * 0.5; // where rain will stand
   float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * (1.0 - 0.6 * screeAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = max(grassy * (0.55 + 0.7 * sheen), turf * 0.4); s.wrap = grassy * 0.4;
 }
@@ -134,12 +136,14 @@ const RING_HALF = [64, 80, 96, 128, 128, 128, 128, 128];
 
 /** Clipmap: nested square rings around the camera, displaced from the height textures, morphing into the next level. */
 const DEFORM = /* glsl */ `
-uniform vec2 uClipCentre;
+uniform vec2 uClipCentre; uniform sampler2D uFarShade;
 void deform(inout vec3 p, inout vec3 n, float windTime) {
   // position.y carries the ring's cell size, normal.x its half width in cells; xz are in cells.
   float cell = p.y; vec2 snapped = floor(uClipCentre / (cell * 2.0)) * cell * 2.0; vec2 xz = snapped + p.xz * cell; vec2 q = abs(xz - uClipCentre) / (cell * n.x);
   float morph = smoothstep(0.72, 0.94, max(q.x, q.y)); vec2 odd = fract(p.xz * 0.5) * 2.0; xz -= odd * cell * morph;
   p = vec3(xz.x, terrainHeight(xz), xz.y); n = vec3(0.0, 1.0, 0.0);
+  // Read once per corner and compared per pixel, so the edge of a far shadow is as sharp as the ground is fine.
+  vSurface.x = textureLod(uFarShade, terrainUv(xz, uTerrainSize.z, float(${FAR_SHADE_SIZE})), 0.0).r;
 }
 `;
 
@@ -178,6 +182,8 @@ export class TerrainView {
   readonly meshes: Mesh[] = [];
   /** Heading of the middle of each quarter ring, and how far past its straight edges it can reach because the rings move in steps of two cells. */
   private readonly quarters: { x: number; z: number; slack: number }[] = [];
+  /** Far shadows by the sun and by the eye. */
+  private readonly shades: Texture[];
   readonly uniforms;
 
   constructor(renderer: WebGLRenderer, fields: TerrainFields) {
@@ -193,8 +199,10 @@ export class TerrainView {
       uNormalFar: { value: slopeMap(renderer, globals.uHeightFar.value, FAR_RELIEF_SIZE, farSpacing, [30, 120]) },
       uTerrainSize: { value: [fields.coreExtent, fields.coreSize, fields.farExtent, FAR_RELIEF_SIZE] },
       uCliff: { value: detail.cliff },
+      uFarShade: { value: null as Texture | null },
       uClipCentre: { value: [0, 0] as [number, number] },
     };
+    this.shades = [SUN_DIRECTION, MOON_DIRECTION].map((direction) => farShade(renderer, globals.uHeightFar.value!, fields.farExtent, direction)); this.uniforms.uFarShade.value = this.shades[0]!;
     this.material = createMaterial({ name: 'terrain', shared: TERRAIN_GLSL, deform: DEFORM, surface: SURFACE, streams: 'world', uniforms: this.uniforms });
     for (let level = 0; level < RING_HALF.length; level++) for (const sideX of [-1, 1]) for (const sideZ of [-1, 1]) {
       const cell = 0.5 * 2 ** level, half = RING_HALF[level]!, geometry = ringGeometry(level, cell, half, level > 0 ? RING_HALF[level - 1]! / 2 - 2 : 0, sideX, sideZ);
@@ -207,6 +215,7 @@ export class TerrainView {
   }
   /** Recentres the rings and hides the quarters to the side and behind. The mirror image shares the camera's heading, so it needs the same ones. */
   update(camera: PerspectiveCamera): void {
+    this.uniforms.uFarShade.value = this.shades[globals.uSunDirection.value.equals(MOON_DIRECTION) ? 1 : 0]!;
     const e = camera.matrixWorld.elements; this.uniforms.uClipCentre.value = [e[12]!, e[14]!];
     const level = Math.hypot(e[8]!, e[10]!), up = Math.tan((camera.fov * Math.PI) / 360), ahead = level - up * Math.abs(e[9]!), everything = ahead < 0.15;
     const forwardX = -e[8]! / Math.max(level, 1e-6), forwardZ = -e[10]! / Math.max(level, 1e-6), spread = Math.atan((up * camera.aspect) / Math.max(ahead, 0.15));

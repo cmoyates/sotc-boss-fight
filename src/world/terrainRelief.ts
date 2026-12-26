@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, RGBAFormat, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
+import { ClampToEdgeWrapping, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, RGBAFormat, WebGLRenderTarget, type Texture, type Vector3, type WebGLRenderer } from 'three';
 import { Pass } from '../render/fullscreen';
 import { COMMON, HEADER } from '../render/glsl';
 
@@ -51,6 +51,27 @@ in vec2 vUv; out vec4 outColor; uniform sampler2D uHeights; uniform float uTexel
 float at(vec2 texel) { return texture(uHeights, (gl_FragCoord.xy + texel) / uTexels).r; }
 float ring(float radius) { float s = 0.0, r = radius / uSpacing; for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; s += at(vec2(cos(a), sin(a)) * r); s += at(vec2(cos(a + 0.26), sin(a + 0.26)) * r * 0.55); } return s / 24.0; }
 void main() { float h = at(vec2(0.0)); outColor = vec4(vec2(at(vec2(1.0, 0.0)) - at(vec2(-1.0, 0.0)), at(vec2(0.0, 1.0)) - at(vec2(0.0, -1.0))) / (2.0 * uSpacing), (ring(uRadii.x) - h) / uRadii.x, (ring(uRadii.y) - h) / uRadii.y); }`;
+
+/**
+ * The height at which every spot of the far ranges comes into the light: the highest line that any ridge on the way to the sun
+ * throws over it. The shadow maps end at 760 m; beyond, whatever lies below this height is in shadow.
+ */
+export const FAR_SHADE_SIZE = 1025;
+const FAR_SHADE = /* glsl */ `${HEADER}
+in vec2 vUv; out vec4 outColor; uniform sampler2D uHeights; uniform float uTexels; uniform float uExtent; uniform vec3 uTowardsLight;
+void main() {
+  vec2 xz = ((gl_FragCoord.xy - 0.5) / float(${FAR_SHADE_SIZE - 1}) * 2.0 - 1.0) * uExtent, way = normalize(uTowardsLight.xz); float fall = uTowardsLight.y / length(uTowardsLight.xz), shade = -1e3;
+  for (int i = 2; i < 440; i++) {
+    float t = 12.0 * float(i); vec2 p = xz + way * t; if (max(abs(p.x), abs(p.y)) > uExtent) break;
+    shade = max(shade, textureLod(uHeights, (p / (2.0 * uExtent) + 0.5) * ((uTexels - 1.0) / uTexels) + 0.5 / uTexels, 0.0).r - t * fall);
+  }
+  outColor = vec4(shade);
+}`;
+export function farShade(renderer: WebGLRenderer, heights: Texture, extent: number, towardsLight: Vector3): Texture {
+  const target = new WebGLRenderTarget(FAR_SHADE_SIZE, FAR_SHADE_SIZE, { type: HalfFloatType, format: RedFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping });
+  new Pass(FAR_SHADE, { uHeights: { value: heights }, uTexels: { value: FAR_RELIEF_SIZE }, uExtent: { value: extent }, uTowardsLight: { value: towardsLight } }).render(renderer, target);
+  return target.texture;
+}
 
 export function carveFarRelief(renderer: WebGLRenderer, heights: Texture, texels: number, extent: number): Texture {
   const target = new WebGLRenderTarget(FAR_RELIEF_SIZE, FAR_RELIEF_SIZE, { type: FloatType, format: RedFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping });
