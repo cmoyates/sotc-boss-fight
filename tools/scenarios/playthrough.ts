@@ -45,8 +45,15 @@ export default async ({ page, shot, out }: CaptureContext) => {
       socket.copy(stay.localPosition); if (stay.frame) socket.applyMatrix4(stay.frame.matrix);
       target.copy(socket).sub(p); target.y -= 1.1;
       if (stay.name === 'practice') { const flat = walkTo(socket, 99); if (held) turn(bot.yaw, 1, dt); input.grip = flat < 4.5; input.moveX = 0; if (flat < 0.8 && mode === 'ground') input.moveY = 0; return; }
-      if (stay.name === 'tongue' && !onBody && Math.hypot(target.x, target.z) < 5 && target.y < 3) { input.grip = true; walkTo(socket, 99); return; }
       if (mode === 'draw') { input.grip = true; return; }
+      if (stay.name === 'tongue') {
+        // Walk to the open hand, stand still in the palm while it lifts, then take hold.
+        if (target.length() < 2) { input.grip = true; return; }
+        foot.setFromMatrixPosition(creature.view.boneMatrix('handR')); before.setFromMatrixPosition(creature.view.boneMatrix('fingerB1R')); foot.lerp(before, 0.6);
+        const flat = Math.hypot(foot.x - p.x, foot.z - p.z), inHand = /^(hand|finger|thumb).*R$/.test(support?.id ?? '');
+        if (inHand && flat < 1.6) return;
+        walkTo(foot, 12); input.moveY = flat < 3 ? 0.5 : 1; input.jump = !inHand && bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
+      }
       if (!onBody) {
         // Run at whichever limb is planted and near, then grab it.
         let nearest = Infinity;

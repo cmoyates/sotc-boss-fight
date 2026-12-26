@@ -10,12 +10,14 @@ import { createEmptyInputFrame, createHaptics, createInput } from '../input';
 import { globals } from '../render/globals';
 import { createPlayer, type Player } from '../player';
 import { createPauseMenu, createSettings, type QualityPreset } from '../ui';
+import { showTitleCard } from '../ui/titleCard';
 import { CreatureVisual } from '../world/creatureVisual';
 import { createRingerMaterials, PlayerVisual } from '../world/playerVisual';
 import { createMotes, Particles } from '../world/particles';
 import { Stage, type StageData } from '../world/stage';
 import { WorldEffects } from './effects';
 import { Encounter, type Places } from './encounter';
+import { remember } from './memory';
 import { PracticeStay } from './practice';
 import { Ruin } from './ruin';
 
@@ -69,6 +71,7 @@ export class Game {
     this.ruin = new Ruin(this.events, this.stage, this.creature, this.player, this.particles, this.creatureVisual);
     this.practice = options.practiceStay ? new PracticeStay(options.practiceStay, this.creature, this.particles) : null;
     this.encounter = new Encounter(this.events, this.creature, this.player, this.creatureVisual, pipeline, options.places, this.practice, this.ruin);
+    this.encounter.onTitle = (eyeOpen) => { const card = showTitleCard(eyeOpen); remember(eyeOpen ? 'leave' : 'remain'); setTimeout(() => card.hide(), 8500); };
     this.menu = createPauseMenu({ settings: this.settings, onResume: () => this.setPaused(false), onRestart: () => location.reload() });
     this.input.onPause(() => this.setPaused(!this.paused)); this.input.onDeviceChange((device) => this.menu.setDevice(device));
     this.input.onPhotoToggle(() => this.rig.setPhotoMode(!this.rig.photoMode));
@@ -82,7 +85,7 @@ export class Game {
     // Browsers allow sound only after a gesture. Every gesture asks again, which also recovers from a suspended context.
     if (!options.capture) for (const gesture of ['pointerdown', 'keydown', 'touchend']) addEventListener(gesture, () => this.wakeAudio());
   }
-  private audioAsked = false;
+  private audioAsked = false; private leaving = false;
   private wakeAudio(): void { this.audioAsked = true; void this.audio.unlock().catch((error: unknown) => console.warn('sound is unavailable', error)); }
 
   async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); this.ruin.prepare(this.stage.data.placements); this.practice?.show(this.creatureVisual, this.stage.pipeline.scene, this.stage.pipeline.shadows); }
@@ -152,7 +155,7 @@ export class Game {
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);
     this.playerVisual.beforeRender(); this.stage.render(camera, dt); this.playerVisual.afterRender();
-    if (this.encounter.finished) location.reload();
+    if (this.encounter.finished && !this.leaving) { this.leaving = true; location.reload(); }
   }
 
   private updateAudio(dt: number, camera: PerspectiveCamera): void {

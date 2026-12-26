@@ -114,16 +114,22 @@ export class Encounter {
       // The dark comes down over the work, and in the dark the work goes on.
       this.fade = Math.min(1, this.fade + (this.sinceStrike > 7 ? dt / 9 : 0));
       if (this.fade >= 1 && this.sinceStrike > 19 + this.afterTolls * 7 && this.afterTolls < 2) { this.afterTolls++; this.events.emit('world/bellStruck', { position: this.bell.clone() }); }
-      if (this.sinceStrike > 38) this.finish();
+      this.title(this.sinceStrike, 31, 43, false);
     }
-    if (this.stage === 'leave' && this.stageTime > 13) { this.fade = 1; if (this.stageTime > 20) this.finish(); }
+    if (this.stage === 'leave' && this.stageTime > 13) { this.fade = 1; this.title(this.stageTime, 19, 43, true); }
   }
   private strike(): void {
     this.strikes++; this.sinceStrike = 0;
     this.events.emit('world/bellStruck', { position: this.bell.clone() });
     this.enter('remain');
   }
-  private finish(): void { this.finished = true; }
+  /** In the dark, the name. Then it is over, and the valley remembers how. */
+  private title(time: number, from: number, until: number, eyeOpen: boolean): void {
+    if (time > from && !this.titled) { this.titled = true; this.onTitle?.(eyeOpen); }
+    if (time > until) this.finished = true;
+  }
+  private titled = false;
+  onTitle: ((eyeOpen: boolean) => void) | null = null;
 
   /** Wind, sky and light. The wind is the creature's breath: it swells and falls with it and stops when it stops. */
   render(dt: number, sky: Sky): void {
