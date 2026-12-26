@@ -92,6 +92,7 @@ test('a resting rider recovers on the yoke, then descends via the left hand with
     direction.copy(rig.bones.handL.position).addScaledVector(gait.forward, 3).sub(gait.lateral).sub(position);
     if (tick > 60 * 120 + 10) input.moveY = 0.65;
     input.jump = position.y < 4.5 && position.y > 3;
+    input.slide = rider.view.mode === 'hang' && tick % 60 === 0; // caught a finger on the way down: let go of it
     rider.step(dt, input, position.y > 14 ? Math.atan2(-direction.x, -direction.z) : gait.heading.value + Math.PI);
     const support = rider.view.support?.frame;
     if (support) visited.add(support.id);
