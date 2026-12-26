@@ -429,7 +429,7 @@ export class Birds {
       this.heading[o] = m[0] * x + m[4] * y + m[8] * z; this.heading[o + 1] = 0; this.heading[o + 2] = m[2] * x + m[6] * y + m[10] * z;
     }
     const calm = this.calm[i] === 1;
-    this.returnAt[i] = this.time + (calm ? random.range(14, 38) : random.range(40, 90));
+    this.returnAt[i] = this.time + (calm ? random.range(14, 38) : random.range(48, 87));
     if (!calm) {
       this.disturbedUntil[roost] = this.time + 12;
       const strength = this.alarmStrength[i] * 0.88;
@@ -521,7 +521,9 @@ export class Birds {
         gain = 5.5; hover = true; socialWeight = 0; flare = smooth(7, 1.2, d);
         const relative = Math.hypot(v[o] - fx, v[o + 1] - fy, v[o + 2] - fz);
         if (d < 0.1 || (d < 0.4 && relative < 1.6)) { this.touchDown(i, roost); return; }
-        if (this.modeTime[i] > 7) this.abortLanding(i, random.range(4, 9));
+        // The body moves: if something swings into the way, go round again.
+        const blocked = d > 2 && (this.tick + i) % 12 === 0 && !this.approachClear(i, roost);
+        if (blocked || this.modeTime[i] > 7) this.abortLanding(i, random.range(4, 9));
       }
     } else {
       // The last flight.
@@ -747,7 +749,7 @@ export class Birds {
         const g = Math.hypot(gx, gz);
         if (g > 1.5) { const s = (Math.min(g, 10) / g) * urgency * 0.1; ax += gx * s; az += gz * s; }
       }
-      const range = mode === M.approach ? 3 : mode === M.launch ? 1.6 : 7;
+      const range = mode === M.approach ? 5 : mode === M.launch ? 1.6 : 7;
       for (let k = 0; k < c.count; k++) {
         if (!c.near(k, p[o], p[o + 1], p[o + 2], 24)) continue;
         for (let step = 0; step < 3; step++) {

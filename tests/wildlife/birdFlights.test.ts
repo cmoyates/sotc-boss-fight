@@ -27,8 +27,8 @@ describe('bird flights', () => {
     expect(stats.perchGap).toBeGreaterThan(0);
     expect(stats.worstStep / DT).toBeLessThan(32);
     expect(away.length).toBeGreaterThan(85);
-    expect(percentile(away, 0.05)).toBeGreaterThan(35);
-    expect(percentile(away, 0.9)).toBeLessThan(95);
+    expect(percentile(away, 0.05)).toBeGreaterThan(40);
+    expect(percentile(away, 0.95)).toBeLessThan(90);
     expect(stats.flapShare).toBeGreaterThan(0.08); expect(stats.flapShare).toBeLessThan(0.6);
   }, 30000);
 
