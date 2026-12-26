@@ -39,6 +39,8 @@ class Piece:
     bare: Callable | None = None
     #: share of the fine mesh's triangles kept; None = the baker's default
     share: float | None = None
+    #: nothing, not even moss, grows below this height (soles)
+    floor: float | None = None
 
     def __post_init__(self):
         if self.origin is None: self.origin = head(self.bone).tolist()
@@ -63,7 +65,7 @@ class Piece:
         def grow(p, base, near):
             up = np.clip((self.stone(p + _up) - base) / .3, 0, 1); trail = self.trail(p); lump = .6 + .5 * noise(p, .45, self.seed + 92) + .35 * noise(p, 1.3, self.seed + 93)
             return base - self.cushion * self.moss_mask(p, up, trail) * np.maximum(smoothstep(.5, .9, up), trail * 1.5) * lump
-        return refine(d, q, .3, grow)
+        d = refine(d, q, .3, grow); return d if self.floor is None else np.maximum(d, self.floor - q[:, 1])
     def material(self, p):
         q = self._local(p); found = self._materials(q); return self._scarred(q, np.array([m for m, _ in found])[np.stack([d for _, d in found]).argmin(0)])
     def _scarred(self, q, ids): return np.where((self.fresh(q) > .5) & (ids == STONE), BONE, ids) if self.fresh else ids
