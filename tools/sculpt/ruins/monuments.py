@@ -50,7 +50,7 @@ def tower(p,i):
 
 for i,name in enumerate(['base','mid','top']):
     add('campanile','tower_'+name,lambda p,i=i:tower(p,i),(8.2,8.2),18*(i+1),
-        'Stack all three at identical origin. Start +Z toward +X. Platform +48.96.',.108,[-1.5,17.9,35.9][i],.22,wear=.35)
+        'Stack all three at identical origin. Start +Z toward +X. Platform +48.96.',.114,[-1.5,17.9,35.9][i],.22,wear=.35)
 
 
 
