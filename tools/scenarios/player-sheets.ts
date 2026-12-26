@@ -10,7 +10,7 @@ interface Clip {
   at: string; yaw?: number; /** JS expression of t (seconds) giving a partial InputFrame. */ drive: string;
   from: number; length: number; frames?: number; columns?: number; angle?: number; distance?: number; height?: number; pitch?: number; lock?: boolean; before?: string; relative?: boolean;
 }
-const side = { angle: 90, distance: 5.2, height: 0.75, pitch: 3 };
+const side = { angle: 90, distance: 6.4, height: 0.88, pitch: 3 };
 export const CLIPS: Record<string, Clip> = {
   idle: { at: 'field', drive: '{}', from: 1, length: 6, frames: 8, ...side },
   walk: { at: 'field', drive: '{moveY:.32}', from: 2, length: 1.05, frames: 16, ...side },
@@ -20,10 +20,10 @@ export const CLIPS: Record<string, Clip> = {
   stop: { at: 'field', drive: '{moveY:t<2?1:0,sprint:true}', from: 1.9, length: 1.2, frames: 16, ...side },
   reversal: { at: 'field', drive: '{moveY:t<2?1:-1,sprint:true}', from: 1.95, length: 1.2, frames: 16, ...side },
   turn: { at: 'field', drive: '{moveY:t<1.6?1:0,moveX:t<1.6?0:1,sprint:true}', from: 1.6, length: 1.0, frames: 16, angle: 180, distance: 5.6, height: 0.75, pitch: 8 },
-  jump: { at: 'field', drive: '{moveY:1,sprint:true,jump:t>1.5&&t<1.9}', from: 1.42, length: 1.2, frames: 16, ...side, distance: 6 },
+  jump: { at: 'field', drive: '{moveY:1,sprint:true,jump:t>1.5&&t<1.9}', from: 1.42, length: 1.2, frames: 16, ...side, distance: 7 },
   hop: { at: 'field', drive: '{jump:t>1&&t<1.4}', from: 0.95, length: 1.3, frames: 16, ...side },
-  roll: { at: 'drop-3', drive: '{moveY:1,slide:t>1.02}', from: 0.7, length: 1.5, frames: 16, ...side, distance: 6 },
-  land: { at: 'drop-3', drive: '{moveY:t<.9?1:0}', from: 0.8, length: 1.6, frames: 16, ...side, distance: 6 },
+  roll: { at: 'drop-3', drive: '{moveY:1,slide:t>1.02}', from: 0.7, length: 1.5, frames: 16, ...side, distance: 7 },
+  land: { at: 'drop-3', drive: '{moveY:t<.9?1:0}', from: 0.8, length: 1.6, frames: 16, ...side, distance: 7 },
   slide: { at: 'hill-slow', drive: '{moveY:1,sprint:true,slide:t>1.6}', from: 1.5, length: 1.4, frames: 16, ...side, distance: 5.5 },
   vault: { at: 'vaults', drive: '{moveY:1,sprint:true}', from: 0.9, length: 1.4, frames: 16, ...side },
   mantle: { at: 'ledges', drive: '{moveY:1,jump:t>.9&&t<1.2}', from: 0.9, length: 1.6, frames: 16, ...side },

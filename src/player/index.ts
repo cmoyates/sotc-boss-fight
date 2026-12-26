@@ -60,7 +60,7 @@ export function createPlayer({ world, events, scene, materials, modelUrl }: Play
   };
   const player: Player = {
     view, params, controller, animator, skeleton, cloth, materials: playerMaterials, model: null, ready: Promise.resolve(),
-    step(dt, input, cameraYaw) { animator.focus = input.focus; controller.step(dt, input, cameraYaw); },
+    step(dt, input, cameraYaw) { animator.focus = input.focus; controller.step(dt, input, cameraYaw); animator.headPosition.addScaledVector(controller.velocity, dt); },
     render(alpha, dt) {
       animator.update(alpha, dt);
       writeSkeleton(animator.rig, skeleton);
