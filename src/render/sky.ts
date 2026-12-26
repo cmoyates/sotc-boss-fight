@@ -193,7 +193,8 @@ vec3 moonShading(vec2 q, float r, out float coverage) {
   float limb = 0.62 + 0.38 * n.z; float light = saturate(dot(n, normalize(vec3(-0.35, 0.25, 0.9)))) * limb;
   vec3 pale = vec3(0.93, 0.90, 0.84) * (1.0 - 0.20 * maria + craters * 0.35 - folds * (0.30 + 0.5 * uMoonStir)) * (0.55 + 0.62 * light);
   float seam = exp(-pow(seamCurve * mix(60.0, 34.0, uMoonStir), 2.0)) * smoothstep(1.0, 0.75, abs(q.x)) * (0.34 + 0.5 * uMoonStir); pale *= 1.0 - seam;
-  // Lashes of shadow, only visible once it stirs.
+  // Awake it is a heavy thing: stone lids, dark in their folds, falling away into night at the rim.
+  float weathered = fbm2(q * vec2(7.0, 19.0) + 3.0); pale *= mix(vec3(1.0), vec3(0.62, 0.66, 0.68) * (0.60 + 0.70 * weathered) * (1.0 - 0.55 * maria) * (1.0 + craters * 1.6) * (0.30 + 0.70 * smoothstep(0.0, 0.75, n.z)), uDread);
   float inside = smoothstep(0.012, -0.012, upper) * smoothstep(-0.012, 0.012, lower) * step(0.001, openness);
   if (inside > 0.0) {
     vec2 g = q - uMoonGaze.xy * 0.30; float ir = length(g); float angle = atan(g.y, g.x);
@@ -202,7 +203,7 @@ vec3 moonShading(vec2 q, float r, out float coverage) {
     float fibre = valueNoise(vec2(angle * 26.0, ir * 9.0)) * 0.6 + valueNoise(vec2(angle * 70.0, ir * 3.0)) * 0.4;
     vec3 iris = mix(vec3(0.55, 0.36, 0.12), vec3(0.09, 0.12, 0.13), smoothstep(0.12, 0.36, ir)) * (0.5 + 0.9 * fibre);
     iris = mix(iris, max(iris - 0.35 * luminance(iris), 0.0) * vec3(2.6, 1.75, 0.75), uDread * smoothstep(0.38, 0.14, ir)); // awake, it burns gold round the pupil
-    vec3 eye = mix(iris, sclera * mix(1.0, 0.72 + 0.28 * n.z, uDread), smoothstep(0.345, 0.375, ir)); eye *= smoothstep(uMoonGaze.z, uMoonGaze.z + 0.03, ir); eye *= 0.55 + 0.45 * smoothstep(0.0, 0.16, min(-upper, lower) );
+    vec3 eye = mix(iris, sclera * mix(1.0, 0.72 + 0.28 * n.z, uDread), smoothstep(0.345, 0.375, ir)); eye *= smoothstep(uMoonGaze.z, uMoonGaze.z + 0.03, ir); eye *= 0.55 + 0.45 * smoothstep(0.0, 0.16, min(-upper, lower) ); eye *= mix(1.0, (0.28 + 0.72 * smoothstep(0.0, 0.34, -upper)) * (0.45 + 0.55 * smoothstep(0.1, 0.8, n.z)), uDread);
     eye += vec3(0.9, 0.85, 0.75) * smoothstep(0.07, 0.0, length(g - vec2(-0.12, 0.13))) * 0.5; pale = mix(pale, eye, inside);
   }
   return pale;
@@ -213,7 +214,7 @@ void main() {
   float mu = dot(d, uMoonDirection), radius = 6.5 * PI / 180.0;
   if (mu > cos(radius * 1.6)) { vec3 right = normalize(cross(vec3(0, 1, 0), uMoonDirection)) * -1.0, up = cross(uMoonDirection, right) * 1.0; vec3 o = d / mu; vec2 q = vec2(dot(o, right), dot(o, up)) / tan(radius); q.y = abs(up.y) > 0.0 ? q.y * sign(up.y) : q.y; float r = length(q);
     float cover; vec3 m = moonShading(q, r, cover); float presence = mix(0.50, 1.0, uDread) * smoothstep(0.0, 0.10, d.y + 0.03);
-    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 2.1, uDread), cover * presence * mix(sky.a, 1.0, 0.72 * smoothstep(0.05, 0.7, uMoonOpen))); // cloud thins before what looks through it
+    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 1.65, uDread), cover * presence * mix(sky.a, 1.0, 0.72 * smoothstep(0.05, 0.7, uMoonOpen))); // cloud thins before what looks through it
     c += vec3(0.9, 0.86, 0.78) * exp(-max(r - 1.0, 0.0) * 5.5) * 0.05 * (1.0 - cover) * sky.a; }
   float s = dot(d, uSkySun); c += uSkySunColor * uSkyTint * (smoothstep(0.99994, 0.99997, s) * 60.0 + 0.10 * pow(saturate(s), 900.0) + 0.02 * pow(saturate(s), 60.0)) * sky.a * smoothstep(0.0, 0.5, sky.a);
   outColor = vec4(c, uSkyMirror); vec4 previous = uPreviousViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0), current = uViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0);
