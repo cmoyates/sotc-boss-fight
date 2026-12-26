@@ -10,6 +10,7 @@ import { Sky } from './sky';
 import { COMPOSITE, VOLUME } from './passes/air';
 import { COPY } from './passes/copy';
 import { BLOOM_DOWN, BLOOM_UP, EXPOSURE, FINAL } from './passes/lens';
+import { Motion } from './passes/motion';
 import { BODY_COUNT, OCCLUSION, OCCLUSION_BLUR } from './passes/occlusion';
 import { CARRY, TEMPORAL } from './passes/temporal';
 
@@ -51,6 +52,7 @@ export class Pipeline {
   private occlusionA!: WebGLRenderTarget; private occlusionB!: WebGLRenderTarget; private volume!: WebGLRenderTarget;
   private history!: WebGLRenderTarget[]; private bloomDown!: WebGLRenderTarget[]; private bloomUp!: WebGLRenderTarget[];
   private readonly exposure: WebGLRenderTarget[];
+  private readonly motion = new Motion();
   private readonly passes;
   /** The creature's large bones as capsules: from and radius, to and half length. */
   readonly bodyFrom = new Float32Array(BODY_COUNT * 4).fill(-1e4); readonly bodyTo = new Float32Array(BODY_COUNT * 4).fill(-1e4);
@@ -74,7 +76,7 @@ export class Pipeline {
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
       exposure: pass(EXPOSURE, { uSource: { value: null }, uPrevious: { value: null }, uRate: { value: 0.02 } }),
       copy: pass(COPY), carry: pass(CARRY, { uSource: { value: null } }),
-      final: pass(FINAL, { uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uLids: { value: 0 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
+      final: pass(FINAL, { ...this.motion.uniforms, uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uLids: { value: 0 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
     };
     const tiny = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
     this.exposure = [tiny(), tiny()];
@@ -89,6 +91,7 @@ export class Pipeline {
     if (w === this.width && h === this.height) return;
     const sameShape = this.history && !this.reset && Math.abs((w * this.height) / (h * this.width) - 1) < 0.01, before = this.history;
     this.width = w; this.height = h;
+    this.motion.resize(w, h);
     for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.volume, ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
     const colour = (tw: number, th: number, extra = {}) => new WebGLRenderTarget(tw, th, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, ...extra });
     this.main = new WebGLRenderTarget(w, h, { count: 2, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
@@ -162,6 +165,7 @@ export class Pipeline {
     u.uColor.value = this.composite.texture;
     p.temporal.uniforms.uHistory!.value = previous.texture; p.temporal.uniforms.uReset!.value = this.reset ? 1 : 0; p.temporal.uniforms.uTexel!.value = texel;
     p.temporal.render(r, current);
+    this.motion.render(r, this.main, dt, this.settings.motionBlur, this.reset);
 
     let source = current;
     this.bloomDown.forEach((target, i) => { p.down.uniforms.uSource!.value = source.texture; p.down.uniforms.uTexel!.value = [1 / source.width, 1 / source.height]; p.down.uniforms.uFirst!.value = i === 0 ? 1 : 0; p.down.render(r, target); source = target; });
