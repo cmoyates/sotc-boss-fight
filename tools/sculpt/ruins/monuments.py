@@ -33,7 +33,7 @@ for i,name in enumerate(['base','mid','top']):
 
 def rubble(p,i):
     x,y,z=p.T
-    return mx(box(p,[0,1,0],[2+i,.0+2.5,1.7],.2),y-2+.37*x+.41*sin(z*3+i)+.31*cos(x*2))
+    return mx(box(p,[0,1,0],[2+i,2.5,1.7],.2),y-2+.37*x+.41*sin(z*3+i)+.31*cos(x*2))
 
 
 for i,s in enumerate('abc'):
@@ -50,19 +50,35 @@ def gate(p,sign):
     width=9.4-y*.063+trim
     d=mx(u-width,v-depth)
     d=mx(d,(u-width+v-depth+1.58)*.71)
+    # Deep twin channels converge in a recessed pointed bell chamber.
     panel=mx(arch(x,y,4.96,49),6-y)
-    d=mx(d,mn(-panel,depth-v-1.27))
-    d+=bond(x+.62*z,y,2.28)
-    d=mn(d,disc(x,y-47,v-depth+.43,5.81))
+    d=mx(d,mn(-panel,v-depth+1.27))
+    d+=bond(x+.62*z,y,1.62)
+    channel=mx(abs(u-3.47)-.64,abs(y-24)-15)
+    d=mx(d,mn(-channel,v-depth+2.51))
+    shaft=mx(abs(u-5.84)-.52,abs(y-28)-23)
+    d=mn(d,mx(shaft,v-depth-.53))
+    # A socket of shadow around the floating lid and its two retaining rails.
+    moon=hypot(x,y-47)
+    d=mx(d,mn(6.64-moon,v-depth+2.18))
+    d=mn(d,mx(moon-5.92,v-depth-.08))
+    d=mn(d,disc(x,y-47,v-depth-.37,6.15))
+    d=mx(d,mn(.21-abs(y-47),mn(5.1-u,v-depth+.02)))
+    d=mn(d,hypot(moon-6.61,v-depth)-.25)
+    vent=mx(arch(x,y,1.59,56.84),54-y)
+    d=mx(d,-vent)
+    portal=mx(arch(x,y,1.21,1.67),-y)
+    d=mn(d,mx(portal,v-depth-.55))
     d=mx(d,-mx(arch(x,y,.68,1.25),mx(3.55-v,-y)))
     d=mx(d,mx(-1.5-y,y-70))
+
     stub=mx(mx(4-x,x-15-sign*2+.34*(y-66)+sin(1.6*z)),mx(abs(y-66)-2.55,v-3.3))
     return mn(d,stub)
 
 
 for sign,name in [(1,'left'),(-1,'right')]:
     add('gate','pylon_'+name,lambda p,s=sign:gate(p,s),(19,8),70,
-        'Front +Z. Stub points inward toward '+('+X' if sign==1 else '-X')+'.',.2,collision=.3,wear=1.6)
+        'Front +Z. Stub points inward toward '+('+X' if sign==1 else '-X')+'.',.2,collision=.3,wear=1.17)
 for i,name in enumerate(['lintel_gate_broken','fallen_gate_block']):
     add('gate',name,lambda p,i=i:mx(box(p,[0,1,0],[9-i*5,2.5,3],.26),
         abs(p[:,0])-(8-5*i)+.52*p[:,1]+.29*sin(p[:,2]*3)),(9,3),3.5,'Fallen masonry, long axis X.',.12)

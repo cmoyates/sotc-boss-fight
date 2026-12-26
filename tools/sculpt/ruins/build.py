@@ -11,7 +11,29 @@ original_ao = kit.ambient_occlusion
 def sampled_ao(field,p,n,radius,*args):
     if draft:
         return np.ones(len(p),F)
-    return original_ao(field,p,n,radius,7,3)
+    return original_ao(field,p,n,radius,9,4)
+
+
+def proxy(part):
+    """Cache a trilinear distance volume for the many short occlusion rays."""
+    from scipy.ndimage import map_coordinates
+    grid = None
+    step = max(.055,part.voxel*1.95)
+    low = np.array(part.lo,F)
+    shape = np.ceil((part.hi-low)/step).astype(int)+1
+
+    def distance(p):
+        nonlocal grid
+        if grid is None:
+            grid = np.empty(shape,F)
+            for i in range(0,len(grid),8):
+                chunk=grid[i:i+8]
+                u=np.indices(chunk.shape,dtype=F).reshape(3,-1).T
+                u[:,0]+=i
+                chunk[:]=part.field(u*step+low).reshape(chunk.shape)
+        return map_coordinates(grid,((p-low)/step).T,order=1,cval=20)
+    return distance
+
 
 
 def index():
@@ -46,4 +68,6 @@ if __name__=='__main__':
             if name=='index':
                 index()
             else:
+                for part in groups[name]:
+                    part.ao_field=proxy(part)
                 bake(folder/(name+'.tmsh.gz'),groups[name])
