@@ -22,11 +22,12 @@ in vec2 vUv; out vec4 outColor; uniform sampler2D uBloom; uniform sampler2D uExp
 vec3 agx(vec3 c) { const mat3 m = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104); c = m * c; c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0); vec3 x2 = c * c, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232; }
 vec3 agxInverse(vec3 c) { const mat3 m = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116); return m * c; }
 void main() {
-  vec3 c = textureLod(uColor, vUv, 0.0).rgb;
+  vec4 resolved = textureLod(uColor, vUv, 0.0);
+  vec3 c = resolved.rgb;
   // Contrast-adaptive sharpening counters temporal softness.
   vec3 a = textureLod(uColor, vUv + vec2(uTexel.x, 0), 0.0).rgb, b = textureLod(uColor, vUv - vec2(uTexel.x, 0), 0.0).rgb, d = textureLod(uColor, vUv + vec2(0, uTexel.y), 0.0).rgb, e = textureLod(uColor, vUv - vec2(0, uTexel.y), 0.0).rgb;
   vec3 low = min(c, min(min(a, b), min(d, e))), high = max(c, max(max(a, b), max(d, e))); vec3 amount = sqrt(clamp(min(low, 8.0 - high) / max(high, 1e-3), 0.0, 1.0)) * -0.13; c = max((c + (a + b + d + e) * amount) / (1.0 + 4.0 * amount), 0.0);
-  c = mix(motion(vUv, c), textureLod(uBloom, vUv, 0.0).rgb, 0.055);
+  c = mix(resolved.a < 0.0 ? c : motion(vUv, c), textureLod(uBloom, vUv, 0.0).rgb, 0.055);
   float average = textureLod(uExposure, vec2(0.5), 0.0).r; float exposure = exp2(clamp(-2.35 - average, -2.6, 1.4) * 0.55 + uExposureBias); c *= exposure;
   vec2 v = (vUv - 0.5) * vec2(1.05, 0.95); c *= 1.0 - 0.42 * smoothstep(0.12, 0.62, dot(v, v));
   // Select the reserved red in linear light, before the shoulder compresses the channels.

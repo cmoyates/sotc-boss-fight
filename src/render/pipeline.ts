@@ -12,7 +12,7 @@ import { COPY } from './passes/copy';
 import { BLOOM_DOWN, BLOOM_UP, EXPOSURE, FINAL } from './passes/lens';
 import { Motion } from './passes/motion';
 import { BODY_COUNT, OCCLUSION, OCCLUSION_BLUR } from './passes/occlusion';
-import { CARRY, TEMPORAL } from './passes/temporal';
+import { TEMPORAL } from './passes/temporal';
 
 export { BODY_COUNT };
 
@@ -59,7 +59,6 @@ export class Pipeline {
   private frame = 0; private reset = true;
   private readonly unjittered = new Matrix4(); private readonly jittered = new Matrix4();
   private readonly mirrorCamera = new PerspectiveCamera();
-  private readonly drawSize = { width: 0, height: 0 };
 
   constructor(readonly renderer: WebGLRenderer) {
     renderer.autoClear = false; renderer.info.autoReset = false;
@@ -71,11 +70,11 @@ export class Pipeline {
       blur: pass(OCCLUSION_BLUR, { uSource: { value: null }, uDirection: { value: [0, 0] } }),
       volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise, uValleyScale: this.uValleyScale, uValleyRelief: this.uValleyRelief }),
       composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),
-      temporal: pass(TEMPORAL, { uHistory: { value: null }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
+      temporal: pass(TEMPORAL, { uHistory: { value: null }, uJitter: { value: [0, 0] }, uReset: { value: 1 }, uTexel: { value: [0, 0] } }),
       down: pass(BLOOM_DOWN, { uSource: { value: null }, uTexel: { value: [0, 0] }, uFirst: { value: 0 } }),
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
       exposure: pass(EXPOSURE, { uSource: { value: null }, uPrevious: { value: null }, uRate: { value: 0.02 } }),
-      copy: pass(COPY), carry: pass(CARRY, { uSource: { value: null } }),
+      copy: pass(COPY),
       final: pass(FINAL, { ...this.motion.uniforms, uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uLids: { value: 0 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
     };
     const tiny = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
@@ -86,10 +85,10 @@ export class Pipeline {
   resize(width: number, height: number, pixelRatio: number): void {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height);
-    this.drawSize.width = Math.round(width * pixelRatio); this.drawSize.height = Math.round(height * pixelRatio);
+    const outputWidth = Math.max(1, Math.floor(width * pixelRatio)), outputHeight = Math.max(1, Math.floor(height * pixelRatio));
     const w = Math.max(2, Math.round((width * pixelRatio * this.settings.renderScale) / 2) * 2), h = Math.max(2, Math.round((height * pixelRatio * this.settings.renderScale) / 2) * 2);
-    if (w === this.width && h === this.height) return;
-    const sameShape = this.history && !this.reset && Math.abs((w * this.height) / (h * this.width) - 1) < 0.01, before = this.history;
+    const resizeHistory = this.history?.[0]?.width !== outputWidth || this.history[0]!.height !== outputHeight;
+    if (w === this.width && h === this.height && !resizeHistory) return;
     this.width = w; this.height = h;
     this.motion.resize(w, h);
     for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.volume, ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
@@ -101,11 +100,15 @@ export class Pipeline {
     this.reflection = new WebGLRenderTarget(w / 2, h / 2, { count: 2, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
     this.reflection.textures[0]!.minFilter = LinearMipmapLinearFilter; this.reflection.textures[0]!.generateMipmaps = true;
     const small = { type: UnsignedByteType, format: RGFormat }; this.occlusionA = colour(w / 2, h / 2, small); this.occlusionB = colour(w / 2, h / 2, small);
-    this.volume = colour(w / 2, h / 2); this.history = [colour(w, h), colour(w, h)];
+    this.volume = colour(w / 2, h / 2);
     this.bloomDown = []; this.bloomUp = [];
     for (let i = 1; i <= 6; i++) { const bw = Math.max(2, w >> i), bh = Math.max(2, h >> i); this.bloomDown.push(colour(bw, bh)); if (i < 6) this.bloomUp.push(colour(bw, bh)); }
-    if (sameShape) { const latest = (this.frame + 1) & 1; this.passes.carry.uniforms.uSource!.value = before![latest]!.texture; this.passes.carry.render(this.renderer, this.history[latest]!); } else this.reset = true;
-    before?.forEach((old) => old.dispose());
+    // A render-scale change keeps the display-sized history intact.
+    if (resizeHistory) {
+      this.history?.forEach(old => old.dispose());
+      this.history = [colour(outputWidth, outputHeight), colour(outputWidth, outputHeight)];
+      this.reset = true;
+    }
     globals.uResolution.value.set(w, h);
     this.frameUniforms.uPixelScale.value = h / 900;
   }
@@ -164,6 +167,7 @@ export class Pipeline {
     const current = this.history[this.frame & 1]!, previous = this.history[(this.frame + 1) & 1]!;
     u.uColor.value = this.composite.texture;
     p.temporal.uniforms.uHistory!.value = previous.texture; p.temporal.uniforms.uReset!.value = this.reset ? 1 : 0; p.temporal.uniforms.uTexel!.value = texel;
+    p.temporal.uniforms.uJitter!.value = [0.5 * jitterX, 0.5 * jitterY];
     p.temporal.render(r, current);
     this.motion.render(r, this.main, dt, this.settings.motionBlur, this.reset);
 
@@ -176,7 +180,7 @@ export class Pipeline {
 
     u.uColor.value = current.texture;
     const final = p.final.uniforms;
-    final.uBloom!.value = this.bloomUp[0]!.texture; final.uExposure!.value = exposureNow.texture; final.uTexel!.value = texel; final.uFade!.value = this.fade; final.uLids!.value = this.lids; final.uExposureBias!.value = this.exposureBias; final.uGrain!.value = this.settings.grain;
+    final.uBloom!.value = this.bloomUp[0]!.texture; final.uExposure!.value = exposureNow.texture; final.uTexel!.value = [1 / current.width, 1 / current.height]; final.uFade!.value = this.fade; final.uLids!.value = this.lids; final.uExposureBias!.value = this.exposureBias; final.uGrain!.value = this.settings.grain;
     p.final.render(r, null);
 
     globals.uPreviousViewProjection.value.copy(this.unjittered);
