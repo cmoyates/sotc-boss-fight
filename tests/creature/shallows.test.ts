@@ -84,14 +84,16 @@ test('a resting rider recovers on the yoke, then descends via the left hand with
   const visited = new Set<string>();
   let injuries = 0;
   events.on('player/hurt', () => injuries++);
-  for (let tick = 0; tick < 69 / dt; tick++) {
+  // However they come down, within twenty seconds of the head lowering they stand on the valley floor.
+  for (let tick = 0; tick < 80 / dt; tick++) {
     creature.step(dt);
+    if (tick > 62 / dt && rider.view.mode === 'ground' && !rider.view.support?.frame) break;
     // Rest through the walk. When the head has lowered, aim back at the
     // cupped palm, follow the fingers forward and jump off the last knuckle.
     const position = rider.view.position;
     direction.copy(rig.bones.handL.position).addScaledVector(gait.forward, 3).sub(gait.lateral).sub(position);
     if (tick > 60 * 120 + 10) input.moveY = 0.65;
-    input.jump = position.y < 4.5 && position.y > 3;
+    input.jump = position.y < 4.5 && rider.view.mode === 'ground' && tick % 30 === 0; // off the last knuckle
     input.slide = rider.view.mode === 'hang' && tick % 60 === 0; // caught a finger on the way down: let go of it
     rider.step(dt, input, position.y > 14 ? Math.atan2(-direction.x, -direction.z) : gait.heading.value + Math.PI);
     const support = rider.view.support?.frame;
