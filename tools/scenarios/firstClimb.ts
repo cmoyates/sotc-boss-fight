@@ -30,7 +30,7 @@ export default async ({ page, record, shot, out }: CaptureContext) => {
       (window as any).__highest = highest;
     };
   });
-  await record(`${out}.mp4`, 14);
+  await record(`${out}.mp4`, 10);
   await shot(`${out}-end.png`);
   console.log(await page.evaluate(() => [...(window as any).__trace, `highest ${(window as any).__highest.toFixed(1)} m`].join('\n')));
 };

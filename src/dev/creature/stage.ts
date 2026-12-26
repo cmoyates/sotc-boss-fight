@@ -29,7 +29,11 @@ export function lamps(creature: Creature) {
   });
   return () => {
     const { eyes } = creature;
-    lamps.forEach(({ lid, light }, index) => {
+    const sculpted = !!creature.debug.rig.bones.head.mesh.geometry.attributes.surface;
+    lamps.forEach(({ socket, lid, light }, index) => {
+      socket.position.z = sculpted ? 3.65 : 4.2;
+      socket.scale.setScalar(sculpted ? 0.65 : 1);
+      light.visible = eyes.openness > 0.05 && creature.view.mood !== 'dead';
       lid.rotation.x = (0.5 - eyes.openness) * Math.PI;
       light.position.copy(eyes.targets[index]).multiplyScalar(0.63);
       light.position.z = 0.39;

@@ -36,9 +36,10 @@ def fissures(p, scale=3.4, depth=.11, width=.1, seed=0):
 def weather(p, d, seed=0, amount=1.0, crack_scale=4.2, crack_depth=.13):
     """Rain, frost and time on any stone: slow swells, faint strata, long cracks. Kept low so carved planes stay planes."""
     return d + amount * (.09 * fbm(p, 4.6, 2, seed=seed + 40) + .022 * erosion(p, 1.3, seed + 41) + .012 * noise(p, .3, seed + 42)) + fissures(p, crack_scale, crack_depth, .1, seed + 43)
-def dress(p, d, x, y, seed=0, course=.95, length=1.8, relief=.04, amount=1.0, missing=.03, worn=.6):
-    """Ashlar that has partly weathered back to living rock, so the eye gets somewhere to rest."""
-    keep = smoothstep(-.12, .12, noise(p, 7.0, seed + 50) + (.75 - worn)); return weather(p, d, seed, amount) + ashlar(x, y, course, length, seed, relief=relief, missing=missing) * keep
+def dress(p, d, x, y, seed=0, course=.95, length=1.8, relief=.04, amount=1.0, missing=.03, worn=.6, flat=None):
+    """Ashlar that has partly weathered back to living rock, so the eye gets somewhere to rest. `flat` masks
+    floors and meadows, where wall joints would run together like slices of cake."""
+    keep = smoothstep(-.12, .12, noise(p, 7.0, seed + 50) + (.75 - worn)); keep = keep if flat is None else keep * (1 - flat); return weather(p, d, seed, amount) + ashlar(x, y, course, length, seed, relief=relief, missing=missing) * keep
 @jit
 def _ruin(p, sx, sy, scale, seed, out):
     for i in range(len(p)):
@@ -76,6 +77,11 @@ def ledge(q, y, proud, thick=.4, seed=0, broken=.3, corbel=1.5):
     if not corbel: return d.astype(F)
     x, _ = fold(q[:, 0], corbel); drop = y - thick - q[:, 1]
     return np.minimum(d, inter(np.abs(x) - .2, drop - 1.0, q[:, 2] - pr * .92 * np.sqrt(np.clip(1 - drop / 1.0, 0, 1)), -drop - .3)).astype(F)
+def balcony(p, centre, radius, seed, rail=.45, drop=3.0, facing=None):
+    """Half-cone of corbels with a mossy floor: the place to stand under a stay. centre = middle of the floor's top."""
+    c = np.asarray(centre, F); y = p[:, 1]; dx, dz = p[:, 0] - c[0], p[:, 2] - c[2]; disc = np.hypot(dx, dz) - radius; under = np.clip(c[1] - .45 - y, 0, 9); cone = inter(disc + under * radius / drop * .9, y - c[1] + .3, c[1] - drop - .4 - y)
+    ring = np.stack([np.arctan2(dz, dx) * radius, y, disc], 1).astype(F); rib, _ = fold(ring[:, 0], radius * 2 * np.pi / round(radius * 5.3)); ribs_ = inter(np.abs(rib) - .15, disc + (under * radius / drop * .9) ** 1.25 - .05, y - c[1] + .3, c[1] - drop - y)
+    slab = union(inter(disc, np.abs(y - c[1] + .2) - .2), inter(disc - .12, np.abs(y - c[1] + .11) - .1)); return union(cone, ribs_, slab).astype(F), balustrade(ring, c[1], -.28, seed, rail)
 def balustrade(q, y, z, seed=0, broken=.3, height=.95, period=.62):
     """Human-sized rail standing on height y, at depth z from the skin."""
     x, cell = fold(q[:, 0], period); up = q[:, 1] - y; post = np.hypot(x, q[:, 2] - z) - (.085 + .05 * np.sin(up * 6.6) ** 2)
@@ -107,5 +113,17 @@ def flyer(q, x0, half, stations, bays, open_to=.3, sharp=.75):
     for (y0, y1) in bays:
         mid = float(np.interp((y0 + y1) / 2, fine[order, 0], fine[order, 1])); w = max(mid - open_to - .62, .5); R = max(w * sharp, w * .51); web = carve(web, inter(lancet2(z - open_to - w / 2, y - y0, w, y1 - y0 - rise(w, R), R), y0 - y), .06)
     rib = inter(x - half - .16, np.abs((z - edge) / norm + .2) - .2, ends); d = np.minimum(web, rib).astype(F)
-    return refine(d, q, .4, lambda a, b, _: b + ashlar(a[:, 2] * .8 + np.sign(a[:, 0] - x0) * 3, a[:, 1], .72, 1.3, int(abs(x0) * 7 + stations[0][1] * 31), depth=.07, relief=.03, missing=.0))
+    return refine(d, q, .4, lambda a, b, _: b + ashlar(a[:, 2] * .8 + np.sign(a[:, 0] - x0) * 3, a[:, 1], 1.05, 1.5, int(abs(x0) * 7 + stations[0][1] * 31), depth=.055, relief=.02, missing=.0))
+def torn(p, d, mask, seed=0, depth=.16):
+    """Broken face under lost work: conchoidal facets instead of tooling."""
+    near = (mask > .01) & (np.abs(d) < .8); d = d.copy()
+    if near.any(): q = np.ascontiguousarray(p[near]); f1, edge, cell = voronoi(q, .95, seed + 21, .95, .15); d[near] += mask[near] * (depth * (cell - .35) + .25 * depth * smoothstep(.0, .5, f1) + .035 * noise(q, .22, seed + 22))
+    return d
+def socket(p, at, direction, seed, strands=9, reach=1.5):
+    """Torn sinew round a stay's hole: roots that ran up the spike, snapped short and splayed. Hidden by the stay's own lashing."""
+    a = np.asarray(direction, float) / np.linalg.norm(direction); x = np.cross(a, [.3, .2, .9]); x /= np.linalg.norm(x); z = np.cross(a, x); rng = np.random.default_rng(seed); at = np.asarray(at, float); d = np.full(len(p), 9., F)
+    for k in range(strands):
+        t = 2 * np.pi * (k + .5 * rng.random()) / strands; out = x * np.cos(t) + z * np.sin(t); side = -x * np.sin(t) + z * np.cos(t); far = reach * (.7 + .5 * rng.random()); curl = .25 * rng.standard_normal()
+        path = spline([at + out * far + side * curl - a * .32, at + out * far * .6 + side * curl * .5 - a * .02, at + out * .42 + a * .14, at + out * (.34 + .3 * rng.random()) + a * (.5 + .35 * rng.random())], 14); d = np.minimum(d, rope(p, path, np.linspace(.15, .045, 14), 3, 3.0))
+    return d
 def trim(p, d, seed=0): return d + .02 * noise(p, .8, seed + 30) + .012 * noise(p, .28, seed + 31)

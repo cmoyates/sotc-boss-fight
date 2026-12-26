@@ -18,6 +18,8 @@ export interface MaterialOptions {
   sculpted?: boolean;
   vertexColors?: boolean;
   hasUv?: boolean;
+  /** Geometry deformed on the CPU supplies last frame's positions in `previousPosition` for motion vectors. */
+  previousPosition?: boolean;
   /** Extra vertex-stage declarations, e.g. instanced attributes. */
   vertexPars?: string;
   side?: Side;
@@ -33,6 +35,7 @@ in vec3 position; in vec3 normal;
 ${o.sculpted ? 'in vec4 surface;' : ''}
 ${o.vertexColors ? 'in vec3 color;' : ''}
 ${o.hasUv ? 'in vec2 uv;' : ''}
+${o.previousPosition ? 'in vec3 previousPosition;' : ''}
 ${o.instanced ? 'in mat4 instanceMatrix;' : ''}
 ${o.skinned ? `in vec4 skinIndex; in vec4 skinWeight; uniform mat4 bindMatrix; uniform mat4 bindMatrixInverse; uniform highp sampler2D boneTexture; uniform highp sampler2D uPreviousBones;
 mat4 boneMatrix(highp sampler2D t, float i) { int size = textureSize(t, 0).x; int j = int(i) * 4; int x = j % size, y = j / size; return mat4(texelFetch(t, ivec2(x, y), 0), texelFetch(t, ivec2(x + 1, y), 0), texelFetch(t, ivec2(x + 2, y), 0), texelFetch(t, ivec2(x + 3, y), 0)); }
@@ -45,7 +48,7 @@ void main() {
   vec3 p = position, n = normal; vLocal = position; vLocalNormal = normal;
   vSurface = ${o.sculpted ? 'surface' : 'vec4(1.0, 0.5, 0.0, 0.0)'}; vColor = ${o.vertexColors ? 'color' : 'vec3(1.0)'}; vUv = ${o.hasUv ? 'uv' : 'vec2(0.0)'};
   vInstance = float(gl_InstanceID);
-  vec3 previous = p, pn = n;
+  vec3 previous = ${o.previousPosition ? 'previousPosition' : 'p'}, pn = n;
   ${o.skinned ? 'mat4 skin = skinMatrix(boneTexture); p = (skin * vec4(p, 1.0)).xyz; n = mat3(skin) * n; previous = (skinMatrix(uPreviousBones) * vec4(previous, 1.0)).xyz;' : ''}
   deform(p, n, uWindTime);
   mat4 model = modelMatrix, previousModel = uPreviousModel;

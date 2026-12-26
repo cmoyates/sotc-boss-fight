@@ -9,7 +9,7 @@ export const createParams = () => ({
   walkableDegrees: 48, stepHeight: 0.42, snapDistance: 0.34,
   // air
   gravity: 19.6, jumpVelocity: 7.75, jumpForward: 0.5, shortHopGravity: 2.3, coyoteTime: 0.12, jumpBuffer: 0.12,
-  airAcceleration: 13, airTopSpeed: 6.5, terminalVelocity: 48,
+  airAcceleration: 13, airAccelerationFast: 7, magnetism: 1.5, airTopSpeed: 6.5, terminalVelocity: 48,
   wallJumpUp: 6.6, wallJumpOut: 5.2,
   // landing
   rollWindow: 0.24, softImpact: 7.5, hardImpact: 17, tumbleImpact: 21,
@@ -21,7 +21,7 @@ export const createParams = () => ({
   hangEnter: -0.5, hangLeave: -0.32,
   // stamina: seconds to exhaustion on ordinary holds, and accelerations (m/s2) that defeat a hand and both hands
   staminaMoss: 70, staminaStone: 24, staminaRecovery: 2.6,
-  handLooseAcceleration: 62, throwAcceleration: 105,
+  handLooseAcceleration: 62, throwAcceleration: 105, throwDelay: 0.5,
   // drawing a stay
   drawReach: 2.2, drawPulse: 1.15, drawPulses: 7, drawBreakAcceleration: 38,
 });

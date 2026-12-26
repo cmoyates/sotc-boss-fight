@@ -3,7 +3,17 @@ import type { CaptureContext } from '../../tools/capture';
 export default async function capture({ page, out, record, shot }: CaptureContext) {
   const scenario = process.env.STUDY ?? 'walk';
   const run = (source: string) => page.evaluate('window.__toll.' + source);
-  if (scenario === 'walk') {
+  if (scenario === 'bell') {
+    await run("creature.setDrawn('crown')");
+    await run("frame(12)");
+    await run("creature.setDrawn('tongue')");
+    await run("frame(28)");
+    await run("set.place(-4, 35)");
+    await run("camera.position.set(7, 2.3, 56)");
+    await run("controls.target.set(0, 9.8, 23)");
+    await record(out + '.mp4', 8.5, { fps: 24 });
+    if (!await run("creature.bellFallen")) throw new Error('Bell did not settle');
+  } else if (scenario === 'walk') {
     await run("force('patrol')");
     await run('frame(2.8)');
     await record(out + '.mp4', 12, { fps: 24, onFrame: async index => {

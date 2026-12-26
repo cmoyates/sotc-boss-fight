@@ -155,3 +155,31 @@ test('colonnade seats and fallen shaft meet the lintel level', () => {
   expect(ramp.position[1]+2*(x*y+z*w)*length).toBeCloseTo(height(122,60)+28,2);
   expect(ramp.position[2]+2*(x*z-y*w)*length).toBeCloseTo(60,2);
 });
+
+test('the lowest skyline is behind the gate and clears the upper three quarters of the moon', () => {
+  let minimum = Infinity, azimuth = 0, lunarHorizon = -Infinity;
+  for (let degrees=-180; degrees<180; degrees+=.25) {
+    const angle = degrees*Math.PI/180;
+    const dx = Math.sin(angle), dz = -Math.cos(angle);
+    let grade = -Infinity;
+    for (let d=1; d<=5900; d+=d<640 ? 1 : 6) {
+      grade = Math.max(grade,(height(18+d*dx,232+d*dz)-27.7)/d);
+    }
+    const elevation = Math.atan(grade)*180/Math.PI;
+    if (elevation<minimum) {
+      minimum = elevation;
+      azimuth = degrees;
+    }
+    if (Math.abs(degrees-4)<=6.75) lunarHorizon = Math.max(lunarHorizon,elevation);
+  }
+  expect(Math.abs(azimuth-4)).toBeLessThan(1);
+  expect(lunarHorizon).toBeLessThan(13-13/4);
+});
+
+test('grass returns between the hand, the vigil and the terrace margins', () => {
+  const cover = (x:number,z:number) => coreSplat[4*((768+2*z)*1537+768+2*x)];
+  expect(cover(18,232)).toBe(0);
+  expect(cover(19,244)).toBe(0);
+  for (const [x,z] of [[10,224],[26,224],[10,240],[26,240]])
+    expect(cover(x,z)).toBeGreaterThan(20);
+});

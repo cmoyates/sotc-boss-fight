@@ -136,7 +136,7 @@ export class Pipeline {
   readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1 };
   /** xy unused, x = desaturation 0..1 after the end. */
   readonly grade = new Vector4();
-  fade = 1; exposureBias = 0.62;
+  fade = 1; exposureBias = 0.25;
   /** Extra uniforms for passes that read the frame so far. */
   readonly frameUniforms = {
     uDepth: { value: null as unknown }, uColor: { value: null as unknown }, uNormalVelocity: { value: null as unknown },

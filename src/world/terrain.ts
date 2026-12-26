@@ -23,7 +23,7 @@ vec4 terrainSplat(vec2 xz) { return insideCore(xz) ? texture(uSplat, terrainUv(x
 /** Colour of the meadow as a mass. Blades and distant ground must agree. */
 vec3 meadowColor(vec2 xz, float height) {
   float broad = fbm2(xz * 0.011), medium = fbm2(xz * 0.047 + 31.0), fine = valueNoise(xz * 0.32);
-  vec3 straw = vec3(0.300, 0.250, 0.142), silver = vec3(0.240, 0.246, 0.165), green = vec3(0.105, 0.135, 0.040), russet = vec3(0.235, 0.135, 0.062);
+  vec3 straw = vec3(0.262, 0.216, 0.132), silver = vec3(0.205, 0.216, 0.158), green = vec3(0.088, 0.122, 0.046), russet = vec3(0.235, 0.135, 0.062);
   vec3 c = mix(silver, straw, smoothstep(0.32, 0.66, broad + 0.22 * (medium - 0.5))); c = mix(c, green, smoothstep(0.54, 0.78, medium + 0.18 * (1.0 - broad)) * 0.72); c = mix(c, russet, smoothstep(0.66, 0.84, fine * 0.45 + broad * 0.62) * 0.38);
   return c * (0.86 + 0.28 * fine);
 }

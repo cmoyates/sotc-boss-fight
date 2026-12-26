@@ -31,21 +31,22 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   vec2 fromPlayer = xz - uPlayerPosition.xz; float near = length(fromPlayer); float level = terrainHeight(xz); lean += fromPlayer / max(near, 0.05) * 1.25 * smoothstep(0.62, 0.12, near) * smoothstep(1.6, 0.4, abs(uPlayerPosition.y - level));
   // Blades never stand between the lens and the player: they are cropped to stay under the sightline.
   vec2 sight = uPlayerPosition.xz - uCameraPosition.xz; float sightLength = length(sight), along = clamp(dot(xz - uCameraPosition.xz, sight) / max(sightLength * sightLength, 0.01), 0.0, 1.0); if (sightLength > 14.0) along = 0.0;
-  float line = mix(uCameraPosition.y - 0.12, uPlayerPosition.y + 0.55, along) - level; float beside = distance(xz, uCameraPosition.xz + sight * along); height = min(height, mix(max(line * 0.8, 0.06), 3.0, max(smoothstep(0.7, 2.0, beside), smoothstep(0.75, 0.95, along))));
+  float line = mix(uCameraPosition.y - 0.12, uPlayerPosition.y + 0.55, along) - level; float beside = distance(xz, uCameraPosition.xz + sight * along); float allowed = mix(max(line * 0.8, 0.06), 3.0, max(smoothstep(0.7, 2.0, beside), smoothstep(0.75, 0.95, along))), cropped = clamp(allowed / height, 0.0, 1.0);
+  height = min(height, allowed); seed_ = seed_ && cropped > 0.9;
   float bend = length(lean); vec2 dir = lean / max(bend, 1e-3); bend = min(bend, 2.6); float theta = atan(bend) * 1.05; // arc of constant length
-  float s = max(theta, 0.02) * t; float k = height / max(theta, 0.02); float rise = k * sin(s) , run = k * (1.0 - cos(s)); float width = uLevel.z * (0.7 + 0.6 * r.y) * (0.75 + 0.35 * cover);
+  float s = max(theta, 0.02) * t; float k = height / max(theta, 0.02); float rise = k * sin(s) , run = k * (1.0 - cos(s)); float width = uLevel.z * (0.7 + 0.6 * r.y) * (0.75 + 0.35 * cover) * mix(0.45, 1.0, cropped);
   float profile = seed_ ? mix(0.42, 1.55, smoothstep(0.66, 0.80, t)) * smoothstep(1.02, 0.86, t) + 0.05 : (1.0 - t * t * 0.92); vec2 across = vec2(-facing.y, facing.x);
   vec3 base = vec3(xz.x, level - 0.03, xz.y); vec3 toEye = normalize(uCameraPosition - base); vec3 tangent = normalize(vec3(dir.x * sin(s), cos(s), dir.y * sin(s))); vec3 sideways = normalize(mix(vec3(across.x, 0.0, across.y), normalize(cross(tangent, toEye)), uLevel.x > 0.0 ? 0.85 : 0.45));
   p = base + vec3(dir.x * run, rise, dir.y * run) + sideways * side * width * profile; vec3 blade = normalize(cross(sideways, tangent)); if (dot(blade, toEye) < 0.0) blade = -blade; blade = normalize(blade + sideways * side * 0.55);
   n = normalize(mix(blade, vec3(0.0, 1.0, 0.0), uLevel.x > 40.0 ? 0.72 : 0.42));
-  vec3 c = meadowColor(xz, cover); vec3 root = c * vec3(0.42, 0.55, 0.38), tip = c * mix(vec3(1.05, 1.02, 0.90), vec3(1.30, 1.20, 1.00), q.x); vColor = mix(root, tip, smoothstep(0.0, 0.75, t)) * (0.80 + 0.40 * r2); if (seed_) vColor = mix(vColor, vec3(0.43, 0.345, 0.205), smoothstep(0.6, 0.8, t));
+  vec3 c = meadowColor(xz, cover); vec3 root = c * vec3(0.42, 0.55, 0.38), tip = c * mix(vec3(0.92, 0.94, 0.90), vec3(1.14, 1.08, 1.00), q.x); vColor = mix(root, tip, smoothstep(0.0, 0.75, t)) * (0.80 + 0.40 * r2); if (seed_) vColor = mix(vColor, vec3(0.43, 0.345, 0.205), smoothstep(0.6, 0.8, t));
   vColor *= 1.0 - 0.28 * pressed.a; vUv = vec2(side, t); vSurface = vec4(mix(0.20 + 0.25 * (1.0 - cover), 1.0, pow(t, 0.8)), 0.5, g, flat_);
 }
 `;
 
 const SURFACE = /* glsl */ `
 void surface(inout Surface s, vec3 world, vec3 view) {
-  s.albedo = vColor; s.roughness = 0.58; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(1.55, 1.45, 0.72); s.sheen = 0.35 + 0.35 * vSurface.b; s.wrap = 0.35;
+  s.albedo = vColor; s.roughness = 0.58; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.98, 0.96, 0.62); s.sheen = 0.35 + 0.35 * vSurface.b; s.wrap = 0.35;
   s.albedo *= 1.0 + 0.10 * abs(vUv.x);
 }
 `;

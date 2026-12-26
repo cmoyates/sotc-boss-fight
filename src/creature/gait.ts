@@ -55,7 +55,7 @@ export class Foot extends Print {
 
   swing(phase: number, height: number, stamp: boolean) {
     // Accelerate, coast under the hip, then brake. Keep the sole high until the last third.
-    const ramp = 0.325;
+    const ramp = 0.25;
     const travel = phase < ramp ? phase ** 2 / (2 * ramp) :
       phase > 1 - ramp ? 1 - ramp - (1 - phase) ** 2 / (2 * ramp) : phase - ramp / 2;
     this.position.lerpVectors(this.start.position, this.target.position, travel / (1 - ramp));
@@ -210,7 +210,8 @@ export class Gait {
     this.from.copy(this.supportCentre);
     this.destination.lerpVectors(foot.target.position, other.position, 0.5);
     const length = foot.position.distanceTo(foot.target.position);
-    this.shiftTime = catching ? 0.24 : this.restTime > 0.3 ? 0.82 : 0.22;
+    // L swings while the injured right knee has to accept the load.
+    this.shiftTime = this.restTime > 0.3 && !catching ? 0.82 : drive.limp && side === 'L' ? 0.35 : catching ? 0.24 : 0.22;
     this.duration = this.shiftTime + (drive.stamp ? 2.2 : Math.max(1.75, Math.sqrt(length / 4.85)) *
       (drive.speed > 7 ? 0.91 : 1) * (drive.limp && side === 'L' ? 0.88 : 1));
     this.height = drive.stamp ? 4.2 : clamp(length * 0.095, 0.9, 2.85);
