@@ -32,7 +32,7 @@ const TURN_RATE = 7;
 /** Seconds after a change of mode within which the simulated body may still snap to where the new mode wants it. */
 const CHANGING = 0.12;
 /** Middle of the head above the pelvis, and the space it needs around it. */
-const HEAD_ABOVE = 0.66, HEAD_ROOM = 0.17;
+const ROOM_NEEDED = [[0.66, 0.17], [0.3, 0.15], [0, 0.12]] as const, MOST_ROOM_MADE = 0.45;
 const toSimulation = new Matrix4(), toRender = new Matrix4();
 const hit = makeHit();
 const DOWN = new Vector3(0, -1, 0);
@@ -714,7 +714,7 @@ export class PlayerAnimator {
     if (mode === 'climb') this.centre.addScaledVector(facing, 0.07 * this.tuck).addScaledVector(up, -0.07 * this.tuck).add(this.sway.value);
 
     if (mode === 'climb') this.leanToRock(dt, changed);
-    this.keepHeadClear(dt, mode === 'climb' || mode === 'hang' || mode === 'vault');
+    this.keepBodyClear(dt, mode === 'climb' || mode === 'hang' || mode === 'vault');
     this.keepRootContinuous(dt, changed);
 
     // --- lean: put the centre of mass where the next moment needs it
@@ -750,13 +750,16 @@ export class PlayerAnimator {
     this.rockTilt.step(clamp((chest - hips) * 1.9, -0.55, 0.75), 1.3, 1, dt); this.rockShift.step(clamp(hips - this.planner.crowded * 1.2, -0.24, 0.3), 1.3, 1, dt);
     this.centre.addScaledVector(facing, this.rockShift.value); this.bodyRotation.multiply(q1.setFromAxisAngle(AXIS_X, this.rockTilt.value));
   }
-  /** Under a roof the head comes first: the whole body gives way until the hood fits. */
-  private keepHeadClear(dt: number, holding: boolean): void {
+  /** Under a roof or in a crack the body gives way until hood, chest and hips fit, as far as the arms allow. */
+  private keepBodyClear(dt: number, holding: boolean): void {
     a4.set(0, 0, 0);
     if (holding) {
       const frame = this.body.frame; toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix);
-      a1.set(0, HEAD_ABOVE, 0.02).applyQuaternion(this.bodyRotation).add(this.centre).applyMatrix4(toSimulation);
-      if (this.world.closestSurface(a1, 0.35, hit) && hit.distance < HEAD_ROOM) a4.copy(hit.normal).transformDirection(a7.copy(toSimulation).invert()).multiplyScalar(Math.min(0.3, HEAD_ROOM - hit.distance));
+      for (let round = 0; round < 2; round++) for (const [above, room] of ROOM_NEEDED) {
+        a1.set(0, above, 0.02).applyQuaternion(this.bodyRotation).add(this.centre).applyMatrix4(toSimulation).add(a4);
+        if (this.world.closestSurface(a1, 0.6, hit) && hit.distance < room) a4.addScaledVector(hit.normal, room - hit.distance);
+      }
+      const push = a4.length(); if (push > 1e-5) a4.transformDirection(a7.copy(toSimulation).invert()).multiplyScalar(Math.min(MOST_ROOM_MADE, push));
     }
     this.centre.add(this.headShift.step(a4, 2.6, 1, dt));
   }

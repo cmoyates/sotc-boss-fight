@@ -25,7 +25,7 @@ export interface Hold {
   /** Distance of the palm or sole from the surface: greatest outside, greatest inside, metres. */
   gap: number; sunk: number;
 }
-export interface MeterRow { frames: number; /** Frames later than SETTLED after the start of the mode; shares of limbs in the air refer to these. */ settled: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[]; /** Of all frames with the mode a frame old: none of the four limbs is still against anything. */ noneStill: number; compared: number }
+export interface MeterRow { frames: number; /** Frames later than SETTLED after the start of the mode; shares of limbs in the air refer to these. */ settled: number; planted: number; handsUp: number; feetUp: number; bothHandsUp: number; bothFeetUp: number; sliding: number; contactFrames: number; stretch: number[]; /** Of all frames with the mode a frame old: none of the four limbs is still against anything. */ noneStill: number; compared: number; /** Frames with the chest, hips or head, and with a knee, deeper in the rock than BURIED. */ bodyBuried: number; kneeBuried: number }
 /** A limb creeping: too slow for a step, too fast for a hold, whatever the animator calls it. */
 export interface Creep { limb: string; mode: string; since: number; frame: string; start: number; seconds: number; metres: number; state: string }
 /** A joint that is suddenly somewhere else: farther from where its own motion was taking it than a body can manage in one frame. */
@@ -102,7 +102,9 @@ export class ContactMeter {
     this.time += dt; this.creep(dt); this.jump(dt);
     const { mode } = this.body, kind = mode === 'hang' && this.body.ledge ? 'ledge' : mode;
     if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw' && mode !== 'vault') { for (const name of LIMBS) this.finish(name); for (const name of LIMBS) this.tracks[name]!.seen = false; return; }
-    const row = (this.rows[kind] ??= { frames: 0, settled: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [], noneStill: 0, compared: 0 }); row.frames++;
+    const row = (this.rows[kind] ??= { frames: 0, settled: 0, planted: 0, handsUp: 0, feetUp: 0, bothHandsUp: 0, bothFeetUp: 0, sliding: 0, contactFrames: 0, stretch: [], noneStill: 0, compared: 0, bodyBuried: 0, kneeBuried: 0 }); row.frames++;
+    const around = this.body.frame, inside = (names: readonly (keyof typeof BONE_INDEX)[]) => names.some((name) => { this.local.copy(this.at(name)); if (around) this.local.applyMatrix4(this.inverse.copy(this.drawn(around)).invert()); return this.gapAt(this.local, around) < -BURIED; });
+    if (inside(['spine3', 'hips', 'head'])) row.bodyBuried++; if (inside(['shinL', 'shinR'])) row.kneeBuried++;
     let hands = 0, feet = 0;
     LIMBS.forEach((name, i) => {
       const isHand = i < 2, limb = isHand ? this.animator.hands[i]! : this.animator.feet[i - 2]!, track = this.tracks[name]!, frame = limb.contact.frame;
@@ -154,6 +156,8 @@ export class ContactMeter {
   }
 }
 
+/** This far inside, a joint is no longer covered by cloth and rough stone. */
+const BURIED = 0.1;
 const quantile = (values: number[], q: number) => { const s = [...values].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))]! : 0; };
 /** Table in millimetres. */
 export function report(holds: Hold[], rows: Record<string, MeterRow>): string {
@@ -164,6 +168,6 @@ export function report(holds: Hold[], rows: Record<string, MeterRow>): string {
     const of = (key: 'total' | 'step' | 'gap' | 'sunk', q: number) => mm(quantile(list.map((h) => h[key]), q));
     lines.push(`${mode.padEnd(6)} ${kind}  ${String(list.length).padStart(6)} | ${' '.repeat(16)}${of('total', 0.5)} ${of('total', 0.95)} ${of('total', 1)} | ${' '.repeat(10)}${of('step', 0.95)} ${of('step', 1)} | ${' '.repeat(6)}${of('gap', 0.5)} ${of('gap', 0.95)} ${of('gap', 1)} | ${' '.repeat(5)}${of('sunk', 0.95)} ${of('sunk', 1)} | ${percent(list.filter((h) => h.total > 0.01).length, list.length)}`);
   }
-  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.settled)}, both ${percent(row.bothHandsUp, row.settled)}; a foot ${percent(row.feetUp, row.settled)}, both ${percent(row.bothFeetUp, row.settled)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; nothing still ${percent(row.noneStill, row.compared)}; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
+  for (const [mode, row] of Object.entries(rows)) lines.push(`${mode.padEnd(6)} ${row.frames} frames, ${(row.planted / row.frames).toFixed(2)} limbs planted; a hand in the air ${percent(row.handsUp, row.settled)}, both ${percent(row.bothHandsUp, row.settled)}; a foot ${percent(row.feetUp, row.settled)}, both ${percent(row.bothFeetUp, row.settled)}; sliding on the rock in ${percent(row.sliding, row.contactFrames)} of contact frames; nothing still ${percent(row.noneStill, row.compared)}; in the rock: body ${percent(row.bodyBuried, row.frames)}, a knee ${percent(row.kneeBuried, row.frames)}; bones stretched by ${mm(quantile(row.stretch, 0.99))} mm at 99%, ${mm(quantile(row.stretch, 1))} at most`);
   return lines.join('\n');
 }
