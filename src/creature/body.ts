@@ -101,7 +101,8 @@ export class Body {
     const toll = mood === 'toll' ? -0.14 * shock(elapsed, 0, 2.65) + 0.27 * shock(elapsed, 2, 3.65) : 0;
     const drink = mood === 'drink' ? action * (1 - 0.76 * shock(elapsed, 5.5, 13)) : 0;
     const scrape = mood === 'scrape' ? action * (0.6 + 0.4 * shock(elapsed, 7, 5)) : 0;
-    const brace = (drawn.knee || drawn.shoulder ? 0.24 : 0) * (1 - scrape);
+    const drag = brain.drive.walk && !brain.drive.walk.arrived ? 0.2 + 0.09 * clamp(-transfer) : 0;
+    const brace = (drag + (drawn.knee || drawn.shoulder ? 0.24 : 0)) * (1 - scrape);
     const curious = mood === 'curious' ? 1.94 : final ? 1.15 + death * 0.28 : 0.42;
     const reach = mood === 'brush' ? clamp((33 - brain.target.y + centre.y) / 42) * action : 0;
     const anticipation = brain.windup;
