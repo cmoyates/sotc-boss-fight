@@ -91,12 +91,16 @@ float ggxV(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / ((nl 
 vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRatio) {
   vec3 n = s.normal, l = uSunDirection, h = normalize(l + view);
   float nlRaw = dot(n, l), nl = saturate((nlRaw + s.wrap) / (1.0 + s.wrap)), nv = abs(dot(n, view)) + 1e-4, nh = saturate(dot(n, h)), vh = saturate(dot(view, h));
-  float a = max(s.roughness * s.roughness, 0.03);
+  // The open eye spans thirteen degrees. Its reflection is broad even on still water.
+  float a = max(s.roughness * s.roughness, 0.03 + uDread * 0.115);
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic);
   vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * (1.0 - s.matte);
   vec3 sun = uSunColor * shadow;
   float microShadow = saturate(nlRaw * 4.0 + s.ao * 2.0 - 0.6);
-  vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw));
+  vec3 specular = fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw);
+  // The eye is a diffuse source. Keep the underlying ripples in its brightest reflection.
+  specular /= 1.0 + 3.5 * uDread * s.gloss * specular;
+  vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + specular);
   if (s.translucency > 0.0) {
     float back = saturate(-nlRaw * 0.65 + 0.35) * (0.35 + 1.4 * pow(saturate(dot(-view, l)), 5.0));
     direct += sun * s.transmission * back * s.translucency / PI;

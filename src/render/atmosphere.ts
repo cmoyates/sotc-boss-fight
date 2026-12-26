@@ -19,6 +19,13 @@ export class Atmosphere {
     const motion = globals.uRainMotion.value;
     motion.x += dt * FALL_SPEED * fall; motion.y += dt * windStrength * fall * mix(3.5, 7.5, squall); motion.z = fall; motion.w = squall;
 
+    // Follow the eased encounter, including partial clearing between the last bell strikes.
+    this.pipeline.grade.set(
+      mix(1.17, 1.12, cloud) - 0.20 * eye,
+      mix(1.18, 1.13, cloud) + 0.035 * eye,
+      warmth, eye,
+    );
+
     // One key light at a time, and it changes hands in the dark.
     const direction = eye > 0 ? MOON_DIRECTION : SUN_DIRECTION;
     if (!globals.uSunDirection.value.equals(direction)) { globals.uSunDirection.value.copy(direction); shadows.invalidate(); }

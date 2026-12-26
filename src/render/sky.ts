@@ -279,7 +279,11 @@ export class Sky {
     this.clearPass.render(this.renderer, this.clear);
     globals.uSkyClear.value = this.clear.texture;
     this.uniforms.uCloudTime.value = this.domeTime;
-    for (const target of this.domes) this.cloudPass.render(this.renderer, target);
+    for (const target of this.domes) {
+      // A jump can interrupt a strip. Replace the whole image, including its lighting mips.
+      target.scissorTest = false; target.texture.generateMipmaps = true;
+      this.cloudPass.render(this.renderer, target);
+    }
     globals.uSkyA.value = this.domes[0]!.texture; globals.uSkyB.value = this.domes[1]!.texture; globals.uSkyBlend.value = 1;
     this.shade();
     globals.uCloudShadow.value = this.shadow.texture;

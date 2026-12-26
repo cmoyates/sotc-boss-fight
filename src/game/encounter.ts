@@ -167,7 +167,7 @@ export class Encounter {
     const wind = this.stage === 'silence' ? breath * (1 - smooth(3, 22, t)) : this.stage === 'leave' ? -1.25 * inhale : over ? 0 : this.stage === 'remain' ? 0.46 * smooth(4, 14, this.sinceStrike) * (1 - this.moon * 1.5) : breath;
     // At the very end the valley breathes in: every blade and ribbon leans towards the open eye.
     windState.strength = ease(windState.strength, wind, over ? 1.6 : 0.9, dt);
-    sky.cloudSpeed = Math.max(-1, Math.min(1, windState.strength * 1.1));
+    sky.cloudSpeed = this.weather.state.fall * Math.max(-1, Math.min(1, windState.strength * 1.1));
     const reopening = this.strikes > LULL.length ? 0 : 0.62 * smooth(0, PATIENCE, this.sinceStrike - (LULL[this.strikes - 1] ?? 0));
     const opening = this.stage === 'silence' ? smooth(27, 45, t) : this.stage === 'choice' || this.stage === 'leave' ? 1 : 0;
     if (this.stage === 'choice' || this.stage === 'leave') this.moon = ease(this.moon, 1, 0.7, dt);
@@ -180,7 +180,6 @@ export class Encounter {
     this.scratch.set(Math.max(-1, Math.min(1, p.x / 260)) * 0.9, -0.55, this.moon > 0.5 ? 0.105 + 0.11 * inhale : 0.15); gaze.lerp(this.scratch, 1 - Math.exp(-dt * 0.5 * this.moon));
     globals.uDread.value = this.moon;
     this.visual.lamp = ease(this.visual.lamp, this.stage === 'silence' ? 1 - smooth(1, 13, t) : over || this.stage === 'remain' ? 0 : 1, 3, dt);
-    this.pipeline.grade.x = ease(this.pipeline.grade.x, this.moon * 0.42, 1, dt);
     this.pipeline.fade = (1 - this.fade) * this.arrival;
     this.atmosphere.update(dt, this.weather.state, windState.strength);
     if (this.skyIsStale) { sky.rebuild(); this.skyIsStale = false; }

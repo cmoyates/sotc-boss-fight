@@ -77,7 +77,7 @@ float groundMist(vec3 p, float noise) {
 float henyey(float mu, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * mu, 1.5)); }
 void main() {
   float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); vec3 ray = p - uCameraPosition; float total = depth >= 1.0 ? 700.0 : length(ray); vec3 d = normalize(ray); float reach = min(total, 640.0);
-  float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
+  float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76 - 0.16 * uDread) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
   const int STEPS = 20; float dither = ditherNoise(gl_FragCoord.xy); vec3 light = vec3(0.0); float transmittance = 1.0, previous = 0.0;
   for (int i = 0; i < STEPS; i++) { float next = reach * pow((float(i) + 1.0) / float(STEPS), 1.9); float dt = next - previous; vec3 q = uCameraPosition + d * (previous + dt * dither); previous = next;
     float mist = textureLod(uNoise, vec3(q.xz * 0.006 - vec2(0.64, 0.77) * uRainMotion.y * 0.003, q.y * 0.018), 0.0).r; float lake = exp(-max(q.y, 0.0) * 0.16) * smoothstep(150.0, 60.0, length((q.xz - vec2(-25.0, -15.0)) * vec2(0.8, 1.0)));
@@ -157,10 +157,17 @@ void main() {
   c = mix(c, textureLod(uBloom, vUv, 0.0).rgb, 0.055);
   float average = textureLod(uExposure, vec2(0.5), 0.0).r; float exposure = exp2(clamp(-2.35 - average, -2.6, 1.4) * 0.55 + uExposureBias); c *= exposure;
   vec2 v = (vUv - 0.5) * vec2(1.05, 0.95); c *= 1.0 - 0.42 * smoothstep(0.12, 0.62, dot(v, v));
-  c = agx(c); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // Split tone: blue-violet shadows, warm highlights, a firm toe.
-  c = pow(max(c, 0.0), vec3(1.19)) * 1.055; c = mix(vec3(l), c, mix(1.24, 0.72, uGrade.x)); c += (vec3(0.42, 0.48, 0.66) - 0.5) * 0.075 * (1.0 - smoothstep(0.0, 0.5, l)); c *= mix(vec3(1.0), vec3(1.035, 1.0, 0.945), smoothstep(0.35, 0.9, l));
-  c = mix(c, c * vec3(0.86, 0.93, 1.06), uGrade.x * 0.7); c = agxInverse(max(c, 0.0)); c = clamp(c, 0.0, 1.0);
+  // Select the reserved red in linear light, before the shoulder compresses the channels.
+  float vermilion = smoothstep(1.75, 3.5, c.r / (max(c.g, c.b) + 0.01));
+  c = agx(c);
+  c = pow(max(c, 0.0), vec3(uGrade.y)) * 1.045;
+  float l = luminance(c);
+  c = mix(vec3(l), c, mix(uGrade.x, 1.29, vermilion));
+  vec3 shadows = vec3(-0.003, -0.001, 0.009) * (1.0 - smoothstep(0.03, 0.52, l));
+  vec3 highlights = mix(vec3(-0.012, 0.0, 0.012), vec3(0.030, 0.0, -0.052), uGrade.z);
+  vec3 shift = highlights * smoothstep(0.35, 0.9, l) + vec3(-0.070, 0.008, 0.020) * uGrade.w;
+  c += mix(shadows + c * shift, vec3(0.033, 0.018, -0.014) * (1.0 - uGrade.z), vermilion);
+  c = clamp(agxInverse(max(c, 0.0)), 0.0, 1.0);
   c += (hash12(gl_FragCoord.xy + fract(uTime) * 431.0) - 0.5) * (0.022 * uGrain * (1.0 - 0.6 * l) + 0.004); outColor = vec4(clamp(c, 0.0, 1.0) * uFade, 1.0);
 }`;
 
@@ -181,8 +188,8 @@ export class Pipeline {
   readonly shadows = new Shadows();
   readonly sky: Sky;
   readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1 };
-  /** xy unused, x = desaturation 0..1 after the end. */
-  readonly grade = new Vector4();
+  /** Saturation, contrast, warmth of the highlights, light from the eye. */
+  readonly grade = new Vector4(1.17, 1.18, 1, 0);
   fade = 1; exposureBias = 0.25;
   /** Extra uniforms for passes that read the frame so far. */
   readonly frameUniforms = {
