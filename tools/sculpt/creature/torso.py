@@ -31,20 +31,21 @@ def ribs(w, p, items, seed):
         bar = np.maximum(np.hypot(np.maximum(a + .16, 0), np.maximum(b + .16, 0)) + np.minimum(np.maximum(a, b) + .16, 0) - .16, end + .4 * noise(p, .9, seed + i))
         rolls = np.maximum(np.minimum(np.hypot(v - hh * .55 * taper, w.d - hd * taper + .02), np.hypot(v + hh * .55 * taper, w.d - hd * taper + .02)) - .15, end + .5); d = union(d, bar.astype(F), rolls.astype(F))
     return d
+def under_plates(p): return (1 - smoothstep(1.5, 2.1, np.abs(p[:, 0]) + .3 * noise(p, .9, 9))) * (p[:, 2] < -6.6)
 def rib_joints(w, p, d): s = w.theta * w.R; return d + .075 * (1 - smoothstep(.04, .13, np.abs(s - np.round(s / 1.05) * 1.05)))
 
 def build_pelvis(seed=21):
-    crest = Loft([(3.2, 30.6, -5.2), (6.4, 32.3, -4.2), (8.5, 32.9, -1.0), (7.9, 32.2, 2.2)], [(.6, .6, .7, .7, 3.5), (.7, .7, 1.1, 1.3, 3.5), (.75, .75, 1.2, 1.5, 3.5), (.4, .4, .5, .6, 3)], 14, (0, 0, 1), (0, 1, 0))
+    crest = Loft([(3.0, 31.0, -5.4), (5.9, 33.0, -4.9), (7.6, 34.5, -2.2), (7.6, 33.6, .8), (6.9, 32.0, 2.8)], [(.5, .5, .6, 1.6, 3.5), (.5, .5, .8, 2.6, 3.5), (.45, .45, .7, 3.6, 3.5), (.42, .42, .6, 2.8, 3.5), (.35, .35, .4, 1.2, 3)], 14, (0, 0, 1), (0, 1, 0))
     def stone(p):
         w = GIRDLE.coords(p); q = wall(p, w); y = p[:, 1]; m = mirror_x(p); hip = np.linalg.norm(m - HIP.astype(F), axis=1); d = inter(w.d, y - 31.7)
         # the span between the legs is one great pointed arch; over each hip a round one
         soffit = inter(lancet2(p[:, 0], y - 20, 4.6, 6.2, 4.4), y - 40); d = smax(d, -soffit.astype(F), .12); d = np.maximum(d, 25.2 - y + .35 * np.abs(p[:, 0]))
         d = smin(d, inter(w.d - .5, np.abs(y - 31.3) - .42), .08); d = carve(d, inter(w.d + 1.25, 30.55 - y), .12); d = smin(d, vertebrae(p, 28.8, 32.0, 3, seed, 2.3), .2)
-        d = add(d, m, [2, 28, -7], [11, 35, 3.6], lambda s: bitten(s, crest(s), seed + 2, 2.4, .8, .5), .35); d = carve(d, inter(hip - 3.95, 2.0 - m[:, 0] * 1.0), .06)
+        d = add(d, m, [2, 29, -7], [9.5, 36, 3.8], lambda s: bitten(s, crest(s), seed + 2, 2.4, .8, .56), .35); d = carve(d, inter(hip - 3.95, 2.0 - m[:, 0] * 1.0), .06)
         # cloister walk cut round the girdle at human height
-        x, cell = fold(q[:, 0], 1.55); f = np.stack([x, y, w.d], 1).astype(F); gone = chance(cell, seed) < .1; walk = arch(f, 0, 29.1, 1.02, 1.55, 1.15, .6); d = np.where(gone, d, carve(d, walk, .04)).astype(F)
-        d = dress(p, d, w.theta * 6.2, y, seed, .8, 1.6); t = union(course_moulding(q, 30.78, .32, .4), course_moulding(q, 28.9, .3, .4), carve(hood(f, 0, 29.1, 1.02, 1.55, .1, .17, .6), walk, .02), inter(balustrade(q, 31.72, .05, seed, .42), y - 33))
-        arch_face = inter(np.abs(soffit - .3) - .3, w.d - .28, -w.d - .6, y - 30.4); rim = inter(np.hypot(hip - 4.15, np.minimum(w.d - .1, 0)) - .32, 26.6 - y, y - 32, w.d - .5); t = np.minimum(t, np.where(hip < 4.0, 9., np.minimum(arch_face, rim)))
+        x, cell = fold(q[:, 0], 1.55); f = np.stack([x, y, w.d], 1).astype(F); gone = chance(cell, seed) < .1; walk = arch(f, 0, 28.95, 1.06, 1.8, 1.25, .6); d = np.where(gone, d, carve(d, walk, .04)).astype(F)
+        d = dress(p, d, w.theta * 6.2, y, seed, .8, 1.6, flat=(w.d < -1.35) & (y < 30.9)); t = union(course_moulding(q, 30.98, .32, .36), course_moulding(q, 28.75, .42, .4), carve(hood(f, 0, 28.95, 1.06, 1.8, .1, .17, .6), walk, .02), inter(balustrade(q, 31.72, .05, seed, .42), y - 33))
+        arch_face = inter(np.abs(soffit - .26) - .26, w.d - .22, -w.d - .5, y - 30.4, 26.9 - y); rim = inter(np.hypot(hip - 4.15, np.minimum(w.d - .1, 0)) - .32, 26.6 - y, y - 32, w.d - .5); t = np.minimum(t, np.where(hip < 4.0, 9., np.minimum(arch_face, rim)))
         for z in (3.75, -5.0): t = union(t, box(p, [0, 29.0, z], [.55, 1.15, .5], .12, euler(-.12 if z > 0 else .12)))      # keystones
         return np.maximum(np.minimum(d, trim(p, t.astype(F), seed)), 3.72 - hip)
     def bronze(p):
@@ -57,7 +58,7 @@ def build_pelvis(seed=21):
             length = 1.2 + 1.35 * abs(x) * (.6 + .7 * rng.random()); top = 29.4 - .33 * abs(x); z = z0 - sign * .5 * rng.random()
             ropes.append((spline([(x, top, z - sign * .3), (x * 1.02, top - .3 * length, z + sign * .2), (x * .98 + .25 * rng.standard_normal(), top - .7 * length, z - sign * .1), (x * .95 + .4 * rng.standard_normal(), top - length, z - sign * .3)], 14), np.linspace(.27, .07, 14), 3))
     for s in (-1, 1): ropes += [(spline([(s * 2.6, 28.2, -5.7), (s * 2.3, 30.6, -6.1), (s * 2.2, 33.2, -6.2)], 10), .5, 5), (spline([(s * 3.4, 26.6, 3.2), (s * 4.8, 29.8, 3.9), (s * 5.2, 32.4, 2.9), (s * 4.6, 33.4, 1.6)], 14), .32, 4)]
-    return Piece("pelvis", "pelvis", [-11.0, 20.6, -9.6], [11.0, 35.4, 5.6], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, moss=.65)
+    return Piece("pelvis", "pelvis", [-11.0, 20.6, -9.6], [11.0, 36.2, 5.6], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, moss=.6, trails=[(spline([(s * 5.4, 26.6, -5.0), (s * 4.6, 29.0, -5.8), (s * 3.4, 31.4, -6.6), (s * 2.8, 33.0, -6.6)], 12), 1.2) for s in (1, -1)] + [(spline([(s * 5.6, 28.2, 3.4), (s * 4.8, 30.4, 3.9), (s * 4.4, 32.4, 3.6)], 10), 1.1) for s in (1, -1)])
 
 def erector(y0, y1, seed):
     """Root-sinew running beside the spine, one length per bone, overlapping its neighbours."""
@@ -67,12 +68,14 @@ def erector(y0, y1, seed):
     return out
 def build_spine(bone, cage, y0, y1, drums, items, seed):
     def stone(p):
-        w = cage.coords(p); d = dress(p, vertebrae(p, y0, y1, drums, seed), w.theta * 5.5, p[:, 1], seed, 1.25, 1.35, amount=.7, missing=0)
+        w = cage.coords(p); d = dress(p, vertebrae(p, y0, y1, drums, seed), w.theta * 5.5, p[:, 1], seed, 1.25, 1.35, amount=.7, missing=0); d = torn(p, d, fresh(p), seed) if bone == "spine2" else d
         r = ribs(w, p, items, seed); return smin(d, weather(p, rib_joints(w, p, r), seed, .5), .25)
+    def fresh(p): return under_plates(p)
+    trails = [(np.array([(s * 2.9, y, column_axis(y) - .6) for y in np.linspace(y0 - .5, y1 + .8, 8)]), 1.1) for s in (1, -1)]
     ropes = erector(y0, y1, seed); base = cage.P[0, 1]
     for s in (-1, 1):
         for i, item in enumerate(items[:2]): ropes.append((cage.path([(item[0] - base - .2, -90 + s * 28, .4), (item[0] - base - 1.1, -90 + s * 55, .5), (item[0] - base - item[1] * .8 - .6, -90 + s * 84, .5)]), .24, 3))
-    return Piece(bone, bone, [-7.4, y0 - 3.4, -9.6], [7.4, y1 + 2.4, 6.6], stone, None, lambda p: sinew(p, ropes, seed), seed=seed, moss=.6)
+    return Piece(bone, bone, [-7.4, y0 - 3.4, -9.6], [7.4, y1 + 2.4, 6.6], stone, None, lambda p: sinew(p, ropes, seed), seed=seed, moss=.55, trails=trails, fresh=fresh if bone == "spine2" else None)
 
 PIERS = (56, 15, -26, -63)                      # ribs at these angles, mirrored; bays open between them
 BAYS = ((35.5, 2.7), (-5.5, 3.1), (-44.5, 2.9))
@@ -89,11 +92,13 @@ def build_chest(seed=41):
         for inset, top in ((1.35, 47.3), (2.75, 48.6), (4.1, 49.8)): d = np.minimum(d, inter(edge + inset, y - top - .12 * noise(p, 2.6, seed)))
         vault = inter(np.hypot(np.abs(p[:, 0]) + 3.0, (y - 42.4) * .98) - 8.6, w.d + 1.2, y - 48.2); d = carve(d, np.minimum(inter(w.d + 1.2, y - 43.2), vault), .1); d = np.maximum(d, 42.2 - y)
         d = carve(d, arch(front, 0, 20, 8.6, 26.0, 3.4, .8), .06)
-        for angle, width in BAYS: d = carve(d, arch(wall(m, wm, angle), 0, 20, width + .5, 25.4, 3, .9), .05)
+        for angle, width in BAYS: d = carve(d, arch(wall(m, wm, angle), 0, 20, width + .8, 25.5, 3, .9), .05)
         d = smin(d, vertebrae(p, 43.0, 49.2, 5, seed, 2.0), .2); d = smin(d, cylinder(p, [0, 48.6, .8], [0, 50.1, 3.4], 2.9, 2.75, .2), .2); d = carve(d, sphere(p, [0, 49.2, 2.2], 2.35), .08); d = smin(d, box(p, [0, 49.8, -2.9], [3.9, 1.1, 2.7], .2), .2)
         d = smin(d, capsule(m, [5.0, 45.8, -1.4], [7.8, 45.9, -.9], 2.5, 2.2), .5); d = carve(d, inter(vault, y - 47), .1)
         for angle in (62, 28, -22, -58): f = wall(m, wm, angle); d = carve(d, arch(np.stack([f[:, 0], f[:, 1], f[:, 2] + 1.35], 1), 0, 46.05, .95, 1.15, .7, .6), .04)
-        d = dress(p, d, w.theta * 6.8, y, seed, .85, 1.7)
+        floors = (np.abs(y - 46.0) < .3) & (w.d < -.3)
+        for inset, top in ((1.35, 47.3), (2.75, 48.6), (4.1, 49.8)): floors |= (np.abs(y - top) < .3) & (edge + inset < -.25)
+        d = dress(p, d, w.theta * 6.8, y, seed, .85, 1.7, flat=floors)
         d = smin(d, cylinder(p, STAY - STAY_DIR * 1.8, STAY - STAY_DIR * .15, 1.25, 1.05, .15), .2)
         # ribs: moulded shafts from the cornice down, then in, under the bell
         t = np.full(len(p), 9., F)
@@ -110,19 +115,23 @@ def build_chest(seed=41):
             t = np.minimum(t, inter(np.hypot(f[:, 0], w.d + .4) - .16, 41.6 - y, y - 43.2))
         # gallery: a cloister walk round the inside of the ribs, broken off at the front
         floor = inter(np.abs(w.d + 1.75) - 1.15, np.abs(y - 41.45) - .2, 5.0 + .5 * noise(p, 1.1, seed + 6) - fx); x, _ = fold(q[:, 0], 1.6); under = inter(np.abs(x) - .18, y - 41.3, 40.0 + 1.15 * np.clip((-.8 - w.d) / 1.9, 0, 1) - y, -w.d - 2.7, w.d + .6, 5.2 - fx)
-        d = np.minimum(d, trim(p, union(floor, under.astype(F), inter(balustrade(q, 41.65, -2.7, seed, .3), 5.2 - fx)), seed)); t = np.minimum(t, inter(ledge(q, 41.6, .55, .3, seed + 8, .3, 0), 4.6 - fx, -w.d - .9))
+        d = np.minimum(d, trim(p, union(floor, under.astype(F), inter(balustrade(q, 41.65, -2.7, seed, .5), 5.2 - fx)), seed)); t = np.minimum(t, inter(ledge(q, 41.6, .55, .3, seed + 8, .3, 0), 4.6 - fx, -w.d - .9))
+        stand, rail = balcony(p, STAY + np.array([-.1, -1.55, -.35]), 2.15, seed + 9); t = union(t, inter(stand, w.d - 9), inter(rail, -w.d + .3, w.d - 3))
         # cornice, corbel table, terrace parapets
         c, _ = fold(q[:, 0], .95); t = np.minimum(t, inter(union(course_moulding(q, 45.75, .5, .6), inter(np.abs(c) - .2, w.d - .5, np.abs(y - 45.05) - .32)), -w.d - .3)); t = np.minimum(t, inter(balustrade(q, 46.0, -.2, seed + 1, .45), y - 47.4)); in2 = np.stack([q[:, 0], y, w.d + 1.35], 1).astype(F); t = np.minimum(t, inter(balustrade(in2, 47.3, -.35, seed + 2, .6), y - 48.6))
-        d = np.minimum(d, trim(p, t.astype(F), seed)); return carve(d, cylinder(p, STAY - STAY_DIR * 2.2, STAY + STAY_DIR, .3), .05)
+        d = np.minimum(d, trim(p, t.astype(F), seed)); return torn(p, carve(d, cylinder(p, STAY - STAY_DIR * 2.4, STAY + STAY_DIR, .34), .05), fresh(p), seed)
+    def fresh(p): return np.maximum(under_plates(p) * smoothstep(43.3, 44.0, p[:, 1]), np.linalg.norm(np.cross(p - STAY.astype(F), STAY_DIR.astype(F)), axis=1) < .62)
+    m1 = np.array([-1, 1, 1]); outer = [line[2:] + (line[2:] - np.array([0, 0, -.5])) * np.array([.05, 0, .05]) for line in rib_lines[:3]]
+    trails = [(spline(o * s, 14), .85) for o in outer for s in (1, m1)] + [(spline([(s * 3.0, 42.6, -7.0), (s * 3.0, 45.0, -7.2), (s * 3.2, 47.4, -6.6), (s * 2.6, 49.4, -5.6)], 12), 1.15) for s in (1, -1)]
     def bronze(p):
         d = union(torus(p, STAY - STAY_DIR * .1, STAY_DIR, .56, .2), torus(p, STAY - STAY_DIR * .45, STAY_DIR, .95, .16), cylinder(p, [-6.6, 45.5, 1.2], [6.6, 45.5, 1.2], .3))
         for x in (-4.6, -2.3, 2.3, 4.6): d = union(d, box(p, [x, 46.05, 1.2], [.2, .72, .78], .06))
         return d + .02 * noise(p, .5, seed)
     def wood(p):
-        m = mirror_x(p); d = union(box(p, [0, 46.05, 1.2], [6.5, .58, .64], .08), capsule(m, [2.6, 46.0, 1.2], [6.0, 43.0, 1.2], .32), box(p, [0, 47.0, 1.2], [3.2, .4, .5], .08)); return d + .05 * fbm(p, (6, .25, .25), 3, seed=seed) + cracks(p * np.array([.12, 1, 1], F), .8, .07, .07, seed)
+        m = mirror_x(p); d = union(box(p, [0, 46.05, 1.2], [6.5, .58, .64], .08), capsule(m, [4.4, 46.0, 1.2], [6.6, 44.4, 1.2], .3), box(p, [0, 47.0, 1.2], [3.2, .4, .5], .08)); return d + .05 * fbm(p, (6, .25, .25), 3, seed=seed) + cracks(p * np.array([.12, 1, 1], F), .8, .07, .07, seed)
     ropes = erector(43.4, 47.6, seed)
-    for s in (-1, 1): ropes += [(CHEST.path([(14.4, 90 + s * 41, .5), (11.6, 90 + s * 37, .5), (8.2, 90 + s * 32, .3), (5.0, 90 + s * 27, .2), (3.0, 90 + s * 26, -.2)]), np.linspace(.36, .16, 30), 4), (CHEST.path([(14.2, -90 + s * 32, .3), (11.0, -90 + s * 25, .5), (8.0, -90 + s * 23, .45), (5.6, -90 + s * 18, .3)]), .46, 5), (spline([(s * 6.0, 47.4, 2.6), (s * 4.6, 48.9, 3.2), (s * 2.8, 50.1, 3.6), (s * 1.7, 50.7, 4.4)], 14), .36, 4)]
-    return Piece("chest", "chest", [-10.6, 32.0, -9.8], [10.6, 52.4, 8.6], stone, bronze, lambda p: sinew(p, ropes, seed), wood, seed=seed, moss=.88)
+    for s in (-1, 1): ropes += [(CHEST.path([(14.4, 90 + s * 34, .7), (11.6, 90 + s * 32, .8), (8.2, 90 + s * 31, .6), (5.0, 90 + s * 27, .2), (3.0, 90 + s * 26, -.2)]), np.linspace(.36, .16, 30), 4), (CHEST.path([(14.2, -90 + s * 32, .3), (11.0, -90 + s * 25, .5), (8.0, -90 + s * 23, .45), (5.6, -90 + s * 18, .3)]), .46, 5), (spline([(s * 6.0, 47.4, 2.6), (s * 4.6, 48.9, 3.2), (s * 2.8, 50.1, 3.6), (s * 1.7, 50.7, 4.4)], 14), .36, 4)]
+    return Piece("chest", "chest", [-10.6, 32.0, -9.8], [10.6, 52.4, 8.6], stone, bronze, lambda p: np.minimum(sinew(p, ropes, seed), socket(p, STAY - STAY_DIR * .1, STAY_DIR, seed)), wood, seed=seed, moss=.8, trails=trails, fresh=fresh)
 
 def build_bell(seed=61):
     profile = np.array([(45.3, .0), (45.2, .9), (44.8, 1.55), (44.2, 1.86), (43.2, 1.98), (41.4, 2.1), (39.6, 2.32), (38.2, 2.66), (37.2, 3.08), (36.5, 3.5), (36.05, 3.74), (35.7, 3.66)])
@@ -151,11 +160,11 @@ def back_plates():
     out = []
     for i, (bone, y0, y1, half, z, tilt) in enumerate((("chest", 46.9, 50.4, 2.7, -8.75, -.30), ("chest", 43.4, 47.0, 2.95, -9.05, -.03), ("spine2", 40.4, 43.7, 2.6, -8.95, .10), ("spine2", 37.4, 40.7, 2.2, -8.7, .16))):
         seed = 320 + i; mid = (y0 + y1) / 2; R = euler(tilt, 0, .02 * (i % 2 * 2 - 1)); c = np.array([0, mid, z])
-        def stone(p, c=c, R=R, half=half, h=(y1 - y0) / 2, seed=seed):
-            q = ((p - c.astype(F)) @ R.astype(F)).astype(F); x = np.abs(q[:, 0]); y = q[:, 1]; bow = q[:, 2] - .115 * x * x; outline = inter(x - half * (.8 + .2 * smoothstep(-h, h * .6, y)), y - h - .1 + .12 * x, -h - .15 + .21 * x - y); outline = bitten(p, outline, seed, 1.9, .6, .5)
-            d = smax(outline, np.abs(bow) - .3, .1); disc = np.hypot(q[:, 0], y - .1); ray, _ = fold(np.arctan2(y - .1, q[:, 0]), 2 * np.pi / 14)
-            raised = union(inter(np.abs(outline + .45) - .13, -bow - .46), inter(np.abs(disc - .95) - .13, -bow - .44), inter(np.abs(ray * disc) - .07, np.abs(disc - 1.4) - .22, -bow - .42), ellipsoid(q, [0, .1, -.25], [.72, .72, .3])); return weather(p, union(d, inter(raised, bow), box(q, [0, 0, .7], [.6, .5, .6], .15)), seed, .6, 2.6)
-        out.append(Piece(f"plate_back{i + 1}", bone, [-half - .7, y0 - .8, z - 1.6], [half + .7, y1 + .8, z + 2.0], stone, seed=seed, moss=.7))
+        def stone(p, c=c, R=R, half=half, h=(y1 - y0) / 2, seed=seed, phase=i):
+            q = ((p - c.astype(F)) @ R.astype(F)).astype(F); x = np.abs(q[:, 0]); y = q[:, 1]; bow = q[:, 2] - .115 * x * x + 1.75 * smoothstep(-h * .3, h, y) ** 1.6; outline = inter(x - half * (.8 + .2 * smoothstep(-h, h * .6, y)), y - h - .1 + .12 * x, -h - .15 + .21 * x - y); outline = bitten(p, outline, seed, 1.9, .6, .5)
+            d = smax(outline, np.abs(bow) - .3, .1); disc = np.hypot(q[:, 0], y - .1); shade = np.hypot(q[:, 0] - (2.4, 1.05, .62, .34)[phase], y - .1) - (.8, .78, .84, .82)[phase]; q = np.stack([q[:, 0], y, bow], 1).astype(F); moon = np.maximum(ellipsoid(q, [0, .1, -.22], [.84, .84, .36]), -shade); ray, _ = fold(np.arctan2(y - .1, q[:, 0]), 2 * np.pi / 14)
+            raised = union(inter(np.abs(outline + .45) - .13, -bow - .46), inter(np.abs(disc - 1.08) - .11, -bow - .44), inter(np.abs(ray * disc) - .07, np.abs(disc - 1.5) - .22, -bow - .42), moon.astype(F)); return weather(p, union(d, inter(raised, bow), box(q, [0, 0, .7], [.6, .5, .6], .15)), seed, .6, 2.6)
+        out.append(Piece(f"plate_back{i + 1}", bone, [-half - .7, y0 - .8, z - 3.2], [half + .7, y1 + .8, z + 2.0], stone, seed=seed, moss=.7))
     return out
 
 def pieces():
