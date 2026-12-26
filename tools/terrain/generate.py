@@ -471,7 +471,7 @@ def splat(h, road, flow, broad, mid, z, props):
         irregular = wear[window] - 0.38 * slope[window]
         if part == "stay_plinth":
             # Turf against the face cushions a missed hold.
-            turf = ramp(1.35, 1.9, t) * ramp(1.85, 1.05, abs(u))
+            turf = ramp(1.35, 1.9, t) * ramp(3.6, 2.5, t) * ramp(1.85, 1.05, abs(u))
             grass[window] = np.maximum(grass[window], 0.58 * turf)
             edge = np.maximum(abs(u) - 1.6, abs(t) - 1.54)
             grass[window] *= ramp(-0.05, 0.45, edge + 0.09 * irregular)
