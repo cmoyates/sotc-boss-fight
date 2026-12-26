@@ -129,7 +129,7 @@ export class Body {
     const coil = mood === 'reach' ? -0.16 : mood === 'brush' ? 0.1 : 0;
     const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24 + away * coil * anticipation, dt, 3.6);
     const stepBob = this.bob.update(0.58 * transfer ** 2 - (mood === 'dormant' ? 2.3 * action : 0) - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
-      - 0.8 * flinches.knee.value - 2.8 * stagger, dt, 5, 0.9, 16);
+      - 0.8 * flinches.knee.value - 2.8 * stagger - (mood === 'brush' ? 1.5 * action : 0), dt, 5, 0.9, 16);
     const compression = shock(age, 0.08, 0.68);
     const sway = (1 - death) * 0.23 * (smooth(1 - Math.abs(time % 11 - 5.5) / 5.5) - 0.5);
     const root = bones.root;
@@ -147,7 +147,7 @@ export class Body {
       }
       this.kneeHeight = pad + 16.12;
     } else this.kneeHeight = centre.y + 16.12;
-    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression - preload * 1.15 - (mood === 'brush' ? 1.5 * action : 0)) * (1 - knee) + this.kneeHeight * knee;
+    pelvis.position.y = (centre.y + 26.6 + stepBob - 0.26 * compression - preload * 1.15) * (1 - knee) + this.kneeHeight * knee;
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
       const hip = leg.upper.pose().position;

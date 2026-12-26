@@ -310,7 +310,7 @@ export class Brain {
       // Back into the stone instead of spending the entire respite turning around.
       if (mood === 'scrape') {
         drive.heading = Math.atan2(origin.x - wall.x, origin.z - wall.z);
-        if (distance > 17 && this.elapsed < 6.5) drive.speed = -3.5;
+        if (distance > 17 && this.elapsed < this.anticipation + 6.5) drive.speed = -3.75;
       } else this.steer(tower.x, tower.z, distance > 30 && this.elapsed < 12 ? 4 : 0);
     }
     this.target.copy(this.forced || mood === 'surrender' ? player.position : senses.memory);
