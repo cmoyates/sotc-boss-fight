@@ -13,6 +13,18 @@ export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate'
 
 interface PartInfo { bone: string; breakable: boolean; optional: boolean }
 
+/**
+ * How much of a fragment to dissolve so that the Ringer stays in sight: a soft window around them in whatever stands in front, and everything that brushes the lens.
+ * The part keeps its shape, so the Ringer is still seen to hang from something. The dither changes every frame and the temporal filter turns it into smooth transparency.
+ */
+const WINDOW = /* glsl */ `uniform vec3 uPlayerPosition;
+bool cutAway(vec3 world, float amount, float width) {
+  vec3 sight = uPlayerPosition + vec3(0.0, 0.95, 0.0) - uCameraPosition, from = world - uCameraPosition; float reach = length(sight); sight /= max(reach, 0.01);
+  float along = dot(from, sight), beside = length(from - sight * along), opening = 0.35 + width * clamp(along / max(reach, 0.01), 0.0, 1.0);
+  float window = (1.0 - smoothstep(opening * 0.62, opening, beside)) * (1.0 - smoothstep(reach - 0.75, reach - 0.35, along)); window = max(window * 0.97, 1.0 - smoothstep(0.7, 1.9, length(from)));
+  vec2 cell = gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0); return fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) < window * amount;
+}
+`;
 const TUFT_DEFORM = /* glsl */ `
 void deform(inout vec3 p, inout vec3 n, float windTime) {
   float t = p.y, side = p.x, blade = p.z; vec3 up = normalize(aNormal); vec2 r = hash22(vec2(aRoot.w * 913.1, blade * 7.7)), q = hash22(vec2(aRoot.w * 371.3 + 3.0, blade * 3.1)); mat3 basis = mat3(modelMatrix); vec3 worldRoot = (modelMatrix * vec4(aRoot.xyz, 1.0)).xyz; float away = distance(worldRoot, uCameraPosition);
@@ -21,7 +33,7 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   vec3 bend = windLocal * (0.50 * g + flutter) + gravity * 0.34; vec3 root = aRoot.xyz + (random - up * dot(random, up)) * 0.10; vec3 centre = root + (grow * t + bend * t * t) * height; vec3 tangent = normalize(grow + bend * 2.0 * t); vec3 eyeLocal = transpose(basis) * normalize(uCameraPosition - worldRoot); vec3 across = normalize(cross(tangent, eyeLocal)); float width = (0.007 + 0.007 * r.y) * (1.0 + away * 0.035) * (1.0 - t * 0.9);
   p = centre + across * side * width; n = normalize(mix(up, normalize(cross(across, tangent)) * sign(dot(cross(across, tangent), eyeLocal)), 0.45)); vec3 c = mix(vec3(0.085, 0.105, 0.032), vec3(0.225, 0.200, 0.112), saturate(q.x * 0.8 + 0.25 * r.x)); vColor = c * mix(0.45, 1.25, t); vUv = vec2(side, t); vSurface = vec4(mix(0.35, 1.0, t), 0.5, 0.0, 0.0);
 }`;
-const TUFT_SURFACE = /* glsl */ `void surface(inout Surface s, vec3 world, vec3 view) { s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.92, 0.95, 0.60); s.sheen = 0.3; s.wrap = 0.35; }`;
+const TUFT_SURFACE = /* glsl */ `${WINDOW}void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, 1.0, 1.5)) discard; s.albedo = vColor; s.roughness = 0.62; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.92, 0.95, 0.60); s.sheen = 0.3; s.wrap = 0.35; }`;
 
 function tuftBlades(): InstancedBufferGeometry {
   const positions: number[] = [], indices: number[] = [];
@@ -61,9 +73,8 @@ uniform vec3 uGaze; uniform float uAperture; uniform float uLamp;
 void surface(inout Surface s, vec3 world, vec3 view) { vec3 d = normalize(vLocal); float angle = acos(clamp(dot(d, uGaze), -1.0, 1.0)); float size = mix(0.16, 0.46, uAperture); float core = smoothstep(size, size * 0.55, angle), halo = exp(-max(angle - size, 0.0) * 5.5); float flicker = 0.93 + 0.07 * sin(uTime * 7.3 + sin(uTime * 3.1) * 2.0);
   float ring = exp(-pow((angle - size * 1.25) * 24.0, 2.0)); s.albedo = vec3(0.018, 0.015, 0.012); s.roughness = 0.18; s.emission = (vec3(17.0, 8.6, 2.7) * core + vec3(2.1, 0.72, 0.15) * halo + vec3(1.2, 0.5, 0.12) * ring) * uLamp * flicker * (0.7 + 0.8 * (1.0 - uAperture)); }`;
 
-/** Dissolves with a per-frame dither that the temporal filter turns into smooth transparency, so nothing needs sorting. */
-const GHOST_SURFACE = /* glsl */ `uniform float uFade; ${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
-void surface(inout Surface s, vec3 world, vec3 view) { vec2 cell = gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0); if (fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) < uFade) discard; stoneSurface(s, world, view); }`;
+const GHOST_SURFACE = /* glsl */ `uniform float uFade; ${WINDOW}${SCULPT_SURFACE.replace('void surface(', 'void stoneSurface(')}
+void surface(inout Surface s, vec3 world, vec3 view) { if (cutAway(world, uFade, 2.1)) discard; stoneSurface(s, world, view); }`;
 
 /** Everything about the Tenor that is seen but not thought: materials, lamps, lids, stays, moss grass. */
 export class CreatureVisual {
@@ -157,7 +168,7 @@ export class CreatureVisual {
       this.fades.set(name, { amount: 0, ghost: createMaterial({ name: 'tenor-ghost', sculpted: true, surface: GHOST_SURFACE, uniforms }), solid: [] });
     }
     for (const [name, fade] of this.fades) {
-      const target = blocking.includes(name) ? 0.86 : 0;
+      const target = blocking.includes(name) ? 1 : 0;
       if (target === 0 && fade.amount === 0) continue;
       fade.amount += (target - fade.amount) * (1 - Math.exp(-dt * (target > fade.amount ? 16 : 6)));
       if (target === 0 && fade.amount < 0.02) {

@@ -1,6 +1,7 @@
 /** The player: simulated body, procedural animation, sculpted mesh and cloth behind one small interface. */
 import { Object3D, Vector3, type Skeleton } from 'three';
-import type { CreatureView, EventBus, InputFrame, PhysicsWorld, PlayerView } from '../contracts';
+import type { CreatureView, EventBus, InputFrame, PhysicsWorld, PlayerView, SurfaceHit } from '../contracts';
+import { makeHit } from '../physics/world';
 import { PlayerAnimator } from './animator';
 import { PlayerCloth } from './cloth';
 import { PlayerController, type Stay } from './controller';
@@ -51,10 +52,18 @@ export function createPlayer({ world, events, scene, materials, modelUrl }: Play
   const playerMaterials = scene ? materials ?? createPlayerMaterials() : null, cloth = playerMaterials ? new PlayerCloth(playerMaterials) : null;
   const plane = new Vector3(), planeNormal = new Vector3();
 
+  // The controller lets go of the floor while it climbs, but to everyone else (camera, creature, sound) the Ringer is held up by the wall.
+  const wall = makeHit();
+  const support = (): SurfaceHit | null => {
+    if (controller.hasSupport) return controller.supportHit;
+    const { mode, frame } = controller; if (mode !== 'climb' && mode !== 'hang' && mode !== 'draw') return null;
+    controller.anchorWorld(wall.point); controller.normalWorld(wall.normal); wall.frame = frame; wall.distance = 0; wall.material = controller.climbMaterial; wall.grip = controller.climbGrip; return wall;
+  };
+
   const view: PlayerView = {
     get mode() { return controller.mode; }, position: controller.position, renderPosition: animator.renderPosition,
     velocity: controller.velocity, relativeVelocity: controller.relativeVelocity, facing: controller.facing, up: controller.up,
-    headPosition: animator.headPosition, get support() { return controller.hasSupport ? controller.supportHit : null; },
+    headPosition: animator.headPosition, get support() { return support(); },
     get stamina() { return controller.stamina; }, get strain() { return controller.strain; },
     get heightAboveGround() { return controller.heightAboveGround; }, get modeTime() { return controller.modeTime; }, object,
   };
