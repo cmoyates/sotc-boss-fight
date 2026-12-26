@@ -82,7 +82,6 @@ export class CreatureSounds {
       events.on('creature/plateBreak', ({ position, size }) => {
         const gain = 3 * Math.log2(Math.max(0.3, size / 3));
         mixer.play('plateBreak', { position, gain });
-        mixer.play('stepThump', { position, gain: gain - 5, delay: 0.9 });
       }),
       events.on('creature/collapse', ({ position }) => {
         mixer.play('collapse', { position });
@@ -95,7 +94,6 @@ export class CreatureSounds {
         // With the crown gone nothing holds the bell: it drops into the cradle of the chest and cracks.
         if (name === 'crown') mixer.play('bellBroken', { track: this.boneTracker('bell'), part: 'bell', delay: 1.7 });
       }),
-      events.on('world/structureBreak', ({ position, size }) => mixer.play('structureBreak', { position, gain: 3 * Math.log2(Math.max(0.3, size / 4)) })),
       events.on('world/bellStruck', ({ position }) => {
         mixer.play('bellHuman', { position });
         mixer.duck('human');

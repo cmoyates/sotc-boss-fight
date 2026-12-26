@@ -1,6 +1,9 @@
-import type { AudioState, EventBus } from '../contracts';
+import type { AudioState, EventBus, GameEvents } from '../contracts';
 import type { Mixer } from './mixer';
-import { approach, ramp } from './propagation';
+import { approach, distanceGain, ramp } from './propagation';
+import { SOUNDS } from './soundMap';
+
+type Impact = GameEvents['world/debrisImpact'];
 
 /** Where the wind finds openings to whistle through: x, z, radius (docs/ARCHITECTURE.md, layout). */
 const RUINS: [number, number, number][] = [[-125, -98, 34], [107, 40, 26], [107, 0, 26], [107, -45, 26], [-10, -20, 20], [45, -256, 50], [-178, 20, 34]];
@@ -11,10 +14,22 @@ export class WorldSounds {
   private birdTimer = 9;
   private birdsGone = 0;
   private uneaseTimer = 40;
+  private dry: Impact | null = null;
+  private wet: Impact | null = null;
   private readonly unsubscribe: (() => void)[];
 
   constructor(private readonly mixer: Mixer, events: EventBus) {
     this.unsubscribe = [
+      events.on('world/structureBreak', ({ position, size }) => {
+        // The first fracture at the hinge is small. Save the weight for the full height landing.
+        mixer.play('structureBreak', { position, gain: -6 + 9 * ramp(size, 1.5, 20), rate: 1.12 - 0.26 * ramp(size, 2, 20) });
+      }),
+      events.on('world/debrisImpact', impact => {
+        // Dozens of stones can hit in one frame. Keep the strongest at the ear on each surface.
+        const surface = impact.water ? 'wet' : 'dry';
+        const previous = this[surface];
+        if (!previous || this.pressure(impact) > this.pressure(previous)) this[surface] = impact;
+      }),
       events.on('world/birdsScatter', ({ position }) => {
         mixer.play('wings', { position });
         this.birdsGone = 60;
@@ -25,6 +40,9 @@ export class WorldSounds {
   update(state: AudioState): void {
     const { mixer } = this;
     const { player, dt } = state;
+    if (this.dry) this.land(this.dry);
+    if (this.wet) this.land(this.wet);
+    this.dry = this.wet = null;
     this.wind = approach(this.wind, state.wind, dt, 0.5);
     const wind = Math.abs(this.wind);
     // Below zero the air runs the other way: at the very end the valley breathes in, towards the eye.
@@ -50,6 +68,23 @@ export class WorldSounds {
 
   dispose(): void {
     this.unsubscribe.forEach((off) => off());
+  }
+
+  private pressure({ position, mass, speed }: Impact): number {
+    const { reference, rolloff, maximum } = SOUNDS.masonry.space;
+    return Math.sqrt(mass) * speed * distanceGain(this.mixer.distanceTo(position), reference, rolloff, maximum);
+  }
+
+  private land({ position, mass, speed, water }: Impact): void {
+    // Mass chooses the body. Compress kinetic energy so a tower cannot drown out the Tenor.
+    const size = ramp(Math.log10(mass), 2, 4.3);
+    const gain = -16 + 19 * ramp(Math.log10(0.5 * mass * speed ** 2), 2.5, 6);
+    if (water) this.mixer.play('plunge', { position, gain, rate: 1.45 - 0.7 * size });
+    else {
+      const tier = mass < 500 ? 0 : mass < 4000 ? 1 : 2;
+      const variant = tier * 3 + this.mixer.picker.next(`masonry${tier}`, 3);
+      this.mixer.play('masonry', { position, variant, gain, rate: 1.08 - 0.18 * size });
+    }
   }
 
   /** The thing in the north: one thin breath, minutes apart, once something has been taken from the bell. Never in the silence. */

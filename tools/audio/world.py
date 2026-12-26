@@ -1,11 +1,43 @@
 """The valley. All of its wind is breath, so every bed is slow, uneven and has long quiet troughs."""
 import numpy as np
 
-from creature import droplets, level
+from creature import droplets, level, rubble, skid
 from dsp import *
 from registry import sound
 
 WIND_SECONDS = 24.0
+
+
+@sound("world/debris", "world", variants=9)
+def masonry(rng, variant):
+    """Three sizes, three takes each. One edge bites, the slab rocks flat, a few chips run on."""
+    tier = variant // 3
+    size = [7, 23, 65][tier] * rng.uniform(0.85, 1.18)
+    seconds = [0.44, 0.72, 1.15][tier]
+    out = np.zeros(samples(seconds))
+    place(out, rubble(size, rng), 0, 0.85)
+    rock = rng.uniform(0.018, 0.055) * (1 + tier)
+    place(out, level(stone_body(size, rng, seconds, ring=0.65)), rock, 0.7)
+    place(out, skid(seconds * 0.62, size, rng), rock, 0.28)
+    for _ in range(4 + tier):
+        place(out, rubble(rng.uniform(0.5, 5), rng), rng.uniform(rock, seconds * 0.8), rng.uniform(0.04, 0.18))
+    if tier:
+        impact = modal([54, 77, 108, 151], [1, 0.8, 0.6, 0.3], [0.6, 0.5, 0.3, 0.22], seconds, rng, attack=0.005)
+        place(out, level(impact), rock, 0.4 * tier)
+    return fade(out, 0.0004, 0.1)
+
+
+@sound("world/plunge", "world", variants=3)
+def plunge(rng, variant):
+    """The slap is short. The hole in the water takes much longer to close."""
+    seconds = 2.0
+    close = rng.uniform(0.32, 0.64)
+    wave = shaped_noise(seconds, lambda t, f: np.exp(-t / 0.07) * bell_curve(f, 210, 1.4)
+                        + np.interp(t, [0, 0.09, 0.7], [0, 0.42, 0]) * bell_curve(f, 1350, 1.3)
+                        + np.interp(t, [0.16, close, 1.95], [0, 0.7, 0]) * bell_curve(f, 310, 1.2), rng, size=1024)
+    bubbles = droplets(seconds, 180, 72, 540, rng, close, 0.18)
+    spray = droplets(seconds, 300, 800, 4100, rng, close + 0.22, 0.25)
+    return fade(level(wave) + 0.35 * level(bubbles) + 0.12 * level(spray), 0.001, 0.45)
 
 
 def gusts(rng, rate=0.16, depth=0.45):

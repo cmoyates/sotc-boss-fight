@@ -69,7 +69,9 @@ export const SOUNDS = {
   lament: creature('voice/lament', -15, LARGE, 5, { maxVoices: 1, pitch: 0, level: 0 }),
   plateBreak: creature('plate', -13, LARGE, 4),
   collapse: creature('collapse', -9, HUGE, 5, { maxVoices: 1, pitch: 0, level: 0 }),
-  structureBreak: { group: 'world/structure', bus: 'world', loudness: -13, space: LARGE, priority: 5, pitch: 1, level: 1, reverb: 0.4, maxVoices: 2 },
+  structureBreak: { group: 'world/structure', bus: 'world', loudness: -18, space: LARGE, priority: 3, pitch: 1, level: 1, reverb: 0.4, maxVoices: 2, cooldown: 0.22 },
+  masonry: { group: 'world/debris', bus: 'world', loudness: -24, space: BODY, priority: 1, pitch: 1.8, level: 1, reverb: 0.25, maxVoices: 3, cooldown: 0.105 },
+  plunge: { group: 'world/plunge', bus: 'world', loudness: -22, space: BODY, priority: 1, pitch: 1, level: 1, reverb: 0.2, maxVoices: 2, cooldown: 0.25 },
 
   stepGrass: player('step/grass', -40),
   stepEarth: player('step/earth', -38),

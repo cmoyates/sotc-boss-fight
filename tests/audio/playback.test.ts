@@ -4,6 +4,9 @@ import { Breathing } from '../../src/audio/breathing';
 import type { AudioState, PhysicsWorld, SurfaceHit } from '../../src/contracts';
 import type { Mixer } from '../../src/audio/mixer';
 import { WorldSounds } from '../../src/audio/worldSounds';
+import { MockGame } from '../../src/audio/dev/mockGame';
+import { createEventBus } from '../../src/core/events';
+import type { PlayOptions } from '../../src/audio/mixer';
 import { Ducking, DUCKS } from '../../src/audio/duck';
 import { markerShift } from '../../src/audio/library';
 import { Muffle, OcclusionField } from '../../src/audio/occlusion';
@@ -211,6 +214,32 @@ test('a toll takes 4 dB from the music and 6 from the wind, and gives them back 
   expect(ducking.value('music', 0.84)).toBeCloseTo(0);
   expect([ducking.value('music', 1), ducking.value('world', 1)]).toEqual([-4, -6]);
   expect(ducking.value('world', 1 + DUCKS.toll.hold + 3)).toBeCloseTo(0);
+});
+
+test('a pile of masonry gets one impact per surface per frame, ranked at the listener', () => {
+  const events = createEventBus(), game = new MockGame(events);
+  const heard: { name: string; options: PlayOptions }[] = [];
+  const mixer = {
+    picker: new VariantPicker(), listener: new Vector3(), contact: 0, insideChest: 0,
+    distanceTo: (position: Vector3) => position.length(), loop: () => {},
+    play: (name: string, options: PlayOptions) => heard.push({ name, options }),
+  } as unknown as Mixer;
+  const world = new WorldSounds(mixer, events);
+  const hit = (mass: number, speed: number, water = false, distance = 10) =>
+    events.emit('world/debrisImpact', { position: new Vector3(distance, 0, 0), mass, speed, water });
+  hit(100, 4);
+  hit(5000, 9);
+  hit(15000, 12, false, 230);
+  hit(900, 7, true);
+  world.update(game.state);
+  world.update(game.state);
+  expect(heard.map(sound => sound.name)).toEqual(['masonry', 'plunge']);
+  expect(heard[0]!.options.position!.x).toBe(10);
+  expect(heard[0]!.options.variant).toBeGreaterThanOrEqual(6);
+  hit(100, 4);
+  world.update(game.state);
+  expect(heard[2]!.options.variant).toBeLessThan(3);
+  expect(heard[2]!.options.gain!).toBeLessThan(heard[0]!.options.gain!);
 });
 
 test('wind that blows backwards at the very end is still wind, and no wind is none', () => {

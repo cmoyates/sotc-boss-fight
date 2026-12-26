@@ -57,4 +57,7 @@ test.skipIf(!existsSync(scorePath))('the score has every stem and stinger, on di
     expect(stem.loopEnd - stem.loopStart).toBeCloseTo(stem.bars * barSeconds, 2);
   }
   for (const { file } of score.stingers) expect(existsSync(join(folder, 'score', file)), file).toBe(true);
+  const files = ['manifest.json', ...Object.values(manifest.banks).map(bank => bank.file), 'score/manifest.json',
+    ...[...score.stems, ...score.stingers].map(track => 'score/' + track.file)];
+  expect(files.reduce((total, file) => total + statSync(join(folder, file)).size, 0)).toBeLessThan(25e6);
 });
