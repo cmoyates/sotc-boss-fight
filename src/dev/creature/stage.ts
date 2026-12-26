@@ -108,8 +108,8 @@ export function stage(scene: Scene, world: World) {
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const tree = new Object3D();
     for (let index = 0; index < trunks.count; index++) {
-      const x = (random() > 0.5 ? 1 : -1) * (28 + random() ** 2 * 190), z = random() * 460 - 150;
-      const size = 5 + random() * 9, base = height(x, z);
+      const x = (random() > 0.5 ? 1 : -1) * (40 + random() ** 1.3 * 190), z = random() * 460 - 150;
+      const size = 4 + random() * 7, base = height(x, z);
       tree.position.set(x, base + size * 0.32, z);
       tree.scale.set(1, size * 0.64, 1);
       tree.updateMatrix();

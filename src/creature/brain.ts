@@ -223,6 +223,7 @@ export class Brain {
     drive.stamp = null;
     drive.kick = false;
     const origin = gait.centre;
+    if (this.elapsed <= dt) this.target.copy(this.forced ? player.position : senses.memory);
     if (this.approach) this.steer(this.destination.x, this.destination.z, 6);
     else if (mood === 'patrol') {
       if (this.forced) {
@@ -240,7 +241,7 @@ export class Brain {
       drive.kick = mood === 'shake' || view.distress < 0.45;
     } else if (mood === 'curious') {
       const distance = Math.hypot(this.target.x - origin.x, this.target.z - origin.z);
-      this.steer(this.target.x, this.target.z, distance > 46 ? 3.5 : 0);
+      this.steer(this.target.x, this.target.z, distance > 39 ? 3.5 : 0);
     } else if (mood === 'rest' || mood === 'scrape') {
       const distance = Math.hypot(tower.x - origin.x, tower.z - origin.z);
       const approach = distance > (mood === 'rest' ? 28 : 17) && this.elapsed < 8;

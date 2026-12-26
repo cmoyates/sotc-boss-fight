@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, LineBasicMaterial, LineSegments, PerspectiveCamera, Raycaster, Scene,
+  BufferGeometry, Color, Float32BufferAttribute, LineBasicMaterial, LineSegments, PerspectiveCamera, Raycaster, Scene,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -44,7 +44,7 @@ const fixed = 1 / 120;
 const keys = new Set<string>();
 const target = new Vector3(), delta = new Vector3(), last = new Vector3();
 const perspectives: Record<string, number[]> = {
-  side: [117, 23, 9], front: [16, 18, 112], below: [19, 2, 45], far: [147, 22, 135],
+  side: [112, 16, 31], front: [16, 18, 112], below: [19, 2, 45], far: [99, 36, 171],
   orbit: [80, 19, 85], face: [17, 42, 37],
 };
 function cameraView(name: string) {
@@ -81,7 +81,6 @@ for (let index = 0; index < 256; index++) {
   colors.push(new Color());
 }
 diagnostics.geometry.setFromPoints(points);
-import { Float32BufferAttribute } from 'three';
 diagnostics.geometry.setAttribute('color', new Float32BufferAttribute(new Float32Array(256 * 3), 3));
 function overlays() {
   let count = 0;

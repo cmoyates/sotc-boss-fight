@@ -114,6 +114,7 @@ export class Gait {
   private readonly from = new Vector3();
   private desiredYaw: number;
   private missed = 0;
+  private readonly catchOffset = new Vector3();
   private restTime = 1;
 
   constructor(readonly world: PhysicsWorld, readonly events: EventBus, readonly obstacles: Obstacle[],
@@ -143,12 +144,16 @@ export class Gait {
 
   push(delta: Vector3) {
     this.impulse.add(delta).clampLength(0, 9);
-    if (this.impulse.length() > 1.4) this.recovery = 3.6;
+    // Capture point of an inverted pendulum at hip height. Retain it until the
+    // free foot can respond, even if the shove arrived halfway through a swing.
+    this.catchOffset.copy(this.impulse).multiplyScalar(Math.sqrt(28 / 9.81));
+    this.catchOffset.y = 0;
+    if (this.catchOffset.length() > 2.4) this.recovery = 3.6;
   }
 
   private plan(drive: Drive) {
-    const catching = this.impulse.lengthSq() > 1.8;
-    const side = drive.stamp ?? (catching ? (this.impulse.dot(this.lateral) > 0 ? 'L' : 'R') : this.next);
+    const catching = this.catchOffset.lengthSq() > 2.4 ** 2;
+    const side = drive.stamp ?? (catching ? (this.catchOffset.dot(this.lateral) > 0 ? 'L' : 'R') : this.next);
     const foot = this.feet[side], other = this.feet[side === 'L' ? 'R' : 'L'];
     const turning = angle(drive.heading - this.desiredYaw);
     const speed = drive.speed * (drive.limp ? (side === 'R' ? 0.68 : 0.48) : 1);
@@ -166,7 +171,7 @@ export class Gait {
       candidate.x += stepSouth * 6.4 * foot.sign;
       candidate.z -= stepForward * 6.4 * foot.sign;
     }
-    if (catching) candidate.addScaledVector(this.impulse, 1.25);
+    if (catching) candidate.addScaledVector(this.catchOffset, 0.74);
     if (drive.stamp) candidate.copy(foot.position);
     for (const obstacle of this.obstacles) {
       const dx = candidate.x - obstacle.x, dz = candidate.z - obstacle.z;
@@ -193,6 +198,7 @@ export class Gait {
       this.next = other.side;
       return;
     }
+    this.catchOffset.set(0, 0, 0);
     foot.start.copy(foot);
     this.next = other.side;
     this.active = foot;
@@ -215,7 +221,7 @@ export class Gait {
     this.impacts.R += dt;
     this.recovery = Math.max(0, this.recovery - dt);
     this.missed -= dt;
-    this.capture.copy(this.centre).addScaledVector(this.impulse, Math.sqrt(28 / 9.81));
+    this.capture.copy(this.centre).add(this.catchOffset);
     if (!this.active && !drive.lock && this.missed <= 0) this.plan(drive);
     let load = 0;
     const foot = this.active;

@@ -61,24 +61,29 @@ export class Arm {
     }
     if (brace || slack) {
       action.copy(shoulder).addScaledVector(lateral, sign * 3).addScaledVector(forward, knee > 0.15 ? 9 : 5);
-      if (!this.planted || action.distanceToSquared(this.brace) > 20 * 20) {
+      const travel = Math.hypot(action.x - this.brace.x, action.z - this.brace.z);
+      if (!this.planted || (travel > 5 && gait.transfer.value > 0.25) || travel > 11) {
+        if (drawn.knee && !slack) action.addScaledVector(forward, 3.5);
         this.brace.copy(action);
         this.brace.y = world.terrainHeight(action.x, action.z);
         if (!Number.isFinite(this.brace.y)) this.brace.y = centre.y;
       }
       this.planted = !slack;
       goal.copy(this.brace);
-      goal.y += slack ? 13.75 : 12.85;
+      if (mood === 'curious') goal.addScaledVector(lateral, sign * 7 * knee).addScaledVector(forward, 4 * knee);
+      goal.y += slack ? 14.08 : 12.37;
       curl = slack ? 0.09 : 0.51;
     } else this.planted = false;
     if (mood === 'drink' && side === 'R') {
       const scoop = smooth((elapsed - 6) / 5) * (1 - smooth((elapsed - 14) / 5));
       action.copy(centre).addScaledVector(forward, 27).addScaledVector(lateral, -9);
-      action.y += 9;
-      action.lerp(force.copy(view.headPosition).addScaledVector(forward, 8).addScaledVector(lateral, -4), scoop);
+      action.y += 11.9;
+      force.copy(view.headPosition).addScaledVector(forward, 4).addScaledVector(lateral, -4);
+      force.y -= 7;
+      action.lerp(force, scoop);
       goal.lerp(action, focus);
-      pitch = -0.65 - 1.65 * scoop;
-      curl = 0.69;
+      pitch = -0.035 - 1.05 * scoop;
+      curl = 0.39 + 0.38 * scoop;
     } else if (mood === 'rest' && side === 'R') {
       action.copy(tower).addScaledVector(forward, -6);
       action.y += 3;
@@ -104,13 +109,13 @@ export class Arm {
     }
     if (cradle > 0) {
       action.copy(this.rig.bones.bell.position).addScaledVector(lateral, sign * 4.5).addScaledVector(forward, 2.4);
-      action.y -= 11;
+      action.y -= 12.7;
       goal.lerp(action, cradle);
       pitch *= 1 - cradle;
       curl += (0.14 - curl) * cradle;
     }
     const ground = world.terrainHeight(goal.x, goal.z);
-    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.8 : slack ? 13.7 : 14.6) - 4 * Math.abs(pitch));
+    if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 + 1.65 * cradle : slack ? 14.08 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
     if (!this.started) {
       this.wrist.copy(goal);
       this.started = true;

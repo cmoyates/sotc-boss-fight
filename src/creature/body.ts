@@ -47,6 +47,8 @@ export class Body {
     const { bones, world } = rig;
     const { mood, drawn } = view;
     const { forward, lateral, feet, impacts } = gait;
+    // Rise over both pads before making a new plant.
+    if (this.kneel.value > 0.045) brain.drive.lock = true;
     const centre = gait.step(dt, brain.drive);
     basis.setFromAxisAngle(up, gait.heading.value);
     const age = Math.min(impacts.L, impacts.R);
@@ -55,7 +57,7 @@ export class Body {
     const low = final || mood === 'kneel' || mood === 'curious';
     const grounded = !gait.active && low;
     this.settling = grounded ? this.settling + dt : 0;
-    const knee = this.kneel.update(grounded ? smooth((this.settling - 0.6) / 3.8) * (final ? 1 : action) : 0, dt, 4.8, 1, 0.45);
+    const knee = this.kneel.update(grounded ? smooth((this.settling - 0.6) / 3.8) * (final ? 1 : action) : 0, dt, 3.8, 1, 0.8);
     if (knee > 0.93 && !this.collapsed) {
       this.collapsed = true;
       brain.events.emit('creature/collapse', { position: centre.clone() });
@@ -73,12 +75,12 @@ export class Body {
     const drink = mood === 'drink' ? action * (1 - 0.76 * shock(elapsed, 5.5, 13)) : 0;
     const scrape = mood === 'scrape' ? action * (0.6 + 0.4 * shock(elapsed, 7, 5)) : 0;
     const brace = drawn.knee || drawn.shoulder ? 0.24 : 0;
-    const curious = mood === 'curious' ? 1.56 : final ? 0.66 + death * 0.62 : 0.42;
+    const curious = mood === 'curious' ? 1.94 : final ? 0.66 + death * 0.62 : 0.42;
     const reach = mood === 'brush' ? clamp((33 - brain.target.y + centre.y) / 42) * action : 0;
     const anticipation = (mood === 'shake' || mood === 'stomp' || mood === 'reach') ? shock(elapsed, 0, brain.anticipation * 1.5) : 0;
-    const incline = (brace + 0.69 * drink + reach - scrape * 0.26 + toll + anticipation * 0.12) * (1 - knee) +
+    const incline = (brace + 0.89 * drink + reach - scrape * 0.26 + toll + anticipation * 0.12) * (1 - knee) +
       curious * knee + 0.013 * breath + pain * 0.05;
-    const bow = this.bow.update(incline, dt, 3.1, 0.95, 0.49);
+    const bow = this.bow.update(incline, dt, 2.9, 1, 0.75);
     const lean = this.tilt.update(transfer * 0.033 + gait.lean.dot(lateral) * 0.04 - strain * 0.036 +
       (drawn.knee ? 0.09 : 0) * (1 - knee), dt, 3.7);
     const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);

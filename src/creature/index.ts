@@ -75,7 +75,11 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     setDrawn, pullStay, applyImpulse: (velocityChange: Vector3) => gait.push(velocityChange),
     debug: { body, brain, gait, senses, rig },
     step(dt: number) {
-      if (dt <= 0 || view.mood === 'dead' && view.drawn.tongue && body.kneel.value > 0.999) return;
+      if (dt <= 0) return;
+      if (view.mood === 'dead' && view.drawn.tongue && body.kneel.value > 0.999) {
+        rig.advance(dt);
+        return;
+      }
       const current = player();
       senses.step(dt, current);
       brain.step(dt, current);
