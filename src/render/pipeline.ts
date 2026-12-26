@@ -176,6 +176,10 @@ void main() {
 const COPY = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; void main() { float depth = textureLod(uDepth, vUv, 0.0).r; outColor = vec4(textureLod(uColor, vUv, 0.0).rgb, distance(worldFromDepth(vUv, depth), uCameraPosition)); }`;
 
+/** The picture so far at another size, so that a change of resolution is not seen as a flash of raw pixels. */
+const CARRY = /* glsl */ `${HEADER}
+uniform sampler2D uSource; in vec2 vUv; out vec4 outColor; void main() { outColor = textureLod(uSource, vUv, 0.0); }`;
+
 const halton = (index: number, base: number) => { let f = 1, r = 0; for (let i = index; i > 0; i = Math.floor(i / base)) { f /= base; r += f * (i % base); } return r; };
 
 export interface PipelineSettings { renderScale: number; volumetrics: boolean; occlusion: boolean; reflections: boolean; grain: number }
@@ -232,7 +236,7 @@ export class Pipeline {
       down: pass(BLOOM_DOWN, { uSource: { value: null }, uTexel: { value: [0, 0] }, uFirst: { value: 0 } }),
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
       exposure: pass(EXPOSURE, { uSource: { value: null }, uPrevious: { value: null }, uRate: { value: 0.02 } }),
-      copy: pass(COPY),
+      copy: pass(COPY), carry: pass(CARRY, { uSource: { value: null } }),
       final: pass(FINAL, { uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
     };
     const tiny = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
@@ -246,8 +250,9 @@ export class Pipeline {
     this.drawSize.width = Math.round(width * pixelRatio); this.drawSize.height = Math.round(height * pixelRatio);
     const w = Math.max(2, Math.round((width * pixelRatio * this.settings.renderScale) / 2) * 2), h = Math.max(2, Math.round((height * pixelRatio * this.settings.renderScale) / 2) * 2);
     if (w === this.width && h === this.height) return;
+    const sameShape = this.history && !this.reset && Math.abs((w * this.height) / (h * this.width) - 1) < 0.01, before = this.history;
     this.width = w; this.height = h;
-    for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.volume, ...(this.history ?? []), ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
+    for (const old of [this.main, this.composite, this.opaque, this.reflection, this.occlusionA, this.occlusionB, this.volume, ...(this.bloomDown ?? []), ...(this.bloomUp ?? [])]) old?.dispose();
     const colour = (tw: number, th: number, extra = {}) => new WebGLRenderTarget(tw, th, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, ...extra });
     this.main = new WebGLRenderTarget(w, h, { count: 2, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
     this.main.textures[1]!.minFilter = this.main.textures[1]!.magFilter = NearestFilter;
@@ -259,7 +264,8 @@ export class Pipeline {
     this.volume = colour(w / 2, h / 2); this.history = [colour(w, h), colour(w, h)];
     this.bloomDown = []; this.bloomUp = [];
     for (let i = 1; i <= 6; i++) { const bw = Math.max(2, w >> i), bh = Math.max(2, h >> i); this.bloomDown.push(colour(bw, bh)); if (i < 6) this.bloomUp.push(colour(bw, bh)); }
-    this.reset = true;
+    if (sameShape) { const latest = (this.frame + 1) & 1; this.passes.carry.uniforms.uSource!.value = before![latest]!.texture; this.passes.carry.render(this.renderer, this.history[latest]!); } else this.reset = true;
+    before?.forEach((old) => old.dispose());
     globals.uResolution.value.set(w, h);
     this.frameUniforms.uPixelScale.value = h / 900;
   }
