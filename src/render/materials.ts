@@ -20,6 +20,8 @@ export interface MaterialOptions {
   hasUv?: boolean;
   /** Geometry deformed on the CPU supplies last frame's positions in `previousPosition` for motion vectors. */
   previousPosition?: boolean;
+  /** Moving instances: last frame's matrices come in `previousInstance`, and local space is measured in metres. */
+  movingInstances?: boolean;
   /** Extra vertex-stage declarations, e.g. instanced attributes. */
   vertexPars?: string;
   side?: Side;
@@ -37,6 +39,7 @@ ${o.vertexColors ? 'in vec3 color;' : ''}
 ${o.hasUv ? 'in vec2 uv;' : ''}
 ${o.previousPosition ? 'in vec3 previousPosition;' : ''}
 ${o.instanced ? 'in mat4 instanceMatrix;' : ''}
+${o.movingInstances ? 'in mat4 previousInstance;' : ''}
 ${o.skinned ? `in vec4 skinIndex; in vec4 skinWeight; uniform mat4 bindMatrix; uniform mat4 bindMatrixInverse; uniform highp sampler2D boneTexture; uniform highp sampler2D uPreviousBones;
 mat4 boneMatrix(highp sampler2D t, float i) { int size = textureSize(t, 0).x; int j = int(i) * 4; int x = j % size, y = j / size; return mat4(texelFetch(t, ivec2(x, y), 0), texelFetch(t, ivec2(x + 1, y), 0), texelFetch(t, ivec2(x + 2, y), 0), texelFetch(t, ivec2(x + 3, y), 0)); }
 mat4 skinMatrix(highp sampler2D t) { return bindMatrixInverse * (skinWeight.x * boneMatrix(t, skinIndex.x) + skinWeight.y * boneMatrix(t, skinIndex.y) + skinWeight.z * boneMatrix(t, skinIndex.z) + skinWeight.w * boneMatrix(t, skinIndex.w)) * bindMatrix; }` : ''}
@@ -52,8 +55,11 @@ void main() {
   ${o.skinned ? 'mat4 skin = skinMatrix(boneTexture); p = (skin * vec4(p, 1.0)).xyz; n = mat3(skin) * n; previous = (skinMatrix(uPreviousBones) * vec4(previous, 1.0)).xyz;' : ''}
   deform(p, n, uWindTime);
   mat4 model = modelMatrix, previousModel = uPreviousModel;
-  ${o.instanced ? 'model = modelMatrix * instanceMatrix; previousModel = uPreviousModel * instanceMatrix;' : ''}
-  vec4 world = model * vec4(p, 1.0); vWorld = world.xyz; vNormal = mat3(model) * n; vRotation = mat3(model);
+  ${o.instanced ? 'model = modelMatrix * instanceMatrix; previousModel = uPreviousModel * ' + (o.movingInstances ? 'previousInstance' : 'instanceMatrix') + ';' : ''}
+  ${o.movingInstances ? 'vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));' : ''}
+  vec4 world = model * vec4(p, 1.0); vWorld = world.xyz; vRotation = mat3(model);
+  ${o.instanced ? '// Instances may be stretched, so normals need the inverse transpose.\n  for (int i = 0; i < 3; i++) vRotation[i] /= max(1e-9, dot(vRotation[i], vRotation[i]));' : ''}
+  vNormal = vRotation * n;
   gl_Position = projectionMatrix * (viewMatrix * world);
   ${shadow ? '' : `deform(previous, pn, uPreviousWindTime);
   vCurrent = uViewProjection * world; vPrevious = uPreviousViewProjection * (previousModel * vec4(previous, 1.0));`}
@@ -147,9 +153,9 @@ export function createMaterial(options: MaterialOptions): GameMaterial {
 
 export const uPreviousWindTime: IUniform<number> = { value: 0 };
 
-export function createSculptMaterial(options: { name: string; instanced?: boolean; stoneTint?: [number, number, number]; scale?: number }): GameMaterial {
+export function createSculptMaterial(options: { name: string; instanced?: boolean; movingInstances?: boolean; stoneTint?: [number, number, number]; scale?: number }): GameMaterial {
   return createMaterial({
-    name: options.name, instanced: options.instanced, sculpted: true,
+    name: options.name, instanced: options.instanced, movingInstances: options.movingInstances, sculpted: true,
     surface: SCULPT_SURFACE,
     uniforms: {
       uStoneTint: { value: options.stoneTint ?? [1, 1, 1] }, uSculptScale: { value: options.scale ?? 1 },

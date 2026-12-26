@@ -8,6 +8,9 @@ import { Collider, type World } from '../physics/world';
 import { createMaterial, createSculptMaterial, SCULPT_SURFACE, trackMotion, type GameMaterial } from '../render/materials';
 import { FAR_LAYER, NEAR_LAYER, type Shadows } from '../render/shadows';
 
+/** A part that has just left the body, drawn in world space from now on. */
+export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate'; name: string; bone: string }
+
 interface PartInfo { bone: string; breakable: boolean; optional: boolean }
 
 const TUFT_DEFORM = /* glsl */ `
@@ -197,20 +200,19 @@ export class CreatureVisual {
   }
 
   /** Called with the world transform when a part leaves the body; the game turns it into a falling object. */
-  onRelease: ((mesh: Mesh, kind: 'stay' | 'plate', name: string) => void) | null = null;
-  private releaseStay(name: string, mesh: Mesh): void { this.detach(mesh); this.onRelease?.(mesh, 'stay', name); }
+  onRelease: ((part: ReleasedPart) => void) | null = null;
+  private releaseStay(name: string, mesh: Mesh): void { const bone = this.stays.get(name)!.spec.bone; this.onRelease?.({ ...this.detach(mesh), kind: 'stay', name, bone }); }
   breakPlate(name: string): void {
     const plate = this.plates.get(name); if (!plate) return;
-    this.plates.delete(name); this.world.remove(plate.collider); this.detach(plate.mesh); this.onRelease?.(plate.mesh, 'plate', name);
+    this.plates.delete(name); this.world.remove(plate.collider); this.onRelease?.({ ...this.detach(plate.mesh), kind: 'plate', name, bone: plate.bone });
   }
-  private detach(mesh: Mesh): void {
+  private detach(mesh: Mesh): { mesh: Mesh; shadow: Mesh } {
     const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3(), matrix = new Matrix4().copy(mesh.matrixWorld); matrix.decompose(position, quaternion, scale);
     let root: Object3D = mesh; while (root.parent) root = root.parent;
     const visible = mesh.clone(false); visible.userData = {}; visible.position.copy(position); visible.quaternion.copy(quaternion); visible.scale.copy(scale); root.add(visible); visible.updateMatrixWorld(true); trackMotion(visible);
-    this.shadows.addCaster(visible, visible.geometry, this.material.shadow);
+    const shadow = this.shadows.addCaster(visible, visible.geometry, this.material.shadow);
     mesh.visible = false; mesh.traverse((o) => { o.visible = false; });
     for (const proxy of this.shadows.scene.children) if (proxy.matrixWorld === mesh.matrixWorld) proxy.visible = false;
-    this.released.set(mesh, visible);
+    return { mesh: visible, shadow };
   }
-  readonly released = new Map<Mesh, Mesh>();
 }

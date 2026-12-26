@@ -58,7 +58,8 @@ export class ToppleStructure implements Structure {
   /** Seconds since it passed its balance. */
   fallTime = 0;
   private readonly drums: SolidPiece[] = [];
-  private readonly bodyIds: Int32Array;
+  /** Its drums, held in place until it breaks. */
+  readonly bodyIds: Int32Array;
   private readonly rest: Vector3[] = [];
   private readonly restTurn = new Quaternion();
   private readonly centre = new Vector3();

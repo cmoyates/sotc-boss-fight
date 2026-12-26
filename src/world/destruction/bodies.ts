@@ -125,6 +125,8 @@ export class DebrisBodies {
   private breakingCount = 0;
   private readonly lastMatrix: Float32Array;
   private readonly rendered: Uint8Array;
+  /** Bodies drawn by somebody else: simulated, but given a zero-size instance. */
+  private readonly hidden: Uint8Array;
   private readonly dirty: Uint8Array;
   private readonly danger: Danger = { position: new Vec3(), velocity: new Vec3(), speed: 0, mass: 0, radius: 0 };
   private readonly rayHit: SurfaceHit = makeHit();
@@ -134,7 +136,7 @@ export class DebrisBodies {
   constructor(readonly world: PhysicsWorld, capacity = 600) {
     if (capacity > 1000) throw new Error('pair keys allow at most 1000 bodies');
     this.capacity = capacity;
-    this.b = new Float64Array(capacity * STRIDE);
+    this.b = new Float64Array(capacity * STRIDE); this.hidden = new Uint8Array(capacity);
     this.state = new Uint8Array(capacity); this.shapeOf = new Uint8Array(capacity);
     this.warm = new Float32Array(capacity * SLOTS * 3);
     this.planes = new Float64Array(capacity * PLANES_PER_BODY * PLANE);
@@ -166,7 +168,7 @@ export class DebrisBodies {
     b.fill(0, o, o + STRIDE);
     this.warm.fill(0, id * SLOTS * 3, (id + 1) * SLOTS * 3);
     this.planeCount[id * 2] = 0; this.planeCount[id * 2 + 1] = 0; this.supports[id] = null;
-    this.shapeOf[id] = shape; this.state[id] = AWAKE; this.rendered[id] = 0; this.dirty[shape] = 1;
+    this.shapeOf[id] = shape; this.state[id] = AWAKE; this.rendered[id] = 0; this.hidden[id] = 0; this.dirty[shape] = 1;
     b[o + X] = position.x; b[o + X + 1] = position.y; b[o + X + 2] = position.z;
     b[o + Q] = rotation.x; b[o + Q + 1] = rotation.y; b[o + Q + 2] = rotation.z; b[o + Q + 3] = rotation.w;
     const sx = sizeX / def.extent[0], sy = sizeY / def.extent[1], sz = sizeZ / def.extent[2];
@@ -241,6 +243,14 @@ export class DebrisBodies {
 
   /** Ignore other bodies for a moment, so packed masonry can come apart instead of locking. */
   setSolitary(id: number, seconds: number): void { this.b[id * STRIDE + SOLITARY] = seconds; }
+
+  setHidden(id: number, hidden: boolean): void { this.hidden[id] = +hidden; this.dirty[this.shapeOf[id]!] = 2; this.rendered[id] = 0; }
+  /** Pose without scale as of the last writeMatrices, interpolated for the rendered frame. */
+  renderMatrix(id: number, out: Matrix4): Matrix4 {
+    const m = this.lastMatrix, k = id * 16, e = out.elements;
+    for (let c = 0; c < 3; c++) { const x = m[k + c * 4]!, y = m[k + c * 4 + 1]!, z = m[k + c * 4 + 2]!, l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); e[c * 4] = x * l; e[c * 4 + 1] = y * l; e[c * 4 + 2] = z * l; e[c * 4 + 3] = 0; }
+    e[12] = m[k + 12]!; e[13] = m[k + 13]!; e[14] = m[k + 14]!; e[15] = 1; return out;
+  }
 
   /** Hold a body in place; it takes no part in the simulation until release or makeDynamic. */
   makeKinematic(id: number): void {
@@ -1020,6 +1030,7 @@ export class DebrisBodies {
       let moved = false;
       if (this.rendered[i] === 0) { this.rendered[i] = 1; for (let e = 0; e < 16; e++) before[at + e] = last[k + e] = m[at + e]!; moved = true; }
       else for (let e = 0; e < 16; e++) { const old = last[k + e]!; before[at + e] = old; if (old !== m[at + e]) { moved = true; last[k + e] = m[at + e]!; } }
+      if (this.hidden[i] !== 0) for (let e = 0; e < 12; e++) m[at + e] = before[at + e] = 0;
       if (moved) this.dirty[this.shapeOf[i]!] = 2;
     }
     // One extra pass after the last motion lets previousMatrices catch up with matrices.

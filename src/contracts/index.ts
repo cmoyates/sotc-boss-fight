@@ -155,6 +155,8 @@ export interface GameEvents {
   'creature/plateBreak': { position: Vector3; size: number };
   'creature/collapse': { position: Vector3 };
   'world/structureBreak': { position: Vector3; size: number };
+  /** A loose piece of masonry strikes something. mass in kg, speed in m/s. Only pieces worth hearing. */
+  'world/debrisImpact': { position: Vector3; mass: number; speed: number; water: boolean };
   'world/birdsScatter': { position: Vector3 };
   'world/bellStruck': { position: Vector3 };
   'game/stage': { stage: GameStage };
