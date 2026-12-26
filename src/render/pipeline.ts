@@ -124,7 +124,7 @@ void main() {
     vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * airScatter() * eye - far); color = mix(hazeColor(dir), color, extinction); }
   color = color * volume.a + volume.rgb; float curtain = 0.0;
   if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.26 * uWeather.y * uRainMotion.z); color = mix(color, sampleSky(normalize(vec3(d.x, 0.4, d.z)), 6.5).rgb * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
-  outColor = vec4(color, 1.0 - saturate(curtain * 1.6) + dissolved); // alpha: how much of this pixel may keep its history, and 2 more on what is being dissolved
+  outColor = vec4(color, 1.0 - saturate(curtain * 1.6) + dissolved * 32.0); // alpha: how much of this pixel may keep its history, and far more on what is being dissolved, so that dust drawn in front cannot wash the mark away
 }`;
 
 const TEMPORAL = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
@@ -138,16 +138,22 @@ vec3 historyBicubic(vec2 uv) { vec2 size = 1.0 / uTexel, position = uv * size, c
 void main() {
   // Use the velocity of the nearest surface so silhouettes stay crisp.
   vec2 best = vUv, behind = vUv; float nearest = 1.0, farthest = 0.0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 uv = vUv + vec2(x, y) * uTexel; float d = textureLod(uDepth, uv, 0.0).r; if (d < nearest) { nearest = d; best = uv; } if (d > farthest) { farthest = d; behind = uv; } }
-  vec3 m1 = vec3(0.0), m2 = vec3(0.0), centre = vec3(0.0), low = vec3(1e9), high = vec3(-1e9); float glass = 0.0;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec4 texel = textureLod(uColor, vUv + vec2(x, y) * uTexel, 0.0); glass += texel.a > 1.5 ? 1.0 : 0.0; vec3 s = toY(squash(texel.rgb)); if (x == 0 && y == 0) centre = s; m1 += s; m2 += s * s; low = min(low, s); high = max(high, s); }
+  vec3 m1 = vec3(0.0), m2 = vec3(0.0), centre = vec3(0.0), low = vec3(1e9), high = vec3(-1e9); float glass = 0.0, own = 0.0, cover = 1.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec4 texel = textureLod(uColor, vUv + vec2(x, y) * uTexel, 0.0); float marked = texel.a > 1.5 ? 1.0 : 0.0; glass += marked; vec3 s = toY(squash(texel.rgb)); if (x == 0 && y == 0) { centre = s; own = marked; } m1 += s; m2 += s * s; low = min(low, s); high = max(high, s); }
   m1 /= 9.0; m2 = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
-  // Half dissolved: the dither is even over these nine pixels, so their mean is the true mixture. What shows through moves like what lies behind.
-  if (glass > 0.5) centre = m1; vec2 velocity = textureLod(uNormalVelocity, glass > 0.5 && glass < 5.5 ? behind : best, 0.0).ba, previous = vUv - velocity;
+  if (glass > 0.5) {
+    // Dissolving stone: what is left of it and what shows between are averaged apart, over enough of the dither to know how much there is of each, and then laid over one another.
+    vec3 stone = vec3(0.0), beyond = vec3(0.0); float there = 0.0, total = 0.0;
+    for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec4 texel = textureLod(uColor, vUv + vec2(x, y) * uTexel, 0.0); float w = float((3 - abs(x)) * (3 - abs(y))), marked = texel.a > 1.5 ? w : 0.0; vec3 s = toY(squash(texel.rgb)); stone += s * marked; beyond += s * (w - marked); there += marked; total += w; }
+    cover = smoothstep(0.07, 0.93, there / total); beyond = own < 0.5 && cover < 0.01 ? centre : beyond / max(total - there, 0.5); stone = own > 0.5 && cover > 0.99 ? centre : stone / max(there, 0.5);
+    centre = m1 = mix(beyond, stone, cover); vec3 apart = abs(stone - beyond) * 0.25; m2 = max(m2 * 0.5, apart); low = min(low, centre - apart); high = max(high, centre + apart);
+  }
+  vec2 velocity = textureLod(uNormalVelocity, cover < 0.45 ? behind : best, 0.0).ba, previous = vUv - velocity;
   float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);
   if (uReset > 0.5 || any(lessThan(previous, vec2(0.0))) || any(greaterThan(previous, vec2(1.0)))) { outColor = vec4(expand(fromY(centre)), 1.0); return; }
   vec3 history = toY(squash(historyBicubic(previous))); vec3 middle = 0.5 * (lo + hi), extent = 0.5 * (hi - lo) + 1e-5, offset = history - middle; vec3 unit = abs(offset / extent); float outside = max(unit.x, max(unit.y, unit.z)); if (outside > 1.0) history = middle + offset / outside;
   // What crosses the picture faster than a frame has no history: it is shown as it is.
-  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), saturate(2.4 * (1.0 - mod(textureLod(uColor, vUv, 0.0).a, 2.0)))); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
+  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), saturate(2.4 * (1.0 - textureLod(uColor, vUv, 0.0).a))); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
 }`;
 
 const BLOOM_DOWN = /* glsl */ `${HEADER}
@@ -164,7 +170,7 @@ void main() { float sum = 0.0, weight = 0.0; for (int x = 0; x < 8; x++) for (in
   float target = sum / weight, previous = textureLod(uPrevious, vec2(0.5), 0.0).r; outColor = vec4(uRate >= 1.0 ? target : mix(previous, target, uRate)); }`;
 
 const FINAL = /* glsl */ `${HEADER}${COMMON}
-in vec2 vUv; out vec4 outColor; uniform sampler2D uColor; uniform sampler2D uBloom; uniform sampler2D uExposure; uniform vec2 uTexel; uniform vec4 uGrade; uniform float uFade; uniform float uExposureBias; uniform float uGrain;
+in vec2 vUv; out vec4 outColor; uniform sampler2D uColor; uniform sampler2D uBloom; uniform sampler2D uExposure; uniform vec2 uTexel; uniform vec4 uGrade; uniform float uFade; uniform float uLids; uniform float uExposureBias; uniform float uGrain;
 // AgX (after Troy Sobotka), polynomial fit.
 vec3 agx(vec3 c) { const mat3 m = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104); c = m * c; c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0); vec3 x2 = c * c, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232; }
 vec3 agxInverse(vec3 c) { const mat3 m = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116); return m * c; }
@@ -187,7 +193,10 @@ void main() {
   vec3 shift = highlights * smoothstep(0.35, 0.9, l) + vec3(-0.070, 0.008, 0.020) * uGrade.w;
   c += mix(shadows + c * shift, vec3(0.033, 0.018, -0.014) * (1.0 - uGrade.z), vermilion);
   c = clamp(agxInverse(max(c, 0.0)), 0.0, 1.0);
-  c += (hash12(gl_FragCoord.xy + fract(uTime) * 431.0) - 0.5) * (0.022 * uGrain * (1.0 - 0.6 * l) + 0.004); outColor = vec4(clamp(c, 0.0, 1.0) * uFade, 1.0);
+  c += (hash12(gl_FragCoord.xy + fract(uTime) * 431.0) - 0.5) * (0.022 * uGrain * (1.0 - 0.6 * l) + 0.004); 
+  // Two lids over the picture: the upper one does most of the work, as it does in an eye.
+  if (uLids > 0.0) { float open = 1.0 - uLids, across = (vUv.x - 0.5) * 2.0, almond = open * (1.0 - 0.52 * across * across), soft = 0.015 + 0.10 * open; c *= smoothstep(-soft, soft, 0.34 + 1.75 * almond - soft * 2.0 * uLids - vUv.y) * smoothstep(-soft, soft, vUv.y - 0.34 + 1.05 * almond - soft * 2.0 * uLids); }
+  outColor = vec4(clamp(c, 0.0, 1.0) * uFade, 1.0);
 }`;
 
 const COPY = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
@@ -213,7 +222,7 @@ export class Pipeline {
   readonly settings: PipelineSettings = { renderScale: 1, volumetrics: true, occlusion: true, reflections: true, grain: 1 };
   /** Saturation, contrast, warmth of the highlights, light from the eye. */
   readonly grade = new Vector4(1.17, 1.18, 1, 0);
-  fade = 1; exposureBias = 0.25;
+  fade = 1; /** Lids closing over the picture, 0 open to 1 shut. */ lids = 0; exposureBias = 0.25;
   /** Extra uniforms for passes that read the frame so far. */
   readonly frameUniforms = {
     uDepth: { value: null as unknown }, uColor: { value: null as unknown }, uNormalVelocity: { value: null as unknown },
@@ -256,7 +265,7 @@ export class Pipeline {
       up: pass(BLOOM_UP, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: [0, 0] }, uMix: { value: 0.6 } }),
       exposure: pass(EXPOSURE, { uSource: { value: null }, uPrevious: { value: null }, uRate: { value: 0.02 } }),
       copy: pass(COPY), carry: pass(CARRY, { uSource: { value: null } }),
-      final: pass(FINAL, { uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
+      final: pass(FINAL, { uBloom: { value: null }, uExposure: { value: null }, uTexel: { value: [0, 0] }, uGrade: { value: this.grade }, uFade: { value: 1 }, uLids: { value: 0 }, uExposureBias: { value: 0 }, uGrain: { value: 1 } }),
     };
     const tiny = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
     this.exposure = [tiny(), tiny()];
@@ -354,7 +363,7 @@ export class Pipeline {
 
     u.uColor.value = current.texture;
     const final = p.final.uniforms;
-    final.uBloom!.value = this.bloomUp[0]!.texture; final.uExposure!.value = exposureNow.texture; final.uTexel!.value = texel; final.uFade!.value = this.fade; final.uExposureBias!.value = this.exposureBias; final.uGrain!.value = this.settings.grain;
+    final.uBloom!.value = this.bloomUp[0]!.texture; final.uExposure!.value = exposureNow.texture; final.uTexel!.value = texel; final.uFade!.value = this.fade; final.uLids!.value = this.lids; final.uExposureBias!.value = this.exposureBias; final.uGrain!.value = this.settings.grain;
     p.final.render(r, null);
 
     globals.uPreviousViewProjection.value.copy(this.unjittered);

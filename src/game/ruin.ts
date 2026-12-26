@@ -425,7 +425,11 @@ export class Ruin {
     geometry.boundingBox!.getSize(size).multiply(scale); geometry.boundingBox!.getCenter(centre).applyMatrix4(mesh.matrixWorld);
     if (frame) position.setFromMatrixPosition(frame.matrix); else position.copy(this.player.view.position); away.subVectors(centre, position); away.y = 0; away.normalize();
     let id: number;
-    if (kind === 'stay') { // a bronze pin with a ring: long, heavy, never breaks, stays where it lands
+    if (kind === 'tongue') { // slides down out of the crown of the bell, stands for a moment on its own weight, and topples
+      id = bodies.spawn(DRUM, centre, turn, size.x * 0.55, size.y * 0.97, size.x * 0.55, 5200);
+      if (id < 0) return;
+      bodies.setMaterial(id, 0.6, 0.12, 0.05); away.set(0, -2.2, 0);
+    } else if (kind === 'stay') { // a bronze pin with a ring: long, heavy, never breaks, stays where it lands
       id = bodies.spawn(DRUM, centre, turn, size.x * 0.6, size.y, size.x * 0.6, 3600);
       if (id < 0) return;
       bodies.setMaterial(id, 0.5, 0.22, 0.04); away.set(0, 1, 0).applyQuaternion(turn).multiplyScalar(4);
@@ -442,7 +446,7 @@ export class Ruin {
     // Without a moving body to throw it, it topples off to one side.
     if (frame) still.copy(frame.angularVelocity); else still.set(1.1, 0.2, 0.7);
     bodies.setVelocity(id, velocity, still); bodies.setGhost(id, 0.6);
-    this.view.follow(id, mesh, shadow); emitters.shedChips(frame, centre, away.normalize(), kind === 'stay' ? 14 : 22, 1.6, 0.5, 3);
+    this.view.follow(id, mesh, shadow); emitters.shedChips(frame, centre, away.normalize(), kind === 'plate' ? 22 : 14, 1.6, 0.5, 3);
   }
 
   step(dt: number): void {

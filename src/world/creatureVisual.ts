@@ -12,7 +12,7 @@ import { CLOSE_LAYER, FAR_LAYER, MIDDLE_LAYER, type Shadows } from '../render/sh
 import { DETAIL_REACH, edgeLength } from './props';
 
 /** A part that has just left the body, drawn in world space from now on. */
-export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate'; name: string; bone: string | null }
+export interface ReleasedPart { mesh: Mesh; shadow: Mesh; kind: 'stay' | 'plate' | 'tongue'; name: string; bone: string | null }
 
 interface PartInfo { bone: string; breakable: boolean; optional: boolean }
 
@@ -193,7 +193,7 @@ export class CreatureVisual {
   }
   private updateFades(blocking: ReadonlyArray<string>, dt: number): void {
     for (const name of blocking) {
-      if (this.fades.has(name) || !this.creature.debug.rig.bones[name]) continue;
+      if (this.fades.has(name) || !this.creature.debug.rig.bones[name] || (name === 'tongue' && this.tongueless)) continue;
       const uniforms = { uStoneTint: { value: [1, 1, 1] }, uSculptScale: { value: 1 }, uWetLine: { value: 0 }, uFade: { value: 0 } };
       this.fades.set(name, { amount: 0, ghost: createMaterial({ name: 'tenor-ghost', sculpted: true, surface: GHOST_SURFACE, uniforms }), solid: [] });
     }
@@ -228,6 +228,7 @@ export class CreatureVisual {
       stay.mesh.position.copy(stay.rest).addScaledVector(stay.axis, progress * STAY_TRAVEL);
       if (view.drawn[name as 'knee']) this.releaseStay(name, stay.mesh);
     }
+    if (view.drawn.tongue && !this.tongueless) this.releaseTongue();
     for (const { mesh, owner } of this.tufts) {
       this.sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(owner.matrixWorld);
       const ghostly = [...this.fades.values()].some((fade) => fade.amount > 0.25 && fade.solid.some(([solid]) => solid === owner));
@@ -246,6 +247,14 @@ export class CreatureVisual {
   /** Called with the world transform when a part leaves the body; the game turns it into a falling object. */
   onRelease: ((part: ReleasedPart) => void) | null = null;
   private releaseStay(name: string, mesh: Mesh): void { const bone = this.stays.get(name)!.spec.bone; this.onRelease?.({ ...this.detach(mesh), kind: 'stay', name, bone }); }
+  private tongueless = false;
+  /** The tongue comes out of the bell for good: from now on it can only be struck by hand. */
+  private releaseTongue(): void {
+    const joint = this.creature.debug.rig.bones.tongue!; this.tongueless = true;
+    const fade = this.fades.get('tongue'); if (fade) { for (const [mesh, material] of fade.solid) mesh.material = material; this.fades.delete('tongue'); }
+    if (joint.collider) this.world.remove(joint.collider);
+    this.onRelease?.({ ...this.detach(joint.mesh), kind: 'tongue', name: 'tongue', bone: 'tongue' });
+  }
   breakPlate(name: string): void {
     const plate = this.plates.get(name); if (!plate) return;
     this.plates.delete(name); this.world.remove(plate.collider); this.onRelease?.({ ...this.detach(plate.mesh), kind: 'plate', name, bone: plate.bone });

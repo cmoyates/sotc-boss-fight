@@ -45,6 +45,8 @@ export class Encounter {
   private moon = 0; private stir = 0; private strikes = 0; private sinceStrike = 0; private interactWasDown = false; private afterTolls = 0;
   /** Seconds of black still owed; the game reads `finished` to begin again. */
   fade = 0; finished = false;
+  /** How far the lids have closed over the picture itself, 0 to 1. */
+  private lids = 0;
   /** Read by the renderer, and later by the sound of rain and wind. */
   readonly weather = new Weather();
   private readonly atmosphere: Atmosphere;
@@ -137,7 +139,7 @@ export class Encounter {
       const near = this.creature.bellFallen && Math.hypot(this.bell.x - position.x, this.bell.z - position.z) < 9.5;
       const listening = this.stage === 'choice' || (this.strikes <= LULL.length && this.sinceStrike > 4);
       if (near && pressed && listening) this.strike();
-      else if (this.stage === 'choice' && this.stageTime > 4 && this.places.spawn.distanceTo(position) < 7) this.enter('leave');
+      else if (this.stage === 'choice' && this.stageTime > 4 && this.places.spawn.distanceTo(position) < 9 && this.homeFor(dt) > (this.seesMoon(position) ? 0.4 : 9)) this.enter('leave');
       else if (this.stage === 'remain' && this.strikes <= LULL.length && this.sinceStrike > LULL[this.strikes - 1]! + PATIENCE) this.enter('choice');
     }
     if (this.stage === 'remain' && this.strikes > LULL.length) {
@@ -146,7 +148,11 @@ export class Encounter {
       if (this.fade >= 1 && this.sinceStrike > 19 + this.afterTolls * 7 && this.afterTolls < 2) { this.afterTolls++; this.events.emit('world/bellStruck', { position: this.bell.clone() }); }
       this.title(this.sinceStrike, 31, 43, false);
     }
-    if (this.stage === 'leave' && this.stageTime > 13) { this.fade = 1; this.title(this.stageTime, 19, 43, true); }
+    if (this.stage === 'leave') {
+      // The valley breathes in, and then the one who looks through these eyes blinks: heavy once, and then shut.
+      const t = this.stageTime; this.lids = 0.62 * smooth(10.9, 12.0, t) - 0.3 * smooth(12.1, 12.8, t) + 0.68 * smooth(12.95, 13.3, t);
+      if (t > 13.3) { this.fade = 1; this.title(t, 17, 43, true); }
+    }
   }
   private strike(): void {
     this.strikes++; this.sinceStrike = 0;
@@ -164,9 +170,11 @@ export class Encounter {
   }
   /** Whether nothing stands between a head at this place and the moon. Set by the game. */
   seesMoon: (feet: Vector3) => boolean = () => true;
-  private watched = 0; private opening = 0;
+  private watched = 0; private opening = 0; private home = 0;
+  /** Seconds spent at home. Whoever stands there with the eye before them is soon done, whoever is behind a stone gets time to come out. */
+  private homeFor(dt: number): number { return this.home += dt; }
   /** How much the opening of the eye asks to be looked at: it starts before the lids part, so that nobody has their back to it. */
-  get regard(): number { return this.stage === 'silence' ? smooth(0, 1.5, this.opening) : this.stage === 'choice' ? 1 - smooth(5, 10, this.stageTime) : 0; }
+  get regard(): number { return this.stage === 'silence' ? smooth(0, 1.5, this.opening) : this.stage === 'choice' ? 1 - smooth(5, 10, this.stageTime) : this.stage === 'leave' ? smooth(0.5, 3, this.stageTime) : 0; }
   private titled = false;
   onTitle: ((eyeOpen: boolean) => void) | null = null;
 
@@ -193,7 +201,7 @@ export class Encounter {
     this.scratch.set(Math.max(-1, Math.min(1, p.x / 260)) * 0.9, -0.55, this.moon > 0.5 ? 0.105 + 0.11 * inhale : 0.15); gaze.lerp(this.scratch, 1 - Math.exp(-dt * 0.5 * this.moon));
     globals.uDread.value = this.moon;
     this.visual.lamp = ease(this.visual.lamp, this.stage === 'silence' ? 1 - smooth(1, 13, t) : over || this.stage === 'remain' ? 0 : 1, 3, dt);
-    this.pipeline.fade = (1 - this.fade) * this.arrival;
+    this.pipeline.fade = (1 - this.fade) * this.arrival; this.pipeline.lids = this.lids;
     this.atmosphere.update(dt, this.weather.state, windState.strength);
     if (this.skyIsStale) { sky.rebuild(); this.skyIsStale = false; }
   }

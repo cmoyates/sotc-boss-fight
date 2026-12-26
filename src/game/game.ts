@@ -83,7 +83,7 @@ export class Game {
     this.ruin = new Ruin(this.events, this.stage, this.creature, this.player, this.particles, this.creatureVisual);
     this.practice = options.practiceStay ? new PracticeStay(options.practiceStay, this.creature, this.particles) : null;
     this.encounter = new Encounter(this.events, this.creature, this.player, this.creatureVisual, pipeline, options.places, this.practice, this.ruin);
-    this.encounter.onTitle = (eyeOpen) => { const card = showTitleCard(eyeOpen); remember(eyeOpen ? 'leave' : 'remain'); setTimeout(() => card.hide(), 8500); };
+    this.encounter.onTitle = (eyeOpen) => { const card = showTitleCard(eyeOpen); remember(eyeOpen ? 'leave' : 'remain'); setTimeout(() => card.hide(), eyeOpen ? 17000 : 8500); };
     const head = new Vector3(), moonHit: SurfaceHit = { point: new Vector3(), normal: new Vector3(), distance: 0, material: 'stone', grip: 0, frame: null };
     this.encounter.seesMoon = (feet) => { head.copy(feet).y += 1.9; return !physics.raycast(head, MOON_DIRECTION, 500, moonHit); };
     this.wildlife = new Wildlife(this.events, this.stage, this.creature, this.player);
