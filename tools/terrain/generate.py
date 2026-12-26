@@ -98,9 +98,12 @@ def far_field():
     for px,pz in [(-1510,-3680),(2490,-3440),(-3100,2280),(3100,1180)]:
         peak = 1385-.52*np.hypot(x-px,z-pz)+540*rough
         h = np.maximum(h,peak)
-    h = np.maximum(h,145*ramp(4100,5400,radius))
+    # Drop the outer mesh into the lee of a continuous last ridge.
+    h += (38*noise(n,3,98)+12*noise(n,1.6,55))*ramp(550,1850,radius)
+    h = np.maximum(h,270*ramp(4100,5200,radius))
+    h = mix(h,6,ramp(5330,6050,np.maximum(abs(x),abs(z))))
     h = mix(50+11*noise(n,11,44)-38*hill((x-52)/80)*ramp(-150,-360,z),
-            h, ramp(413,611,np.maximum(abs(x),abs(z))))
+            h, ramp(550,715,radius))
     return np.clip(erode(h,12,18)[0], 4, 1420)
 
 
@@ -125,7 +128,7 @@ def core_field(far):
         return hill((x-cx)/w)*hill((z-cz)/d)
     broad, mid, fine = [noise(n,s,s) for s in (72,21,6)]
     rough = .34*mid+.086*fine+.023*noise(n,2.6,4)
-    lake = (np.hypot((x+25)/110,(z+15)/75)-1)*82 + 1.6*broad+.48*mid
+    lake = (np.hypot((x+25)/110,(z+15)/75)-1)*82 + 2.8*broad+.61*mid+2*np.sin(x*.07+z*.038)
     h = .098*np.maximum(lake,0)+1.12*broad
     meadow = ramp(55,112,z)*ramp(240,184,z)
     h += meadow*(1.7*np.sin(z*.137+x*.037)+1.3*np.sin(x*.109-z*.075))
@@ -136,31 +139,40 @@ def core_field(far):
     t = (z-70)/120
     bank = (x+40-110*t-4*np.sin(t*6.28))*.74
     channel = ramp(53,85,z)*ramp(213,184,z)
-    bed = 1+17*t+5.6*(1-hill(bank/11))+1.3*np.sin(z*.18)*hill(bank/9)
+    bed = 1+17*t+5.1*(1-hill(bank/11))+.87*np.sin((z-190)*.18)*hill(bank/9)
     h = mix(h,bed,channel*ramp(34,12,abs(bank)))
     terrace = ramp(176,215,z+3*broad)
     h = mix(h,26+1.1*broad+.05*(z-221),terrace)
     # Eroded limestone beds and cones of debris below the escarpment.
     west = -x-181+4*broad+1.1*mid+3*np.sin(z*.069)
     cliff = ramp(-245,-165,z)*ramp(239,152,z)
-    h += cliff*(6*ramp(-27,3,west)+sum(a*ramp(b,b+w,west)
-                for a,b,w in [(9,0,5),(12,9,5),(10,20,6),(11,31,4),(8,40,8)]))
+    h += cliff*6*ramp(-27,3,west)
+    for i,(rise,start,width) in enumerate([(9,0,5),(12,9,5),(10,20,6),(11,31,4),(8,40,8)]):
+        # Beds peter out in the talus, re-emerging further along strike.
+        cut = west + 3.6*np.sin(z*.049+i*2)+.93*noise(n,33,82+i)
+        intact = ramp(-.9,.45,np.sin(.035*z+i*1.3)+.36*broad)
+        bed = mix(ramp(start-15,start+20,cut),ramp(start,start+width,cut),intact)
+        h += cliff*rise*bed
+    h += cliff*(3.4*mid+1.24*fine)*ramp(-9,36,west)
     h += 6*mound(-166,-38,17,31)+4*mound(-154,65,24,18)
     h += 22*ramp(160,283,x)+13*mound(196,81,26,53)
     crag = ramp(-182,-268,z)*ramp(21,86,abs(x-46+6*broad))
     h += crag*(56+9*broad+2*mid)+32*mound(-67,-248,32,48)
-    h += ramp(240,343,np.maximum(abs(x),z))*(30+6*broad)
+    h += ramp(240,343,np.hypot(x,np.maximum(z,0)))*(30+6*broad)
     rugged = ramp(15,68,h)*(1-terrace*.88)
     h += rough*(1+4*rugged)
     h, flow = erode(h,.5,22)
 
     # Restore constructed grades and protected surfaces after erosion.
-    stair = np.clip((z-173)*.4+13.2,13.2,26)
+    stair = np.clip((z-173)*.4+11.6,11.6,24.4)
     road = abs(x-road_x(z))
-    grade = np.interp(z,[-262,-100,-87,55,112,173,205],[18,1,.1,.12,5.3,13.2,26]).astype('f')
-    h = mix(h,grade+.09*mid,ramp(13,4,road)*ramp(-291,-248,z))
-    h = mix(h,stair,ramp(17,7,road)*ramp(160,174,z)*ramp(263,232,z))
-    h = mix(h,26,ramp(23,11,np.hypot(x-18,z-232)))
+    grade = np.interp(z,[-262,-100,-87,55,112,173,205],[18,1,.1,.12,5.7,11.6,24.4]).astype('f')
+    h = mix(h,grade+.09*mid,ramp(18,4,road)*ramp(-291,-248,z)*ramp(219,199,z))
+    h = mix(h,stair,ramp(17,7,road)*ramp(160,174,z)*ramp(210,205,z))
+    # Leave a view over the stair to the water even at standing eye height.
+    apron = 24.4+1.6*ramp(205,225,z)
+    h = mix(h,apron,ramp(45,10,abs(x-18))*ramp(200,205,z)*ramp(254,234,z))
+    h = mix(h,26,ramp(15,7,np.hypot(x-18,z-232)))
     shelf = -.27-.46*ramp(-3,-26,lake)+.074*broad+.032*mid+.009*fine
     shelf += .28*ramp(-6,0,lake)+.089*np.maximum(lake,0)
     h = mix(shelf,h,ramp(4,26,lake))
@@ -175,7 +187,8 @@ def core_field(far):
         distance = np.minimum(distance,np.hypot(x-a-u*(c-a),z-b-u*(d-b)))
     h = mix(h,blur(h,14),ramp(27,10,distance))
     h = np.minimum(h,85)+24*np.tanh(np.maximum(h-85,0)/24)
-    h = mix(blur(h,.81),resample_border(far),ramp(308,373,np.maximum(abs(x),abs(z))))
+    join = 1-(1-ramp(294,373,abs(x)))*(1-ramp(294,373,abs(z)))
+    h = mix(blur(h,.81),resample_border(far),join)
     return h,road,flow,broad,mid,z
 
 
