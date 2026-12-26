@@ -117,7 +117,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     Scan flakes = scanAround(SCAN_RUSTY_METAL_04, 1.0, p, px, py, w, 2.3); relief = flakes.height; tilt = flakes.tilt * 0.9; open = flakes.open;
     float patina = smoothstep(0.38, 0.62, fine.y * 0.55 + broad.a * 0.55 + crevice * 0.45 - edge * 0.70 + (relief - 0.5) * 0.75);
     vec3 metal = mix(vec3(0.42, 0.27, 0.14), vec3(0.26, 0.17, 0.10), large.x), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.75 + 0.5 * micro.x);
-    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), flakes.tint, 0.45) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5) + 0.30 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(n2, ln, 0.35) + tilt);
+    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.5), 0.5) * (0.55 + 0.45 * ao); s.metallic = 1.0 - patina; s.roughness = mix(0.36, 0.86, patina) + 0.10 * (micro.x - 0.5) + 0.30 * (flakes.roughness - 0.5) * (1.0 - patina); s.normal = normalize(mix(n2, ln, 0.35) + tilt);
   } else if (id == 9) {
     Scan bark = scanAround(SCAN_BARK_WILLOW, 1.0, p, px, py, w, 1.6); relief = bark.height; tilt = bark.tilt * 1.2; open = bark.open;
     s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = 0.82; s.normal = normalize(n2 + tilt);
@@ -144,10 +144,16 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   }
   // Moss creeps in from its painted mask through the height detail, so its border is never a smooth gradient.
   float cover = smoothstep(0.42, 0.62, moss + (fine.x - 0.5) * 0.55 + (large.x - 0.5) * 0.35 + crevice * 0.18 + (0.5 - relief) * 0.45);
-  if (cover > 0.0) { vec3 mossColor = mix(vec3(0.062, 0.082, 0.020), vec3(0.205, 0.195, 0.060), saturate(fine.y * 0.9 + 0.35 * broad.a - 0.15)) * (0.55 + 0.9 * micro.x);
-    s.albedo = mix(s.albedo, mossColor, cover); s.normal = normalize(mix(s.normal, normalize(ln + (n3 - ln) * 1.7), cover)); s.roughness = mix(s.roughness, 1.0, cover); s.metallic *= 1.0 - cover; s.sheen = cover * 1.1; s.wrap = 0.35 * cover; }
+  if (cover > 0.0) {
+    float mossClose = smoothstep(45.0, 25.0, distanceToEye); Scan mat = scanAround(SCAN_MOSS_MAT, mossClose, p, px, py, w, 0.85), mounds = scanAround(SCAN_MOSS_MAT, smoothstep(140.0, 80.0, distanceToEye), p + 0.4, px, py, w, 4.7);
+    float grown = uScanAmount[SCAN_MOSS_MAT]; vec3 mossTint = mix(vec3(luminance(mat.tint)), mat.tint, 0.35) * mix(1.0, luminance(mounds.tint), 0.5);
+    cover = mix(cover, smoothstep(0.25, 0.55, cover + (mat.height - 0.5) * 0.7 * (1.0 - cover)), grown * mossClose);
+    vec3 mossColor = mix(vec3(0.062, 0.082, 0.020), vec3(0.205, 0.195, 0.060), saturate(fine.y * 0.9 + 0.35 * broad.a - 0.15)) * mix(0.55 + 0.9 * micro.x, 1.0, grown) * mossTint;
+    vec3 swell = (n3 - ln) * mix(1.7, 0.8, grown) + mat.tilt * 0.9 + mounds.tilt * 0.45;
+    s.albedo = mix(s.albedo, mossColor, cover); s.normal = normalize(mix(s.normal, normalize(ln + swell), cover)); s.roughness = mix(s.roughness, 1.0, cover); s.metallic *= 1.0 - cover; s.sheen = cover * 1.1; s.wrap = 0.35 * cover; open = mix(open, mat.open * mix(1.0, mounds.open, 0.5), cover);
+  }
   float wet = smoothstep(uWetLine + 1.1, uWetLine + 0.1, world.y + (fine.x - 0.5) * 0.7); s.albedo *= mix(1.0, 0.45, wet); s.roughness = mix(s.roughness, 0.32, wet * 0.8);
-  s.ao = ao * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25)) * mix(open, 1.0, 0.8 * cover);
+  s.ao = ao * (0.72 + 0.28 * smoothstep(0.1, 0.6, fine.x + 0.25)) * open;
   s.normal = normalize(vRotation * s.normal);
 }
 `;
