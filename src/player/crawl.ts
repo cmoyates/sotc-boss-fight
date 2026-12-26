@@ -44,19 +44,31 @@ export class Crawler {
     return true;
   }
 
-  /** Something to hold on to within arm's reach of the ball, preferring the closest. Hands reach past slick bands of bronze. */
-  findHold(centre: Vector3, out: SurfaceHit): boolean {
-    if (this.nearest(centre, BALL + 0.3, near, true) && near.grip > this.minimumGrip) { copyHit(near, out); return true; }
-    if (near.distance > BALL + 0.3) return false;
+  /** Something to hold on to within arm's reach of the ball, preferring the closest (and staying near `prefer` in corners or across slick bands). */
+  findHold(centre: Vector3, out: SurfaceHit, prefer?: Vector3): boolean {
+    const contacts = this.world.sphereContacts(centre, 0, BALL + 0.3);
+    let best: SurfaceHit | null = null, least = Infinity, nearestDist = Infinity;
+    for (let i = 0; i < contacts.count; i++) {
+      const hit = contacts.hits[i]!;
+      if (hit.distance < 0 && hit.frame !== null) { hit.distance = -hit.distance; hit.normal.negate(); }
+      if (hit.distance < nearestDist) { nearestDist = hit.distance; copyHit(hit, near); }
+      if (hit.grip <= this.minimumGrip) continue;
+      const score = hit.distance + (prefer ? 0.25 * hit.point.distanceTo(prefer) : 0);
+      if (score < least) { least = score; best = hit; }
+    }
+    if (best) { copyHit(best, out); return true; }
+    if (nearestDist > BALL + 0.3) return false;
     aside.copy(Math.abs(near.normal.y) < 0.8 ? WORLD_UP : AXIS_X); aside.addScaledVector(near.normal, -aside.dot(near.normal)).normalize();
     along.crossVectors(aside, near.normal); slickNormal.copy(near.normal);
-    let least = 0.95, found = false;
+    let found = false; least = Infinity;
     for (let i = 0; i < 8; i++) {
       const angle = (i / 8) * Math.PI * 2;
       reachPoint.copy(centre).addScaledVector(slickNormal, -0.15).addScaledVector(aside, Math.cos(angle) * 0.48).addScaledVector(along, Math.sin(angle) * 0.48);
       if (!this.nearest(reachPoint, 0.6, near, false) || near.grip <= this.minimumGrip) continue;
       const distance = near.point.distanceTo(centre);
-      if (distance < least) { least = distance; found = true; copyHit(near, out); }
+      if (distance >= 0.95) continue;
+      const score = distance + (prefer ? 0.25 * near.point.distanceTo(prefer) : 0);
+      if (score < least) { least = score; found = true; copyHit(near, out); }
     }
     return found;
   }

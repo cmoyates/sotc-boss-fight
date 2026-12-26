@@ -97,6 +97,8 @@ export class HeldLimb {
   buried = 0;
   /** 0 = the knee points forward and out, 1 = straight out to the side, because the rock is in the way. */
   aside = 0;
+  /** Smoothed rock-clearance offset applied while moving between holds. */
+  readonly lift = new Vector3();
 }
 
 const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3();
@@ -132,12 +134,12 @@ export class HoldPlanner {
   private readonly candidates: Candidate[] = Array.from({ length: 14 }, () => ({ score: 0, edge: false, point: new Vector3(), normal: new Vector3(), frame: null, material: 'stone' as SurfaceMaterial }));
   /** What is left of an offset that is dying away: the body will drift by about this much on its own. */
   readonly drift = new Vector3();
-  private readonly velocity = new Vector3(); private elapsed = 0;
+  private readonly velocity = new Vector3(); private elapsed = 0; private support: MovingFrame | null = null;
 
   constructor(readonly rig: Rig, readonly world: PhysicsWorld, readonly matrixOf: (frame: MovingFrame) => Matrix4, readonly minimumGrip: number) {}
 
   /** Lets go of everything at once, without any motion of its own: another part of the animator takes the limbs over. */
-  drop(): void { for (const limb of this.limbs) { limb.state = Hold.Free; limb.weight = 0; limb.progress = 1; limb.wait = 0; limb.idle = 0; limb.buried = 0; limb.aside = 0; limb.frame = null; limb.fromFrame = null; } this.lag.set(0, 0, 0); this.strain = 0; this.crowded = 0; this.crowding = 0; }
+  drop(): void { for (const limb of this.limbs) { limb.state = Hold.Free; limb.weight = 0; limb.progress = 1; limb.wait = 0; limb.idle = 0; limb.buried = 0; limb.aside = 0; limb.frame = null; limb.fromFrame = null; limb.lift.set(0, 0, 0); } this.lag.set(0, 0, 0); this.strain = 0; this.crowded = 0; this.crowding = 0; this.support = null; }
   get holding(): boolean { return this.limbs.some((limb) => limb.state !== Hold.Free || limb.weight > 0); }
 
   /**
@@ -145,7 +147,7 @@ export class HoldPlanner {
    * back; `beat`: limbs whose turn it is; `sudden`: a leap or a catch, where both hands may fly at once.
    */
   update(dt: number, velocity: Vector3, support: MovingFrame | null, lagLimit: number, beat: number, sudden: boolean): void {
-    this.velocity.copy(velocity); this.elapsed = dt; this.crowded = this.crowding; this.crowding = 0;
+    this.velocity.copy(velocity); this.elapsed = dt; this.support = support; this.crowded = this.crowding; this.crowding = 0;
     toSimulation.identity(); if (support) toSimulation.copy(inverse.copy(this.matrixOf(support)).invert()).premultiply(support.matrix);
     for (const limb of this.limbs) { limb.wait = Math.max(0, limb.wait - dt); limb.held += dt; if (limb.state !== Hold.Free) this.locate(limb); }
     this.holdBack(dt, lagLimit);
@@ -286,6 +288,9 @@ export class HoldPlanner {
   }
 
   private letGo(limb: HeldLimb): void {
+    // A moving limb was in mid-air with the body, not planted on its target frame.
+    if (limb.state === Hold.Moving) limb.frame = this.support;
+    limb.lift.set(0, 0, 0);
     this.remember(limb); limb.state = Hold.Free; limb.progress = 0; limb.duration = clamp(QUICKEST * limb.worldPosition.distanceTo(this.rig.position[HELD_BONE[this.limbs.indexOf(limb)]!]!), 0.2, 0.36); limb.retargets = 0; limb.wait = 0;
   }
   /** Movement begins where the limb is drawn now, and that place travels with the rock it leaves. */
@@ -296,7 +301,7 @@ export class HoldPlanner {
 
   private start(i: LimbIndex, duration: number): boolean {
     const limb = this.limbs[i], wasFree = limb.state === Hold.Free;
-    if (wasFree && limb.weight <= 0) { // taken from the pose as it is drawn
+    if (wasFree) { // taken from where the limb was actually drawn, even if it was still blending back to the pose
       const bone = HELD_BONE[i], drawn = this.drawn[i]!; limb.worldNormal.copy(this.wishes[i].normal);
       if (drawn.known) { limb.worldPosition.copy(drawn.held).add(this.rig.position[B.hips]!); limb.worldRotation.copy(drawn.heldRotation); }
       else { limb.worldPosition.copy(this.rig.position[bone]!); limb.worldRotation.copy(this.rig.rotation[bone]!); }
@@ -304,9 +309,9 @@ export class HoldPlanner {
     const frameBefore = limb.frame; let found = this.search(i, duration, 1); if (!found) found = this.search(i, duration, WIDE) || this.search(i, duration, 1.3, true);
     if (!found && wasFree && i < 2 && limb.idle > GROPE_AFTER) found = this.grope(i as 0 | 1, duration);
     if (!found) { limb.wait = wasFree ? 0.09 : 0.14; return false; }
-    limb.idle = 0;
-    // `search` has already written the new hold; the start still belongs to the old rock.
-    const frameAfter = limb.frame; limb.frame = wasFree ? frameAfter : frameBefore; this.remember(limb); limb.frame = frameAfter;
+    limb.idle = 0; limb.lift.set(0, 0, 0);
+    // `search` has already written the new hold; a free limb starts moving in the body's frame, a planted one in the old rock's.
+    const frameAfter = limb.frame; limb.frame = wasFree ? this.support : frameBefore; this.remember(limb); limb.frame = frameAfter;
     // A short way takes a short time: a hand that covers five centimetres in a quarter of a second seems to slide.
     v0.copy(limb.position); if (frameAfter) v0.applyMatrix4(this.matrixOf(frameAfter));
     limb.state = Hold.Moving; limb.progress = 0; const way = v0.distanceTo(limb.worldPosition); limb.duration = Math.max(Math.min(duration, 0.09 + 0.42 * way), QUICKEST * way); limb.retargets = 0; limb.weight = 1;
@@ -345,6 +350,11 @@ export class HoldPlanner {
         if (hit.distance < 0) continue;
       }
       if (hit.grip <= this.minimumGrip || hit.normal.dot(normalS) < -0.2) { continue; }
+      if (hit.frame !== this.support) {
+        if (hit.frame) hit.frame.velocityAt(hit.point, v3); else v3.set(0, 0, 0);
+        if (this.support) this.support.velocityAt(hit.point, v4); else v4.set(0, 0, 0);
+        if (v3.distanceTo(v4) > 4.5) continue;
+      }
       if (standing && hit.point.distanceTo(hereS) < SHORTEST_STEP) continue;
       // The joint, not the palm, has to be in reach.
       v3.copy(hit.point).addScaledVector(hit.normal, isHand ? PALM_THICK : 0.1);
@@ -383,6 +393,11 @@ export class HoldPlanner {
       v2.copy(normalS).negate().addScaledVector(acrossS, up).addScaledVector(outwardS, out).normalize();
       if (!this.world.raycast(rootS, v2, longest, hit) || hit.normal.dot(v2) > -0.15) continue;
       const smooth = hit.grip <= this.minimumGrip; if (smooth && sibling.state !== Hold.Planted) continue; // polished bronze holds nobody, but a palm can lean on it while the other hand holds
+      if (hit.frame !== this.support) {
+        if (hit.frame) hit.frame.velocityAt(hit.point, v3); else v3.set(0, 0, 0);
+        if (this.support) this.support.velocityAt(hit.point, v4); else v4.set(0, 0, 0);
+        if (v3.distanceTo(v4) > 4.5) continue;
+      }
       v3.copy(hit.point).addScaledVector(hit.normal, PALM_THICK); this.pointing(aheadS, normalS, hit.normal, forward); v3.addScaledVector(forward, -PALM_ALONG);
       const distance = v3.distanceTo(rootS), apart = beside ? hit.point.distanceTo(otherS) : 1; if (distance > longest || distance < 0.2 || apart < 0.13) continue;
       const candidate = this.candidates[count++]!; candidate.point.copy(hit.point); candidate.normal.copy(hit.normal); candidate.frame = hit.frame; candidate.material = hit.material; candidate.edge = false;
@@ -413,7 +428,7 @@ export class HoldPlanner {
       for (let k = 0; k < 4; k++) {
         const [a, b] = SAMPLES[k]!, along = isHand ? a : k < 2 ? 0.05 : -0.015;
         v1.copy(point).addScaledVector(forward, along).addScaledVector(side, b).addScaledVector(surface, 0.09); v2.copy(surface).negate();
-        if (!this.world.raycast(v1, v2, 0.17, probe)) { return false; } // half of it would hang in the air
+        if (!this.world.raycast(v1, v2, 0.17, probe) || probe.frame !== candidate.frame) { return false; } // half of it would hang in the air or bridge a moving joint
         const height = 0.09 - probe.distance; heights[k] = height; total += height; highest = Math.max(highest, height);
       }
       const along = isHand ? 0.08 : 0.065, slope = (heights[0]! + heights[1]! - heights[2]! - heights[3]!) / 2 / along, tilt = (heights[0]! + heights[2]! - heights[1]! - heights[3]!) / 2 / 0.06;
@@ -431,9 +446,14 @@ export class HoldPlanner {
       if (!candidate.edge) { // turn about the heel of the hand, so the knuckles rise and the fingers have to bend
         q0.setFromAxisAngle(zAxis, (i ? -1 : 1) * CUPPED); v0.copy(point).addScaledVector(forward, -PALM_ALONG * 0.6); wrist.sub(v0).applyQuaternion(q0).add(v0); handS.premultiply(q0);
       }
+      // Reject curved/uneven seats where the actual palm skin still floats off or sinks into the rock after cupping.
+      v0.set(i ? PALM_THICK : -PALM_THICK, -0.045, 0).applyQuaternion(handS).add(wrist);
+      if (!this.world.closestSurface(v0, 0.05, probe) || probe.frame !== candidate.frame || Math.abs(probe.distance) > 0.014) return false;
       this.curlFingers(limb, i ? 1 : -1, candidate.edge);
     } else {
       orient(surface, forward, handS); wrist.copy(point).addScaledVector(surface, SOLE_THICK).addScaledVector(forward, -TOE_MIDDLE + 0.015);
+      v0.set(0, -SOLE_THICK, 0).applyQuaternion(handS).add(wrist);
+      if (!this.world.closestSurface(v0, 0.05, probe) || probe.frame !== candidate.frame || Math.abs(probe.distance) > 0.014) return false;
     }
     limb.frame = candidate.frame; limb.material = candidate.material; limb.position.copy(wrist); limb.rotation.copy(handS); limb.normal.copy(surface); limb.point.copy(point);
     if (limb.frame) { const { inverse: local } = limb.frame; limb.position.applyMatrix4(local); limb.point.applyMatrix4(local); limb.normal.transformDirection(local); limb.rotation.premultiply(q0.setFromRotationMatrix(local)); }
@@ -475,8 +495,9 @@ export class HoldPlanner {
       limb.worldNormal.copy(v1).lerp(v3, travel).normalize();
       limb.worldPosition.lerpVectors(v0, v2, travel).addScaledVector(limb.worldNormal, height);
       limb.worldRotation.copy(q2).slerp(handS, smoothstep(0.1, 0.9, t));
-      if (t > 0.1 && t < 0.85) this.clearRock(limb, height * 0.7 + 0.02);
-      if (t >= 1) { limb.state = Hold.Planted; limb.held = 0; limb.checked = 0; this.locate(limb); }
+      const clearFade = smoothstep(0.08, 0.2, t) * (1 - smoothstep(0.75, 0.92, t));
+      this.clearRock(i, limb, clearFade > 0 ? (height * 0.7 + 0.02) * clearFade : 0, t, dt);
+      if (t >= 1) { limb.state = Hold.Planted; limb.held = 0; limb.checked = 0; limb.lift.set(0, 0, 0); this.locate(limb); }
     } else if (limb.state === Hold.Free) {
       if (limb.progress < 1 && limb.weight > 0) { // back into the pose
         limb.progress = Math.min(1, limb.progress + dt / limb.duration); const t = limb.progress, e = smoothstep(0.05, 1, t);
@@ -503,10 +524,25 @@ export class HoldPlanner {
     } else if (progress >= 0.99) { limb.frame = keptFrame; limb.progress = 0.99; this.letGo(limb); limb.wait = 0.05; }
   }
 
-  /** Rock bulging between two holds is passed over, not through. */
-  private clearRock(limb: HeldLimb, clearance: number): void {
-    v0.copy(limb.worldPosition).applyMatrix4(toSimulation); if (!this.world.closestSurface(v0, clearance, probe)) return;
-    limb.worldPosition.addScaledVector(v1.copy(probe.normal).transformDirection(inverse.copy(toSimulation).invert()), clearance - probe.distance);
+  /** Rock bulging between two holds is passed over smoothly, without shoving a foot back into the hip. */
+  private clearRock(i: LimbIndex, limb: HeldLimb, clearance: number, t: number, dt: number): void {
+    v1.set(0, 0, 0);
+    if (clearance > 0) {
+      v0.copy(limb.worldPosition).applyMatrix4(toSimulation);
+      if (this.world.closestSurface(v0, clearance, probe)) {
+        const push = clamp(clearance - probe.distance, 0, clearance + 0.04);
+        v1.copy(probe.normal).transformDirection(inverse.copy(toSimulation).invert()).multiplyScalar(push);
+        const root = this.rig.position[CHAINS[i].root]!, folded = i < 2 ? ARM_FOLDED : LEG_FOLDED;
+        if (v2.copy(limb.worldPosition).add(v1).distanceTo(root) < folded) {
+          v3.copy(limb.worldPosition).sub(root); const len = v3.length();
+          if (len > 1e-4) { v3.divideScalar(len); const inward = v1.dot(v3); if (inward < 0) v1.addScaledVector(v3, -inward); }
+        }
+      }
+    }
+    const step = 3 * dt; v1.sub(limb.lift); const way = v1.length();
+    if (way > step) v1.multiplyScalar(step / way);
+    limb.lift.add(v1).multiplyScalar(1 - smoothstep(0.85, 1, t));
+    limb.worldPosition.add(limb.lift);
   }
 
   /**

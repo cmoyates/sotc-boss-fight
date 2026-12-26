@@ -122,7 +122,7 @@ export class PlayerAnimator {
   private readonly lean = new SpringVector(); private readonly lastVelocityWorld = new Vector3();
   private readonly squash = new Spring(); private readonly pelvisDrop = new Spring(); private readonly pelvisHeight = new Spring(CENTRE);
   private readonly lookYaw = new Spring(); private readonly lookPitch = new Spring(); private readonly flinch = new Spring();
-  private readonly reachLean = new Spring(); private readonly legSwing = new SpringVector(); private readonly bank = new Spring();
+  private readonly reachLean = new Spring(); private readonly legSwing = new SpringVector(); private readonly hangArch = new SpringVector(); private readonly bank = new Spring();
   private readonly crouchSpring = new Spring(); private readonly weightShift = new Spring(); private readonly torsoYaw = new Spring();
   private readonly hitFrom = new Vector3(); private hitFelt = 0; private slack = 0; private impactAhead = 0;
   private crouchBlend = 0; private runBlend = 0; private exertion = 0; private awe = 0; private idleTime = 0; private balance = 0; private skidBlend = 0;
@@ -187,7 +187,7 @@ export class PlayerAnimator {
     for (const limb of [...this.feet, ...this.hands]) { limb.planted = false; limb.seen = false; limb.error.set(0, 0, 0); limb.stepping = false; limb.weight = 0; }
     this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset); this.headShift.reset(this.rootOffset); for (const { end, joint } of this.pushedOut) { end.set(0, 0, 0); joint.set(0, 0, 0); }
     for (const spring of [this.lookYaw, this.lookPitch, this.flinch, this.reachLean, this.bank, this.torsoYaw]) spring.reset(0);
-    for (const spring of [this.lean, this.legSwing, this.sway]) spring.reset(this.rootOffset); this.acceleration.set(0, 0, 0);
+    for (const spring of [this.lean, this.legSwing, this.hangArch, this.sway]) spring.reset(this.rootOffset); this.acceleration.set(0, 0, 0);
     this.freed.fill(0); this.resting = 0; this.tuck = 0; this.bodyTurn = 0; this.hitFelt = 0; this.slack = 0; this.impactAhead = 0; this.crouchBlend = 0; this.runBlend = 0; this.idleTime = 0; this.balance = 0; this.skidBlend = 0; this.brace = 0; this.getup = 0; this.bodyYawRate = 0; this.onKey = 0; this.keyInHands = 0;
     this.squash.reset(0); this.crouchSpring.reset(this.body.crouch); this.weightShift.reset(0); this.pelvisDrop.reset(0); this.pelvisHeight.reset(CENTRE); this.offset.fill(0); this.offsetVelocity.fill(0); this.trailVelocity.fill(0);
   }
@@ -249,6 +249,7 @@ export class PlayerAnimator {
       if (this.speed > 1) { this.striding = true; this.phase = (this.airLead ? 0 : 0.5) + (before === 'air' ? 0 : 0.02); }
       for (const foot of this.feet) { foot.planted = false; foot.stepping = false; foot.swingStart = 0; }
     }
+    if (mode === 'hang') this.hangArch.reset(a1.set(0, 0, 0));
     if (!HOLDING.has(mode)) for (const hand of this.hands) { hand.planted = false; hand.stepping = false; if (HOLDING.has(before)) hand.weight = 0; }
   }
 
@@ -497,7 +498,7 @@ export class PlayerAnimator {
     // Cheek to the stone, elbows in, back rounded.
     if (this.tuck > 0.01) { this.add('head', 16 * this.tuck, 34 * this.tuck, 0); this.add('neck', 8 * this.tuck, 14 * this.tuck, 0); this.add('spine3', 9 * this.tuck, 0, 0); for (const s of SIDES) this.add(`thigh${s}`, -10 * this.tuck, 0, 0); }
     const flung = this.sway.value.dot(this.sideways(a1)) * (1 - c.braced); this.add('hips', 0, 0, flung * 120); this.add('spine2', 0, 0, flung * -70);
-    this.legSwing.value.set(0, 0, 0);
+    this.legSwing.value.set(0, 0, 0); this.hangArch.reset(a1.set(0, 0, 0));
   }
 
   private poseHang(dt: number): void {
@@ -514,9 +515,11 @@ export class PlayerAnimator {
       this.add(`thigh${SIDES[s]}`, swing.z * (s ? 1 : 0.82) + beat, 0, swing.x * -0.8);
       this.add(`shin${SIDES[s]}`, Math.max(-6, swing.z * 0.8) + 6 + Math.abs(beat), 0, 0);
     }
-    // Chest link versus leg link gives the arch of the spine.
-    this.anchor(a2); a3.copy(a2).sub(c.chest).normalize(); a3.applyQuaternion(q0);
-    this.add('spine1', clamp(a3.z * 38, -30, 30), 0, clamp(-a3.x * 30, -20, 20)); this.add('spine3', clamp(a3.z * 26, -22, 22), 0, clamp(-a3.x * 20, -16, 16));
+    // Chest link versus leg link gives the arch of the spine (measured in the simulated body frame so rotation carry does not fold the back).
+    orient(c.up, c.facing, q1).invert();
+    c.anchorWorld(a2); a3.copy(a2).sub(c.chest).normalize().applyQuaternion(q1);
+    const arch = this.hangArch.step(a3, 4.5, 0.9, dt);
+    this.add('spine1', clamp(arch.z * 38, -30, 30), 0, clamp(-arch.x * 30, -20, 20)); this.add('spine3', clamp(arch.z * 26, -22, 22), 0, clamp(-arch.x * 20, -16, 16));
     if (c.handLoose > 0) this.add('spine2', 0, (c.looseHand === 'L' ? 34 : -34) * c.handLoose, 0);
   }
   /**
@@ -878,9 +881,13 @@ export class PlayerAnimator {
           rig.rotation[end]!.copy(q2b); a5.sub(joint).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
         }
       }
-      if (planner.limbs[i]!.state === Hold.Free && near) this.keepLimbOut(i, dt, (i < 2 ? this.hands[i]! : this.feet[i - 2]!).braced && (i < 2 ? this.hands[i]! : this.feet[i - 2]!).weight > 0.95);
-      else { this.pushedOut[i]!.end.set(0, 0, 0); this.pushedOut[i]!.joint.set(0, 0, 0); }
       drawn.owned = owned; drawn.remember(rig, dt);
+      const holdingKey = mode === 'draw' && i < 2;
+      if (planner.limbs[i]!.state === Hold.Free && near) {
+        const limb = i < 2 ? this.hands[i]! : this.feet[i - 2]!;
+        this.keepLimbOut(i, dt, holdingKey || (limb.braced && limb.weight > 0.95));
+        drawn.rememberDrawn(rig);
+      } else { this.pushedOut[i]!.end.set(0, 0, 0); this.pushedOut[i]!.joint.set(0, 0, 0); }
     }
   }
   private readonly pushedOut = [0, 1, 2, 3].map(() => ({ end: new Vector3(), joint: new Vector3() }));
@@ -897,7 +904,16 @@ export class PlayerAnimator {
     const pushed = this.pushedOut[i]!; for (const [now, wanted] of [[pushed.end, a5], [pushed.joint, a4]] as const) { wanted.sub(now); const way = wanted.length(), most = PUSH_OUT_SPEED * dt; if (way > most) wanted.multiplyScalar(most / way); now.add(wanted); }
     if (pushed.end.lengthSq() < 1e-8 && pushed.joint.lengthSq() < 1e-8) return;
     a6.copy(pushed.end); a4.copy(pushed.joint);
-    a5.copy(rig.position[end]!); a6.add(a5); q2b.copy(rig.rotation[end]!); a4.multiplyScalar(2.5).add(rig.position[middle]!).sub(rig.position[root]!);
+    a5.copy(rig.position[end]!); a6.add(a5); q2b.copy(rig.rotation[end]!);
+    // A knee pressed head-on against a wall opens out to its side (never into rock on that side) rather than trying to bend backwards through the leg.
+    const pushJoint = a4.length();
+    a2.copy(rig.position[middle]!).sub(rig.position[root]!);
+    const headOn = foot && pushJoint > 1e-4 ? -a4.dot(a2) / Math.max(a2.length(), 1e-4) : 0;
+    const out = this.sideways(a1).multiplyScalar(i === 2 ? 1 : -1);
+    const openSide = headOn > 0 && a4.dot(out) >= -0.25 * pushJoint ? headOn * 3.5 : 0;
+    a4.multiplyScalar(2.5).add(a2);
+    if (openSide > 0) a4.addScaledVector(out, openSide);
+    this.planner.drawn[i]!.steer(rig, a6, a4, dt);
     solveTwoBone(rig, root, middle, end, foot ? THIGH : UPPER_ARM, foot ? SHIN : FOREARM, a6, a4, !foot, 0.99);
     rig.rotation[end]!.copy(q2b); a5.sub(rig.position[end]!).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
   }
@@ -1325,7 +1341,10 @@ export class PlayerAnimator {
     for (const ahead of [0.12, 0.42, 0.62]) { // below the hip, or as far in front as a leg can brace itself
       a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, (s ? -0.56 : -0.46) + (ahead - 0.12) * 0.6).addScaledVector(this.renderFacing, ahead).addScaledVector(across, s ? -0.05 : 0.05);
       a2.copy(a1).applyMatrix4(toSimulation);
-      if (this.world.closestSurface(a2, holding ? 0.6 : 0.48, hit) && hit.distance > 0 && hit.normal.y > -0.6 && hit.point.distanceTo(a3.copy(this.rig.position[LEG[s]!.thigh]!).applyMatrix4(toSimulation)) < LEG_REACH * 0.92) { found = true; break; }
+      if (this.world.closestSurface(a2, holding ? 0.6 : 0.48, hit) && hit.distance > 0 && hit.normal.y > -0.6 && hit.point.distanceTo(a3.copy(this.rig.position[LEG[s]!.thigh]!).applyMatrix4(toSimulation)) < LEG_REACH * 0.92) {
+        if (hit.frame) hit.frame.velocityAt(hit.point, a0); else a0.set(0, 0, 0);
+        if (a0.sub(c.legsVelocity).length() <= (holding ? 6 : 4.5)) { found = true; break; }
+      }
     }
     if (!found) return false;
     toRender.copy(toSimulation).invert(); wish.home.copy(hit.point).applyMatrix4(toRender); wish.normal.copy(hit.normal).transformDirection(toRender);
@@ -1408,7 +1427,7 @@ export class PlayerAnimator {
     this.keyFromGrip();
     if (this.lastMode !== 'draw') this.onKey = 0; this.onKey = lerp(this.onKey, 1, approach(12, dt));
     for (const s of [0, 1] as const) {
-      const sign = s ? -1 : 1, hand = this.hands[s]; hand.planted = true; hand.seen = true; hand.stepping = false;
+      const sign = s ? -1 : 1, hand = this.hands[s]; hand.planted = true; hand.seen = true; hand.stepping = false; hand.weight = this.onKey;
       a1.set(0, KEY_HANDS[s], 0).applyQuaternion(this.gripRotation).add(this.gripPosition);
       hand.target.copy(a1);
       fingersA.copy(across).multiplyScalar(-sign); // knuckles across the shaft

@@ -1358,11 +1358,11 @@ export class PlayerController {
   }
 
   /** One step of the ball, ending where there is something to hold (left in `nearHit`); otherwise it stays at `before`. */
-  private crawl(centre: Vector3, before: Vector3, normal: Vector3, direction: Vector3, distance: number): boolean {
-    if (this.crawler.roll(centre, normal, direction, distance) && this.crawler.findHold(centre, nearHit) && this.allowedHold(nearHit)) return true;
+  private crawl(centre: Vector3, before: Vector3, normal: Vector3, direction: Vector3, distance: number, prefer?: Vector3): boolean {
+    if (this.crawler.roll(centre, normal, direction, distance) && this.crawler.findHold(centre, nearHit, prefer) && this.allowedHold(nearHit)) return true;
     centre.copy(before);
     // A notch the size of a finger can trap a tiny step; a hand's width gets over it.
-    if (this.stalled > 0.12 && this.crawler.roll(centre, normal, direction, 0.07) && this.crawler.findHold(centre, nearHit) && this.allowedHold(nearHit)) {
+    if (this.stalled > 0.12 && this.crawler.roll(centre, normal, direction, 0.07) && this.crawler.findHold(centre, nearHit, prefer) && this.allowedHold(nearHit)) {
       this.smoothing.add(v3.copy(before).sub(centre)); return true;
     }
     centre.copy(before);
@@ -1792,9 +1792,12 @@ export class PlayerController {
     }
     v4.copy(ball);
     // Only something overhead can be hung from: the same body curving up into a wall is fine, a floor or a wall going down is not.
-    const usable = this.crawl(ball, v4, normal, way, speed * dt) && (this.crawler.heading.y > -0.75 || this.detourTime > 0);
+    const usable = this.crawl(ball, v4, normal, way, speed * dt, hold) && (this.crawler.heading.y > -0.75 || this.detourTime > 0);
     if (!usable) { ball.copy(v4); this.climbVelocity.multiplyScalar(0.8); this.storeBall(ball); } else {
-      hold.copy(nearHit.point); this.climbGrip = nearHit.grip; this.climbMaterial = nearHit.material; this.frame = nearHit.frame;
+      // Reaching across a slick band or crease moves the pendulum pivot smoothly instead of teleporting it.
+      const jump = v3.copy(nearHit.point).sub(hold).length(), limit = Math.max(speed * 2, 2.5) * dt;
+      if (jump > limit) hold.addScaledVector(v3, limit / jump); else hold.copy(nearHit.point);
+      this.climbGrip = nearHit.grip; this.climbMaterial = nearHit.material; this.frame = nearHit.frame;
       this.surfaceNormal(ball, way, normal, this.frame, v3);
       normal.lerp(v3, approach(9, dt)).normalize();
       this.storeAnchor(hold, normal, flatten(way, normal).normalize()); this.storeBall(ball);
@@ -2005,11 +2008,27 @@ export class PlayerController {
     const stay = this.drawing!;
     this.stayWorld(stay, v1, this.drawAxis);
     const axis = this.drawAxis, effort = this.drawEffort;
-    // Up along the surface; on level ground, the side away from where we face.
-    v3.copy(WORLD_UP); flatten(v3, axis);
-    if (v3.length() < 0.35) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
-    if (v3.lengthSq() < 1e-4) v3.set(1, 0, 0);
-    v3.normalize();
+    // Up along the surface; on level ground, keep the tangent continuous instead of flipping when the stay tilts past vertical.
+    if (keep) {
+      v3.copy(WORLD_UP); flatten(v3, axis);
+      if (v3.length() < 0.35) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
+      if (v3.lengthSq() < 1e-4) { v3.set(1, 0, 0); flatten(v3, axis); }
+      v3.normalize();
+    } else {
+      v3.copy(this.drawUpLocal); if (stay.frame) v3.transformDirection(stay.frame.matrix);
+      flatten(v3, axis);
+      if (v3.lengthSq() < 1e-4) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
+      if (v3.lengthSq() < 1e-4) { v3.set(1, 0, 0); flatten(v3, axis); }
+      v3.normalize();
+      v4.copy(WORLD_UP); flatten(v4, axis);
+      const upness = smoothstep(0.3, 0.7, v4.length());
+      if (upness > 0.01) {
+        v4.normalize();
+        if (v3.dot(v4) < -0.95) v4.addScaledVector(v2.crossVectors(axis, v3), 0.2).normalize();
+        v3.lerp(v4, approach(4 * upness, dt)); flatten(v3, axis).normalize();
+      }
+    }
+    this.drawUpLocal.copy(v3); if (stay.frame) this.drawUpLocal.transformDirection(stay.frame.inverse);
     v2.crossVectors(axis, v3);
     if (keep) { this.drawSide = v0.copy(keep).sub(v1).dot(v2) < 0 ? -1 : 1; this.drawTravel = 0; this.drawFloor = NaN; }
     const flat = smoothstep(0.55, 0.9, axis.y);
@@ -2049,7 +2068,7 @@ export class PlayerController {
     }
     this.position.copy(v5).addScaledVector(this.up, -CENTRE);
   }
-  private drawSide = 1; private drawFloor = NaN;
+  private drawSide = 1; private drawFloor = NaN; private readonly drawUpLocal = new Vector3(0, 1, 0);
   /** Where the body came from, local to the stay's frame, and how far it is on its way to the spike. */
   private readonly drawFrom = new Vector3(); private drawArrivalTime = 0.3; drawArrival = 1;
   /** How far the hook has come with the spike since it was last seated. */
