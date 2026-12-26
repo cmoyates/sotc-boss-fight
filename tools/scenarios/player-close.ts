@@ -2,13 +2,14 @@
  * A climb on the real creature in the real game from three metres away, with the contact meter running on what is drawn.
  *   BONE=chest UP=-4 SECONDS=6 DRIVE="{moveY:1}" WALK=1 bun tools/capture.ts --url "http://127.0.0.1:5201/?capture" --size 640x640 --scenario tools/scenarios/player-close.ts --out .tmp/close
  *   SHEET=.1 writes a contact sheet with one picture every .1 s instead of a video. SIDE=1 looks along the wall, 0 from behind.
+ *   LIMB=0 looks at the left hand (1 right hand, 2 left foot, 3 right foot) instead of the body; use it with DISTANCE=1.
  */
 import { writeFileSync } from 'node:fs';
 import type { CaptureContext } from '../capture';
 
 export default async ({ page, frames, record, out }: CaptureContext) => {
   const { env } = process, seconds = Number(env.SECONDS ?? 6), every = Number(env.SHEET ?? 0);
-  const setup = { bone: env.BONE ?? 'thighL', up: Number(env.UP ?? 0), across: Number(env.ACROSS ?? 0), from: env.FROM ?? 'back', drive: env.DRIVE ?? '{moveY:1}', walk: !!env.WALK, action: env.ACTION ?? '', side: Number(env.SIDE ?? 0.8), distance: Number(env.DISTANCE ?? 3), skip: Number(env.SKIP ?? 1), columns: Number(env.COLUMNS ?? 6) };
+  const setup = { bone: env.BONE ?? 'thighL', up: Number(env.UP ?? 0), across: Number(env.ACROSS ?? 0), from: env.FROM ?? 'back', drive: env.DRIVE ?? '{moveY:1}', walk: !!env.WALK, action: env.ACTION ?? '', side: Number(env.SIDE ?? 0.8), distance: Number(env.DISTANCE ?? 3), limb: Number(env.LIMB ?? -1), skip: Number(env.SKIP ?? 1), columns: Number(env.COLUMNS ?? 6) };
   await frames(30);
   const found = await page.evaluate(async (setup) => {
     const toll = (window as any).__toll, { game } = toll, V = game.player.view.position.constructor, { controller, animator } = game.player, { rig } = game.creature.debug, joint = rig.bones[setup.bone];
@@ -28,7 +29,7 @@ export default async ({ page, frames, record, out }: CaptureContext) => {
     toll.follow = (dt: number) => {
       time += dt; meter.sample(dt);
       const camera = game.freeCamera; out.copy(animator.renderFacing).multiplyScalar(-1); if (Math.hypot(out.x, out.z) < 0.3) out.copy(look).negate(); out.setY(0).normalize();
-      focus.copy(animator.centre); eye.copy(focus).addScaledVector(out, setup.distance * Math.cos(setup.side)).addScaledVector(new V(out.z, 0, -out.x), setup.distance * Math.sin(setup.side)); eye.y += 0.35;
+      focus.copy(setup.limb < 0 ? animator.centre : animator.planner.limbs[setup.limb].worldPosition); eye.copy(focus).addScaledVector(out, setup.distance * Math.cos(setup.side)).addScaledVector(new V(out.z, 0, -out.x), setup.distance * Math.sin(setup.side)); eye.y += 0.35;
       if (!toll.eye) { toll.eye = eye.clone().sub(focus); toll.focus = focus.clone(); }
       toll.eye.lerp(eye.sub(focus), 1 - Math.exp(-3 * dt)); toll.focus.copy(focus);
       camera.fov = 40; camera.position.copy(toll.focus).add(toll.eye); camera.lookAt(toll.focus); camera.updateProjectionMatrix();

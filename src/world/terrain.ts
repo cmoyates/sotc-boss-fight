@@ -54,17 +54,23 @@ void surface(inout Surface s, vec3 world, vec3 view) {
 
   // Limestone. Beds of five sizes, each shown at the distances where its blocks can be made out.
   vec3 rp = world; rp.y += dot(xz, vec2(0.10, -0.06)) + (broad.a - 0.5) * 9.0 + remote * (folded.a - 0.5) * 150.0; vec2 upright = pow(abs(n.xz) + 1e-3, vec2(6.0)); upright /= upright.x + upright.y;
-  Beds beds = Beds(vec3(0.0), 0.0, 0.0, 0.0); float bedHeight = 0.5, open = 0.6, steep = smoothstep(0.35, 0.95, grade); vec3 rn = n, rock = vec3(0.3); vec4 grain = vec4(0.5);
+  Beds beds = Beds(vec3(0.0), 0.0, 0.0, 0.0); float scanned = uScanAmount[SCAN_MARBLE_CLIFF_04], bedHeight = 0.5, open = 0.6, steep = smoothstep(0.35, 0.95, grade); vec3 rn = n, rock = vec3(0.3); vec4 grain = vec4(0.5);
   if (rocky) {
   addBeds(beds, rp, px, py, upright, 410.0, 0.65, smoothstep(300.0, 900.0, distanceToEye) * 1.2); addBeds(beds, rp, px, py, upright, 103.0, 0.75, (1.0 - 0.45 * smoothstep(1200.0, 3500.0, distanceToEye)) * (0.40 + 0.60 * smoothstep(12.0, 70.0, distanceToEye)));
   float broken = 0.45 + 0.75 * smoothstep(0.36, 0.62, broad.b * 0.6 + medium.a * 0.4); // some faces are shattered, others stand massive
-  addBeds(beds, rp + 3.1, px, py, upright, 27.0, 0.85 * broken, 1.0 - smoothstep(420.0, 1000.0, distanceToEye)); addBeds(beds, rp + 1.7, px, py, upright, 6.3, 0.80 * broken, 1.0 - smoothstep(50.0, 130.0, distanceToEye)); addBeds(beds, rp + 0.9, px, py, upright, 1.45, 0.45, 0.7 * broken * (1.0 - smoothstep(9.0, 26.0, distanceToEye)));
+  addBeds(beds, rp + 3.1, px, py, upright, 27.0, 0.85 * broken, (1.0 - smoothstep(420.0, 1000.0, distanceToEye)) * (1.0 - 0.65 * scanned)); addBeds(beds, rp + 1.7, px, py, upright, 6.3, 0.80 * broken, (1.0 - smoothstep(50.0, 130.0, distanceToEye)) * (1.0 - scanned)); addBeds(beds, rp + 0.9, px, py, upright, 1.45, 0.45, 0.7 * broken * (1.0 - smoothstep(9.0, 26.0, distanceToEye)) * (1.0 - scanned));
   bedHeight = beds.height / beds.share; open = beds.open / beds.share; rn = n + beds.tilt * mix(0.35, 1.0, steep);
   vec2 skin = fine.rg * 2.0 - 1.0; if (near > 0.0) grain = textureGrad(uDetail, (upright.x > 0.5 ? rp.zy : rp.xy) * 0.9, (upright.x > 0.5 ? px.zy : px.xy) * 0.9, (upright.x > 0.5 ? py.zy : py.xy) * 0.9); rn += vec3(skin.x, 0.0, skin.y) * (1.0 - steep) * 0.6 + (upright.x > 0.5 ? vec3(0.0, grain.g - 0.5, grain.r - 0.5) : vec3(grain.r - 0.5, grain.g - 0.5, 0.0)) * near * steep * 1.1; rn = normalize(rn);
+  // Scanned rock at four sizes: split towers and curtains, blocks and joints, veins, and what a hand would feel.
+  vec3 sides = pow(abs(n), vec3(4.0)); sides /= sides.x + sides.y + sides.z; vec3 leaning = rp + 0.06 * rp.y * vec3(1.0, 0.0, -1.0);
+  Scan tower = scanAround(SCAN_MARBLE_CLIFF_04, 1.0 - smoothstep(900.0, 2400.0, distanceToEye), leaning, px, py, sides, 61.0), block = scanAround(SCAN_MARBLE_CLIFF_03, (1.0 - smoothstep(260.0, 520.0, distanceToEye)) * broken, leaning + 5.0, px, py, sides, 17.0);
+  Scan vein = scanAround(SCAN_MARBLE_CLIFF_05, 1.0 - smoothstep(70.0, 150.0, distanceToEye), rp, px, py, sides, 5.3), skinned = scanAround(SCAN_WORN_ROCK_NATURAL_01, 1.0 - smoothstep(18.0, 40.0, distanceToEye), rp, px, py, sides, 2.1);
+  vec3 rockTint = tower.tint * mix(vec3(1.0), block.tint, 0.8) * vein.tint * skinned.tint; rockTint = max(mix(vec3(luminance(rockTint)), rockTint, 0.5), 0.22); rn = normalize(rn + tower.tilt * 0.9 + block.tilt * 0.9 + vein.tilt * 0.7 + skinned.tilt * 0.7);
+  bedHeight = clamp(bedHeight + (tower.height - 0.5) * 0.35 + (block.height - 0.5) * 0.5 + (vein.height - 0.5) * 0.2, 0.0, 1.0); open *= mix(1.0, tower.open * block.open * vein.open, 0.8);
   float bedTone = textureGrad(uDetail, vec2(rp.y * 0.013, 0.27 + 0.0011 * (rp.x + rp.z)), vec2(px.y * 0.013, 0.0), vec2(py.y * 0.013, 0.0)).a; rock = mix(vec3(0.275, 0.262, 0.240), vec3(0.420, 0.368, 0.290), smoothstep(0.25, 0.72, bedTone * 0.55 + broad.a * 0.45)); rock *= 0.62 + 0.72 * bedHeight;
   // Rain draws dark curtains down the faces; what it cannot reach stays pale and warm.
   float strike = upright.x > 0.5 ? xz.y : xz.x; vec2 across = upright.x > 0.5 ? vec2(px.z, py.z) : vec2(px.x, py.x); float curtain = textureGrad(uDetail, vec2(strike * 0.034 + 0.2 * bedTone, rp.y * 0.0042), vec2(across.x * 0.034, px.y * 0.0042), vec2(across.y * 0.034, py.y * 0.0042)).a * 0.6 + textureGrad(uDetail, vec2(strike * 0.17, rp.y * 0.011 + 0.4), vec2(across.x * 0.17, px.y * 0.011), vec2(across.y * 0.17, py.y * 0.011)).a * 0.4; rock = mix(rock, rock * vec3(0.50, 0.49, 0.48), smoothstep(0.46, 0.66, curtain) * steep * 0.75);
-  rock = mix(rock, vec3(0.36, 0.265, 0.155), smoothstep(0.58, 0.74, 1.0 - curtain) * steep * 0.30); rock *= mix(mix(0.36, 0.62, remote), 1.0, smoothstep(0.18, 0.55, open)); rock = mix(rock, vec3(0.52, 0.475, 0.39), smoothstep(0.66, 0.88, open) * 0.45); rock *= 0.72 + 0.56 * mix(fine.b, grain.b, steep);
+  rock = mix(rock, vec3(0.36, 0.265, 0.155), smoothstep(0.58, 0.74, 1.0 - curtain) * steep * 0.30); rock *= mix(mix(0.36, 0.62, remote), 1.0, smoothstep(0.18, 0.55, open)); rock = mix(rock, vec3(0.52, 0.475, 0.39), smoothstep(0.66, 0.88, open) * 0.45); rock *= mix(0.72 + 0.56 * mix(fine.b, grain.b, steep), 1.0, scanned) * rockTint;
   }
 
   // The stone breaks through at its high spots first.
@@ -79,16 +85,26 @@ void surface(inout Surface s, vec3 world, vec3 view) {
 
   // Bare earth: dust over darker soil, cracked where water stood, trodden smooth along the ways people took.
   float trodden = smoothstep(0.46, 0.66, folded.b * 0.2 + broad.b * 0.4 + medium.a * 0.4 + 0.25 * smoothstep(0.02, 0.3, splat.b)); vec3 soil = mix(vec3(0.178, 0.142, 0.099), vec3(0.300, 0.252, 0.182), smoothstep(0.25, 0.75, medium.a * 0.6 + broad.a * 0.4 + 0.25 * trodden - 0.1)); vec3 soilTilt = vec3(0.0); float soilOpen = 1.0;
-  float soilShare = (1.0 - rockAmount) * (1.0 - smoothstep(60.0, 110.0, distanceToEye)); if (soilShare > 0.01) {
+  float soilShare = (1.0 - rockAmount) * (1.0 - smoothstep(60.0, 110.0, distanceToEye)), earthScanned = uScanAmount[SCAN_DRY_GROUND_ROCKS]; vec3 stones = vec3(1.0);
+  if (soilShare > 0.01 && earthScanned > 0.0) { // stony earth, cracked where water stood and only on the level, gravel where it slides or is trodden
+    float parched = smoothstep(0.50, 0.66, broad.a * 0.35 + medium.b * 0.65) * smoothstep(0.45, 0.15, grade) * (1.0 - trodden), gravel = saturate(smoothstep(0.45, 0.62, medium.a * 0.6 + medium.b * 0.4) * 0.6 + screeAmount * 1.4 + trodden * 0.4);
+    vec2 turned = mat2(0.80, 0.60, -0.60, 0.80) * xz, tx = mat2(0.80, 0.60, -0.60, 0.80) * px.xz, ty = mat2(0.80, 0.60, -0.60, 0.80) * py.xz;
+    Scan earth = scanFlat(SCAN_DRY_GROUND_ROCKS, 1.0, xz, px.xz, py.xz, 3.7), chips = scanFlat(SCAN_ROCKY_TRAIL, 1.0, turned, tx, ty, 2.9), mud = blankScan(); if (parched > 0.01) mud = scanFlat(SCAN_MUD_CRACKED_DRY_03, 1.0, turned, tx, ty, 3.1);
+    float chipShare = smoothstep(0.35, 0.65, gravel + (chips.height - earth.height) * 0.6), mudShare = smoothstep(0.3, 0.7, parched + (0.5 - earth.height) * 0.5) * step(0.01, parched);
+    vec3 t = mix(mix(earth.tint, mud.tint, mudShare), chips.tint, chipShare), tilt = mix(mix(earth.tilt, mud.tilt, mudShare), chips.tilt, chipShare); float gap = mix(mix(earth.open, mud.open, mudShare), chips.open, chipShare);
+    soil = mix(soil, vec3(0.205, 0.188, 0.160), chipShare * 0.6); soil *= mix(vec3(1.0), mix(vec3(luminance(t)), t, 0.6), soilShare * earthScanned); stones = mix(vec3(1.0), chips.tint, soilShare * earthScanned);
+    soilTilt = tilt * soilShare * 1.1; soilOpen = mix(1.0, gap, soilShare); }
+  if (soilShare > 0.01 && earthScanned < 1.0) { vec3 scannedSoil = soil, scannedTilt = soilTilt; float scannedOpen = soilOpen;
     vec2 qa = xz / 2.7, turned = mat2(0.80, 0.60, -0.60, 0.80) * xz / 9.7; vec4 a = textureGrad(uSoil, qa, px.xz / 2.7, py.xz / 2.7), ap = textureGrad(uSoilParts, qa, px.xz / 2.7, py.xz / 2.7); vec2 tx = mat2(0.80, 0.60, -0.60, 0.80) * px.xz / 9.7, ty = mat2(0.80, 0.60, -0.60, 0.80) * py.xz / 9.7; vec4 b = textureGrad(uSoil, turned, tx, ty), bp = textureGrad(uSoilParts, turned, tx, ty);
     float cracked = smoothstep(0.02, 0.3, ap.b), parched = smoothstep(0.44, 0.62, broad.a * 0.35 + medium.b * 0.65) * smoothstep(0.45, 0.15, grade) * (1.0 - 0.8 * trodden); ap.b *= parched; bp.b *= parched; // only level ground holds water long enough to crack
     float litter = saturate(0.35 + 1.2 * coverMask + 0.8 * (medium.b - 0.5)), stony = saturate(0.25 + 1.6 * (medium.b - 0.35) + screeAmount - 0.5 * trodden); soil *= 0.72 + 0.50 * a.b; soil *= 1.0 - 0.45 * ap.b - 0.30 * bp.b;
     float small = ap.r * smoothstep(0.0, 0.35, stony), large = bp.r * smoothstep(0.45, 0.8, stony); vec3 pale = vec3(0.43, 0.39, 0.32), dark = vec3(0.20, 0.188, 0.170); soil = mix(soil, mix(dark, pale, ap.a), small); soil = mix(soil, mix(dark, pale, bp.a) * (0.8 + 0.4 * fine.b), large); soil = mix(soil, mix(vec3(0.33, 0.265, 0.155), vec3(0.52, 0.440, 0.275), ap.a), ap.g * litter);
-    vec2 g = (a.rg * 2.0 - 1.0) * mix(0.85, 0.45, trodden) * (1.0 - (1.0 - parched) * cracked) + (b.rg * 2.0 - 1.0) * mix(0.25, 0.9, large); soilTilt = vec3(g.x, 0.0, g.y) * soilShare; soilOpen = mix(1.0, 0.45 + 0.75 * a.a * mix(1.0, b.a * 1.4, max(large, 0.4)), soilShare); soil *= mix(1.0, 0.68 + 0.42 * smoothstep(0.2, 0.75, a.a), soilShare); }
-  vec3 scree = mix(vec3(0.225, 0.205, 0.175), vec3(0.385, 0.340, 0.268), saturate(medium.b * 0.5 + fine.b * 0.7)) * (0.72 + 0.4 * medium.a);
+    vec2 g = (a.rg * 2.0 - 1.0) * mix(0.85, 0.45, trodden) * (1.0 - (1.0 - parched) * cracked) + (b.rg * 2.0 - 1.0) * mix(0.25, 0.9, large); soilTilt = vec3(g.x, 0.0, g.y) * soilShare; soilOpen = mix(1.0, 0.45 + 0.75 * a.a * mix(1.0, b.a * 1.4, max(large, 0.4)), soilShare); soil *= mix(1.0, 0.68 + 0.42 * smoothstep(0.2, 0.75, a.a), soilShare);
+    soil = mix(soil, scannedSoil, earthScanned); soilTilt = mix(soilTilt, scannedTilt, earthScanned); soilOpen = mix(soilOpen, scannedOpen, earthScanned); }
+  vec3 scree = mix(vec3(0.225, 0.205, 0.175), vec3(0.385, 0.340, 0.268), saturate(medium.b * 0.5 + fine.b * 0.7)) * (0.72 + 0.4 * medium.a) * mix(vec3(luminance(stones)), stones, 0.5);
   vec3 ground = mix(soil, grassMass, coverMask * mix(0.55, 1.0, grassFar)); ground = mix(ground, mix(scree, ground, core ? 0.45 : 0.25), screeAmount * mix(0.6, 1.0, grassFar));
   // Wet sand and paving.
-  float sandAmount = smoothstep(0.30, 0.70, splat.a + (medium.b - 0.5) * 0.35); vec3 sand = mix(vec3(0.340, 0.290, 0.205), vec3(0.245, 0.215, 0.160), medium.a) * (0.85 + 0.3 * fine.b); float wet = smoothstep(0.42, 0.02, world.y + (medium.b - 0.5) * 0.18) * step(-3.0, world.y);
+  float sandAmount = smoothstep(0.30, 0.70, splat.a + (medium.b - 0.5) * 0.35); vec3 sand = mix(vec3(0.340, 0.290, 0.205), vec3(0.245, 0.215, 0.160), medium.a) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); } float wet = smoothstep(0.42, 0.02, world.y + (medium.b - 0.5) * 0.18) * step(-3.0, world.y);
   ground = mix(ground, sand, sandAmount * 0.85);
   float turf = ledge * rockAmount; ground = mix(ground, mix(rock, meadow * 0.62, ledge * 0.85), rockAmount);
   // Peaks go pale.
@@ -97,6 +113,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 gn = normalize(n + vec3((medium.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.4 * near, 0.0, (medium.g - 0.5) * 0.55 + (fine.g - 0.5) * 0.4 * near) * (0.35 + 0.4 * sandAmount + 0.9 * screeAmount) + soilTilt * mix(1.0, 0.45, max(sandAmount, coverMask * 0.6)));
   s.normal = normalize(mix(gn, rn, rockAmount)); s.albedo = ground; s.roughness = mix(0.95, 0.30, wet * 0.75);
   s.ao = mix(min(soilOpen, 1.0), 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover)); s.ao = mix(s.ao * (0.75 + 0.25 * fine.b), mix(0.25, 1.0, smoothstep(0.15, 0.62, open)), rockAmount);
+  s.hollow = clamp(hollow * 1.6 + 0.10 - grade * 2.4, -1.0, 1.0) - rockAmount * 0.5; // where rain will stand
   float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * (1.0 - 0.6 * screeAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = max(grassy * (0.55 + 0.7 * sheen), turf * 0.4); s.wrap = grassy * 0.4;
 }
 `;
@@ -167,7 +184,7 @@ export class TerrainView {
       uCliff: { value: detail.cliff }, uSoil: { value: detail.soil }, uSoilParts: { value: detail.soilParts },
       uClipCentre: { value: [0, 0] as [number, number] },
     };
-    this.material = createMaterial({ name: 'terrain', shared: TERRAIN_GLSL, deform: DEFORM, surface: SURFACE, uniforms: this.uniforms });
+    this.material = createMaterial({ name: 'terrain', shared: TERRAIN_GLSL, deform: DEFORM, surface: SURFACE, streams: 'world', uniforms: this.uniforms });
     for (let level = 0; level < RING_HALF.length; level++) for (const sideX of [-1, 1]) for (const sideZ of [-1, 1]) {
       const cell = 0.5 * 2 ** level, half = RING_HALF[level]!, geometry = ringGeometry(level, cell, half, level > 0 ? RING_HALF[level - 1]! / 2 - 2 : 0, sideX, sideZ);
       const mesh = new Mesh(geometry, this.material.color);

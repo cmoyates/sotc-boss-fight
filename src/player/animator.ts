@@ -25,13 +25,21 @@ const SOLE = 0.018;
 const LEG = SIDES.map((s) => ({ thigh: B[`thigh${s}`], shin: B[`shin${s}`], foot: B[`foot${s}`], toe: B[`toe${s}`] }));
 const ARM = SIDES.map((s) => ({ clavicle: B[`clavicle${s}`], upper: B[`upperArm${s}`], fore: B[`forearm${s}`], hand: B[`hand${s}`], fingers: B[`fingers${s}`], tips: B[`fingerTips${s}`] }));
 
-const a0 = new Vector3(), a1 = new Vector3(), a2 = new Vector3(), a3 = new Vector3(), a4 = new Vector3(), a5 = new Vector3(), a6 = new Vector3();
+/** Fastest swing of the hook about its ring, radians per second. */
+const SHAFT_TURN = 4.5;
+/** Where left and right hand hold the shaft. */
+const KEY_HANDS = [-0.36, -0.12] as const;
+const a0 = new Vector3(), a1 = new Vector3(), a2 = new Vector3(), a3 = new Vector3(), a4 = new Vector3(), a5 = new Vector3(), a6 = new Vector3(), lateralScratch = new Vector3(), toesScratch = new Vector3();
 const q0 = new Quaternion(), q1 = new Quaternion(), q2b = new Quaternion();
 /** Fastest turn of the whole body while it holds on, radians per second. */
 const TURN_RATE = 7;
 /** Seconds after a change of mode within which the simulated body may still snap to where the new mode wants it. */
 const CHANGING = 0.12;
-const toSimulation = new Matrix4(), toRender = new Matrix4();
+/** Middle of the head above the pelvis, and the space it needs around it. */
+const ROOM_NEEDED = [[0.66, 0.17], [0.3, 0.15], [0, 0.12]] as const, MOST_ROOM_MADE = 0.45;
+const toSimulation = new Matrix4(), toRender = new Matrix4(), fromSimulation = new Matrix4();
+/** How fast a limb is moved out of the rock, in m/s. Key: from the ring to the lower end; and from the middle of the head to the middle of the shaft. */
+const PUSH_OUT_SPEED = 4, KEY_REACH = 1.15, HOOD_ROOM = 0.18;
 const hit = makeHit();
 const DOWN = new Vector3(0, -1, 0);
 
@@ -81,6 +89,8 @@ class Limb {
   progress = 1; duration = 0.3; stepping = false; weight = 0;
   /** Held on the surface but skidding along it under braking. */
   sliding = false;
+  /** Has found its place on the wall in this scramble. */
+  braced = false;
   pitch = 0; toeBend = 0; released = false; swingStart = 0; seen = false;
 }
 
@@ -175,7 +185,10 @@ export class PlayerAnimator {
     this.lastYaw = Math.atan2(this.renderFacing.x, this.renderFacing.z);
     orient(this.renderUp, this.renderFacing, this.bodyRotation); this.rotationCarry.reset(); for (const drawn of this.planner.drawn) drawn.forget();
     for (const limb of [...this.feet, ...this.hands]) { limb.planted = false; limb.seen = false; limb.error.set(0, 0, 0); limb.stepping = false; limb.weight = 0; }
-    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset);
+    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset); this.headShift.reset(this.rootOffset); for (const { end, joint } of this.pushedOut) { end.set(0, 0, 0); joint.set(0, 0, 0); }
+    for (const spring of [this.lookYaw, this.lookPitch, this.flinch, this.reachLean, this.bank, this.torsoYaw]) spring.reset(0);
+    for (const spring of [this.lean, this.legSwing, this.sway]) spring.reset(this.rootOffset); this.acceleration.set(0, 0, 0);
+    this.freed.fill(0); this.resting = 0; this.tuck = 0; this.bodyTurn = 0; this.hitFelt = 0; this.slack = 0; this.impactAhead = 0; this.crouchBlend = 0; this.runBlend = 0; this.idleTime = 0; this.balance = 0; this.skidBlend = 0; this.brace = 0; this.getup = 0; this.bodyYawRate = 0; this.onKey = 0; this.keyInHands = 0;
     this.squash.reset(0); this.crouchSpring.reset(this.body.crouch); this.weightShift.reset(0); this.pelvisDrop.reset(0); this.pelvisHeight.reset(CENTRE); this.offset.fill(0); this.offsetVelocity.fill(0); this.trailVelocity.fill(0);
   }
   /** Forget all history, for teleports. */
@@ -228,6 +241,7 @@ export class PlayerAnimator {
     const before = this.lastMode;
     this.transitionRate = mode === 'air' ? (this.body.airKind === 'fall' ? 2.4 : 5) : mode === 'vault' || mode === 'roll' ? 5 : mode === 'climb' || mode === 'hang' ? 3.6 : mode === 'ground' ? 3.4 : 3.4;
     if (mode === 'ground' && before === 'tumble') this.getup = 1;
+    if (mode === 'vault' && this.body.vaultKind === 'step') this.airLead = this.airLead ? 0 : 1; // up a flight of steps the legs take turns
     const footed = (m: PlayerMode) => m === 'ground' || m === 'swim';
     if (!footed(mode)) { this.striding = false; for (const foot of this.feet) { foot.planted = false; foot.stepping = false; foot.released = false; foot.sliding = false; } }
     if (footed(mode) && !footed(before)) {
@@ -414,7 +428,7 @@ export class PlayerAnimator {
     const c = this.body, wobble = smoothstep(6, 18, this.speed);
     this.add('spine2', 2.5 * Math.sin(this.time * 17) * wobble, 0, 2 * Math.sin(this.time * 13) * wobble);
     a0.copy(c.wish); const steer = a0.x * this.renderFacing.z - a0.z * this.renderFacing.x; // + left
-    this.bank.value = lerp(this.bank.value, steer, 0.08);
+    this.bank.value = lerp(this.bank.value, steer, approach(5, this.frameTime));
     this.add('hips', 0, 0, -10 * this.bank.value); this.add('spine2', 0, 12 * this.bank.value, -14 * this.bank.value);
     this.add('upperArmL', -20 * this.bank.value, 0, 14 * wobble);
   }
@@ -454,8 +468,9 @@ export class PlayerAnimator {
 
   private poseVault(): void {
     const c = this.body, t = c.vaultProgress, out = this.target;
-    if (c.vaultKind === 'vault') { out.set(P.VAULT); P.blendPose(out, P.PRELAND, smoothstep(0.62, 1, t)); }
-    else if (c.vaultKind === 'step') { P.sided(P.HOP_UP, this.leadBlend, out); P.blendPose(out, P.LAND, smoothstep(0.75, 1, t) * 0.4); }
+    if (c.hurdling) P.sampleSequence(this.leadBlend > 0.5 ? HURDLE_LEFT : HURDLE_RIGHT, t, out);
+    else if (c.vaultKind === 'vault') { out.set(P.VAULT); P.blendPose(out, P.PRELAND, smoothstep(0.62, 1, t)); }
+    else if (c.vaultKind === 'step') { P.sided(P.HOP_UP, this.leadBlend, out); P.sided(P.HOP_REACH, this.leadBlend, this.layer); P.blendPose(out, this.layer, smoothstep(0.2, 0.85, t)); }
     else if (c.vaultKind === 'lip') {
       out.set(P.CLIMB); P.blendPose(out, P.sided(P.CLIMB_REACH, 1, this.layer), smoothstep(0, 0.22, t) * (1 - smoothstep(0.72, 1, t)));
       P.blendPose(out, P.HANG, 0.35 * Math.sin(Math.PI * t));
@@ -709,6 +724,7 @@ export class PlayerAnimator {
     if (mode === 'climb') this.centre.addScaledVector(facing, 0.07 * this.tuck).addScaledVector(up, -0.07 * this.tuck).add(this.sway.value);
 
     if (mode === 'climb') this.leanToRock(dt, changed);
+    this.keepBodyClear(dt, mode === 'climb' || mode === 'hang' || mode === 'vault');
     this.keepRootContinuous(dt, changed);
 
     // --- lean: put the centre of mass where the next moment needs it
@@ -744,15 +760,31 @@ export class PlayerAnimator {
     this.rockTilt.step(clamp((chest - hips) * 1.9, -0.55, 0.75), 1.3, 1, dt); this.rockShift.step(clamp(hips - this.planner.crowded * 1.2, -0.24, 0.3), 1.3, 1, dt);
     this.centre.addScaledVector(facing, this.rockShift.value); this.bodyRotation.multiply(q1.setFromAxisAngle(AXIS_X, this.rockTilt.value));
   }
+  /** Under a roof or in a crack the body gives way until hood, chest and hips fit, as far as the arms allow. */
+  private keepBodyClear(dt: number, holding: boolean): void {
+    a4.set(0, 0, 0);
+    if (holding) {
+      const frame = this.body.frame; toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix);
+      for (let round = 0; round < 2; round++) for (const [above, room] of ROOM_NEEDED) {
+        a1.set(0, above, 0.02).applyQuaternion(this.bodyRotation).add(this.centre).applyMatrix4(toSimulation).add(a4);
+        if (this.world.closestSurface(a1, 0.6, hit) && hit.distance < room) a4.addScaledVector(hit.normal, room - hit.distance);
+      }
+      const push = a4.length(); if (push > 1e-5) a4.transformDirection(a7.copy(toSimulation).invert()).multiplyScalar(Math.min(MOST_ROOM_MADE, push));
+    }
+    this.centre.add(this.headShift.step(a4, 2.6, 1, dt));
+  }
+  private readonly headShift = new SpringVector();
+
   /**
    * Modes disagree about where the body is: hanging from a point, standing on one, or flat against a wall. Whatever the drawn body
    * would jump by in one frame is carried as an offset that dies away, so hands that hold on are never torn off by a change of mode.
    */
   private keepRootContinuous(dt: number, changed: boolean): void {
     const c = this.body, holding = HOLDING.has(c.mode), offset = this.rootOffset; offset.copy(this.rootCarry.step(a1.set(0, 0, 0), holding ? 1.8 : 2.5, 1, dt));
-    a1.copy(this.rootLast); if (this.rootFrame) a1.applyMatrix4(this.matrixOf(this.rootFrame)).addScaledVector(c.climbVelocity, dt); else a1.addScaledVector(c.velocity, dt);
+    const vaulting = c.mode === 'vault' && !changed; // it moves the body itself, which is counted below, once
+    a1.copy(this.rootLast); if (this.rootFrame) a1.applyMatrix4(this.matrixOf(this.rootFrame)); if (!vaulting) a1.addScaledVector(this.rootFrame ? c.climbVelocity : c.velocity, dt);
     a3.copy(this.centre); if (c.frame) a3.applyMatrix4(a7.copy(this.matrixOf(c.frame)).invert());
-    if (c.mode === 'vault' && !changed) { a4.copy(a3).sub(this.rawLast); if (c.frame) a4.transformDirection(this.matrixOf(c.frame)).multiplyScalar(a3.distanceTo(this.rawLast)); if (a4.length() < 9 * dt) a1.add(a4); } // a vault moves the body itself
+    if (vaulting) { a4.copy(a3).sub(this.rawLast); if (c.frame) a4.transformDirection(this.matrixOf(c.frame)).multiplyScalar(a3.distanceTo(this.rawLast)); if (a4.length() < 20 * dt) a1.add(a4); }
     this.rawLast.copy(a3);
     a2.copy(this.centre).add(offset).sub(a1); // how far from where it should have got to
     const jump = a2.length(), allowed = (holding ? 2.5 : 5) * dt + 0.004;
@@ -831,6 +863,8 @@ export class PlayerAnimator {
   /** A limb that has just been taken over by another way of moving it goes there from where it was drawn. */
   private carryLimbs(dt: number): void {
     const { rig, planner } = this, fresh = this.lastMode !== this.body.mode || this.lastAirKind !== this.body.airKind && this.body.mode === 'air';
+    const { mode, airKind, frame } = this.body, near = HOLDING.has(mode) || (mode === 'air' && (airKind === 'scramble' || this.body.modeTime < 0.3));
+    if (near) { toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix); fromSimulation.copy(toSimulation).invert(); }
     for (let i = 0; i < 4; i++) {
       const drawn = planner.drawn[i]!, owned = planner.limbs[i]!.weight > 0;
       if (owned) drawn.carry.reset(a1.set(0, 0, 0));
@@ -842,8 +876,28 @@ export class PlayerAnimator {
           rig.rotation[end]!.copy(q2b); a5.sub(joint).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
         }
       }
+      if (planner.limbs[i]!.state === Hold.Free && near) this.keepLimbOut(i, dt, (i < 2 ? this.hands[i]! : this.feet[i - 2]!).braced && (i < 2 ? this.hands[i]! : this.feet[i - 2]!).weight > 0.95);
+      else { this.pushedOut[i]!.end.set(0, 0, 0); this.pushedOut[i]!.joint.set(0, 0, 0); }
       drawn.owned = owned; drawn.remember(rig, dt);
     }
+  }
+  private readonly pushedOut = [0, 1, 2, 3].map(() => ({ end: new Vector3(), joint: new Vector3() }));
+  /** Whatever pose, momentum or carried offset asks for, a limb that holds nothing is not drawn inside the rock. */
+  private keepLimbOut(i: number, dt: number, planted: boolean): void {
+    const { rig, world } = this, { root, middle, end, held } = this.planner.drawn[i]!.bones, foot = i >= 2; a5.set(0, 0, 0); a4.set(0, 0, 0);
+    if (!planted) for (const [bone, room] of [[held, 0.035], [end, foot ? 0.075 : 0.035]] as const) {
+      a1.copy(rig.position[bone]!).applyMatrix4(toSimulation).add(a5); if (world.closestSurface(a1, 0.6, hit) && hit.distance < room) a5.addScaledVector(hit.normal, room - hit.distance);
+    }
+    a1.copy(rig.position[middle]!).applyMatrix4(toSimulation).addScaledVector(a5, 0.5); const joint = foot ? 0.075 : 0.05;
+    if (world.closestSurface(a1, 0.5, hit) && hit.distance < joint) a4.copy(hit.normal).multiplyScalar(joint - hit.distance);
+    a6.set(0, 0, 0).applyMatrix4(fromSimulation); a5.applyMatrix4(fromSimulation).sub(a6); a4.applyMatrix4(fromSimulation).sub(a6);
+    // The nearest way out of a thin piece can change sides from one frame to the next: the limb takes its time over it.
+    const pushed = this.pushedOut[i]!; for (const [now, wanted] of [[pushed.end, a5], [pushed.joint, a4]] as const) { wanted.sub(now); const way = wanted.length(), most = PUSH_OUT_SPEED * dt; if (way > most) wanted.multiplyScalar(most / way); now.add(wanted); }
+    if (pushed.end.lengthSq() < 1e-8 && pushed.joint.lengthSq() < 1e-8) return;
+    a6.copy(pushed.end); a4.copy(pushed.joint);
+    a5.copy(rig.position[end]!); a6.add(a5); q2b.copy(rig.rotation[end]!); a4.multiplyScalar(2.5).add(rig.position[middle]!).sub(rig.position[root]!);
+    solveTwoBone(rig, root, middle, end, foot ? THIGH : UPPER_ARM, foot ? SHIN : FOREARM, a6, a4, !foot, 0.99);
+    rig.rotation[end]!.copy(q2b); a5.sub(rig.position[end]!).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
   }
 
   // ---------------------------------------------------------------- feet
@@ -859,7 +913,7 @@ export class PlayerAnimator {
   private feetOnGround(dt: number): void {
     const c = this.body, rig = this.rig, duty = this.duty, rate = this.striding ? this.speed / Math.max(0.35, this.stride) : 0;
     const right = a0.set(1, 0, 0).applyQuaternion(orient(WORLD_UP, this.renderFacing, q0)); // body's left, horizontal
-    const lateral = right.clone();
+    const lateral = lateralScratch.copy(right);
     let overreach = 0; const braking = this.skidBlend > 0.3 && this.speed > 0.8;
     for (const s of [0, 1] as const) {
       const foot = this.feet[s], leg = LEG[s]!, sign = s ? -1 : 1, fk = rig.position[leg.toe]!;
@@ -958,7 +1012,7 @@ export class PlayerAnimator {
   private plantHere(foot: Limb): void {
     a1.copy(foot.target).add(foot.error);
     if (!this.castDown(a1, 0.6, 0.6)) return;
-    a2.copy(foot.forward); this.store(foot.landing, hit); this.adoptLanding(foot, a2.clone());
+    a2.copy(foot.forward); this.store(foot.landing, hit); this.adoptLanding(foot, toesScratch.copy(a2));
   }
 
   private toRenderSpace(point: Vector3): void { if (this.body.frame) point.applyMatrix4(a7.copy(toSimulation).invert()); }
@@ -1007,7 +1061,7 @@ export class PlayerAnimator {
     foot.planted = true; foot.released = false; foot.stepping = false; foot.progress = 0;
     foot.forward.set(0, 0, 1).applyQuaternion(this.rig.rotation[LEG[s]!.foot]!); flatten(foot.forward, foot.contact.normal).normalize();
     // Toes mostly follow travel, whatever the keyed splay.
-    if (this.speed > 1) { a3.copy(this.velocity); flatten(a3, foot.contact.normal).normalize(); foot.forward.lerp(a3, 0.4).normalize(); }
+    if (this.speed > 1) { a3.copy(this.velocity); flatten(a3, foot.contact.normal).normalize(); foot.forward.lerp(a3, approach(30, this.frameTime)).normalize(); }
     foot.forwardLocal.copy(foot.forward); if (foot.contact.frame) foot.forwardLocal.transformDirection(a7.copy(this.matrixOf(foot.contact.frame)).invert());
     return true;
   }
@@ -1048,7 +1102,7 @@ export class PlayerAnimator {
     a3.copy(foot.landing.world).addScaledVector(foot.landing.normal, SOLE);
     foot.target.copy(foot.from).lerp(a3, e).addScaledVector(WORLD_UP, Math.sin(Math.PI * t) * 0.065);
     foot.normal.copy(foot.fromNormal).lerp(foot.landing.normal, e).normalize(); foot.forward.lerp(toes, approach(14, dt)).normalize();
-    foot.pitch = lerp(foot.pitch, -0.35 * Math.sin(Math.PI * Math.min(1, t * 1.3)), 0.4);
+    foot.pitch = lerp(foot.pitch, -0.35 * Math.sin(Math.PI * Math.min(1, t * 1.3)), approach(30, dt));
     if (t >= 1) { this.adoptLanding(foot, toes); this.footfall(foot, s); }
   }
   private beginStep(foot: Limb, duration: number): void {
@@ -1088,7 +1142,7 @@ export class PlayerAnimator {
     rig.position[leg.toe]!.copy(BALL_OFFSET).applyQuaternion(footRotation).add(rig.position[leg.foot]!);
     // Toes stay flat while the heel rises.
     const bend = foot.planted ? Math.min(0, pitch) : this.pose[leg.toe * 3]!;
-    foot.toeBend = lerp(foot.toeBend, bend, 0.45);
+    foot.toeBend = lerp(foot.toeBend, bend, approach(36, this.frameTime));
     rig.rotation[leg.toe]!.copy(footRotation).multiply(q0.setFromAxisAngle(AXIS_X, foot.toeBend));
   }
 
@@ -1107,9 +1161,14 @@ export class PlayerAnimator {
         const kicking = (this.airLead ? 0 : 1) === s ? 0 : 1; // the drawn-up leg plants
         if (kicking) {
           a1.copy(this.body.ledgeWall).multiplyScalar(-1); a0.copy(rig.position[B.hips]!).addScaledVector(WORLD_UP, -0.22 - this.body.modeTime * 1.6).addScaledVector(this.sideways(a4), s ? -0.1 : 0.1);
-          if (this.cast(a0, a1, 0.9)) { this.toRenderSpace(hit.point); a2.copy(hit.point).addScaledVector(hit.normal, 0.03); foot.normal.copy(hit.normal).addScaledVector(WORLD_UP, 0.35).normalize(); foot.forward.copy(WORLD_UP); weight = 1 - smoothstep(0.18, 0.3, this.body.modeTime); }
+          if (!foot.braced && this.body.modeTime < 0.12 && this.cast(a0, a1, 0.9)) { this.toRenderSpace(hit.point); this.store(foot.contact, hit); foot.braced = true; }
+          // One place on the wall: the body rises away from it until the leg is straight.
+          if (foot.braced) {
+            this.refresh(foot.contact); a2.copy(foot.contact.world).addScaledVector(foot.contact.normal, 0.03); foot.normal.copy(foot.contact.normal).addScaledVector(WORLD_UP, 0.35).normalize(); foot.forward.copy(WORLD_UP);
+            weight = (1 - smoothstep(0.18, 0.3, this.body.modeTime)) * (1 - smoothstep(LEG_REACH * 0.93, LEG_REACH * 1.05, a2.distanceTo(rig.position[leg.thigh]!)));
+          }
         }
-      } else if (nearGround && this.castDown(a2, 0.6, 0.2)) {
+      } else if (foot.braced = false, nearGround && this.castDown(a2, 0.6, 0.2)) {
         this.toRenderSpace(hit.point); const lift = hit.point.y + SOLE + 0.012 - a2.y;
         if (lift > 0) { a2.y += lift; }
       }
@@ -1162,10 +1221,15 @@ export class PlayerAnimator {
         if (hand.contact.world.distanceTo(rig.position[ARM[s]!.upper]!) < 0.78) wanted = bracing ? smoothstep(0.25, 0.6, this.brace) : slamming ? smoothstep(0.3, 0.42, this.squash.value) : 1;
         hand.target.copy(hand.contact.world); hand.normal.copy(hand.contact.normal); hand.forward.copy(this.renderFacing).multiplyScalar(trailing ? -1 : 1);
       } else {
-        hand.stepping = false;
+        hand.stepping = false; if (!scrambling) hand.braced = false;
         if (scrambling) {
           a1.copy(this.body.ledgeWall).multiplyScalar(-1); a0.copy(fk).addScaledVector(a1, -0.4);
-          if (this.cast(a0, a1, 0.9)) { this.store(hand.contact, hit); hand.target.copy(hand.contact.world); hand.normal.copy(hand.contact.normal); hand.forward.copy(WORLD_UP); wanted = 0.9; }
+          // Slaps the wall once, pushes down past it and lets go.
+          if (!hand.braced && this.cast(a0, a1, 0.9)) { this.store(hand.contact, hit); hand.braced = true; }
+          if (hand.braced) {
+            this.refresh(hand.contact); hand.target.copy(hand.contact.world); hand.normal.copy(hand.contact.normal); hand.forward.copy(WORLD_UP);
+            if (hand.target.distanceTo(rig.position[ARM[s]!.upper]!) < ARM_REACH * 1.05 && hand.target.y > rig.position[B.hips]!.y) wanted = 1;
+          }
         }
       }
       hand.weight = lerp(hand.weight, wanted, approach(wanted > hand.weight ? 20 : 11, dt));
@@ -1252,11 +1316,15 @@ export class PlayerAnimator {
   /** The rock nearest to where a bent leg would put its toes. Looks again only for a foot that has to move. */
   private footingInHang(s: Side, wish: Wish): boolean {
     const c = this.body, frame = c.frame, holding = this.planner.limbs[(2 + s) as LimbIndex].state !== Hold.Free;
-    if (a0.copy(c.legsVelocity).sub(c.frameVelocityNow).length() > (holding ? 5 : 3)) return false;
+    if (a0.copy(c.legsVelocity).sub(c.frameVelocityNow).length() > (holding ? 6 : 4.5)) return false;
     toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix);
-    a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, s ? -0.56 : -0.46).addScaledVector(this.renderFacing, 0.12).addScaledVector(across, s ? -0.05 : 0.05);
-    a2.copy(a1).applyMatrix4(toSimulation);
-    if (!this.world.closestSurface(a2, holding ? 0.7 : 0.55, hit) || hit.distance < 0 || hit.normal.y < -0.6) return false;
+    let found = false;
+    for (const ahead of [0.12, 0.42, 0.62]) { // below the hip, or as far in front as a leg can brace itself
+      a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, (s ? -0.56 : -0.46) + (ahead - 0.12) * 0.6).addScaledVector(this.renderFacing, ahead).addScaledVector(across, s ? -0.05 : 0.05);
+      a2.copy(a1).applyMatrix4(toSimulation);
+      if (this.world.closestSurface(a2, holding ? 0.6 : 0.48, hit) && hit.distance > 0 && hit.normal.y > -0.6 && hit.point.distanceTo(a3.copy(this.rig.position[LEG[s]!.thigh]!).applyMatrix4(toSimulation)) < LEG_REACH * 0.92) { found = true; break; }
+    }
+    if (!found) return false;
     toRender.copy(toSimulation).invert(); wish.home.copy(hit.point).applyMatrix4(toRender); wish.normal.copy(hit.normal).transformDirection(toRender);
     return true;
   }
@@ -1306,7 +1374,7 @@ export class PlayerAnimator {
         hand.pole.copy(this.renderUp).multiplyScalar(-0.7).addScaledVector(across, sign * 0.7).addScaledVector(c.ledgeWall, 0.4);
         continue;
       }
-      hand.active = (mantling || (c.vaultKind === 'vault' && s === 0)) && t < (mantling ? 0.7 : 0.6); hand.seek = t < 0.45;
+      hand.active = (mantling || (c.vaultKind === 'vault' && s === 0 && !c.hurdling)) && t < (mantling ? 0.7 : 0.6); hand.seek = t < 0.45;
       hand.normal.copy(WORLD_UP); hand.ahead.copy(this.renderFacing).addScaledVector(across, sign * (mantling ? -0.3 : 0.4));
       hand.home.copy(edge).addScaledVector(across, sign * (mantling ? 0.23 : 0.2)).addScaledVector(this.renderFacing, 0.09);
       hand.pole.copy(this.renderFacing).multiplyScalar(-0.8).addScaledVector(across, sign * (mantling ? 0.7 : 0.3)).addScaledVector(WORLD_UP, mantling ? lerp(-0.5, 0.5, smoothstep(0.2, 0.5, t)) : 0.1);
@@ -1318,7 +1386,9 @@ export class PlayerAnimator {
   // ---------------------------------------------------------------- drawing a stay
 
   private drawLimbs(dt: number): void {
-    const c = this.body, rig = this.rig, axis = c.drawAxis, flat = smoothstep(0.55, 0.9, axis.y);
+    const c = this.body, rig = this.rig, axis = this.gripAxis, flat = smoothstep(0.55, 0.9, axis.y);
+    // The grip is simulated; key and hands belong to the rock as it is drawn.
+    this.grip.copy(c.drawGrip); axis.copy(c.drawAxis); if (c.frame) { a7.copy(this.matrixOf(c.frame)).multiply(c.frame.inverse); this.grip.applyMatrix4(a7); axis.transformDirection(a7); }
     this.beginWishes();
     // --- feet braced against the surface
     for (const s of [0, 1] as const) {
@@ -1336,7 +1406,7 @@ export class PlayerAnimator {
     if (this.lastMode !== 'draw') this.onKey = 0; this.onKey = lerp(this.onKey, 1, approach(12, dt));
     for (const s of [0, 1] as const) {
       const sign = s ? -1 : 1, hand = this.hands[s]; hand.planted = true; hand.seen = true; hand.stepping = false;
-      a1.set(0, s ? -0.12 : -0.36, 0).applyQuaternion(this.gripRotation).add(this.gripPosition);
+      a1.set(0, KEY_HANDS[s], 0).applyQuaternion(this.gripRotation).add(this.gripPosition);
       hand.target.copy(a1);
       fingersA.copy(across).multiplyScalar(-sign); // knuckles across the shaft
       a2.set(0, 1, 0).applyQuaternion(this.gripRotation); basisUp.crossVectors(fingersA, a2).normalize(); if (basisUp.dot(this.renderUp) < 0) basisUp.multiplyScalar(-1);
@@ -1347,16 +1417,42 @@ export class PlayerAnimator {
   }
   private onKey = 0; private readonly vaultCentre = new Vector3();
 
+  private readonly shaftLocal = new Vector3(0, 1, 0); private readonly grip = new Vector3(); private readonly gripAxis = new Vector3();
   private readonly gripPosition = new Vector3(); private readonly gripRotation = new Quaternion();
   private keyFromGrip(): void {
-    const c = this.body, chest = this.rig.position[B.spine2]!;
-    a1.copy(c.drawGrip).sub(chest); // from the chest to the ring
-    a1.normalize().addScaledVector(c.drawAxis, -0.35).normalize();
-    this.sideways(a2);
-    basisY.copy(a1); basisX.copy(c.drawAxis).multiplyScalar(-1); basisX.addScaledVector(basisY, -basisX.dot(basisY)); if (basisX.lengthSq() < 1e-4) basisX.copy(this.renderUp).addScaledVector(basisY, -this.renderUp.dot(basisY)); basisX.normalize();
+    const chest = this.rig.position[B.spine2]!;
+    a1.copy(this.grip).sub(chest); // from the chest to the ring
+    a1.normalize().addScaledVector(this.gripAxis, -0.35).normalize();
+    // The shaft passes beside the right ear: turned about the ring until hood and wood both have room.
+    a3.copy(this.rig.position[B.head]!).addScaledVector(a5.set(0, 1, 0).applyQuaternion(this.rig.rotation[B.head]!), 0.09).sub(this.grip);
+    for (let turn = 0; turn < 3; turn++) {
+      const along = clamp(-a3.dot(a1), 0, KEY_REACH); a5.copy(a1).multiplyScalar(-along).sub(a3); // from the head to the nearest place on the shaft
+      const beside = -a5.dot(across), apart = Math.sqrt(Math.max(0, a5.lengthSq() - beside * beside)), wanted = Math.sqrt(Math.max(0, HOOD_ROOM * HOOD_ROOM - apart * apart));
+      // Fades out where the shaft is well in front of the face or behind the hood: a rule with a border would make the key snap there.
+      const push = Math.max(0, wanted * 1.03 - beside) * (1 - smoothstep(HOOD_ROOM, HOOD_ROOM * 2, apart)) * smoothstep(0.02, 0.2, along);
+      a1.addScaledVector(across, push / Math.max(along, 0.1)).normalize(); // the lower end goes to the right, so the direction towards the ring leans left
+    }
+    // The hook turns about its ring no faster than arms can swing it, seen from the rock: with the chest close to the ring its direction changes at a touch.
+    const frame = this.body.frame; if (frame) a7.copy(this.matrixOf(frame)); else a7.identity();
+    if (this.lastMode === 'draw') {
+      a5.copy(this.shaftLocal).transformDirection(a7); const angle = a5.angleTo(a1), most = SHAFT_TURN * this.frameTime;
+      if (angle > most) { a3.crossVectors(a5, a1); if (a3.lengthSq() < 1e-6) a3.copy(across); a1.copy(a5.applyAxisAngle(a3.normalize(), most)); }
+    }
+    this.shaftLocal.copy(a1).transformDirection(a7.invert());
+    basisY.copy(a1); basisX.copy(this.gripAxis).multiplyScalar(-1); basisX.addScaledVector(basisY, -basisX.dot(basisY)); if (basisX.lengthSq() < 1e-4) basisX.copy(this.renderUp).addScaledVector(basisY, -this.renderUp.dot(basisY)); basisX.normalize();
     basisZ.crossVectors(basisX, basisY);
     this.gripRotation.setFromRotationMatrix(a7.makeBasis(basisX, basisY, basisZ));
-    this.gripPosition.set(-0.07, -0.57, 0).applyQuaternion(this.gripRotation).add(c.drawGrip);
+    this.gripPosition.set(-0.07, -0.57, 0).applyQuaternion(this.gripRotation).add(this.grip);
+    // Until the body has arrived the key is in the raised hands, not on the stay: they carry the hook up to it.
+    const arriving = 1 - smoothstep(0.6, 0.9, this.body.modeTime); if (arriving <= 0) return;
+    for (let round = 0; round < 3; round++) {
+      let missing = 0;
+      for (const s of [0, 1] as const) {
+        a1.set(0, KEY_HANDS[s], 0).applyQuaternion(this.gripRotation).add(this.gripPosition); a3.copy(this.rig.position[ARM[s]!.upper]!).sub(a1);
+        const short = a3.length() - ARM_REACH * 0.93; if (short > missing) { missing = short; a5.copy(a3).normalize(); }
+      }
+      if (missing <= 0) break; this.gripPosition.addScaledVector(a5, missing * arriving);
+    }
   }
   /** The key rides on the back and swings into the hands to draw a stay. */
   private placeKey(dt: number): void {
@@ -1381,6 +1477,8 @@ const surface = new Vector3(), across = new Vector3(), travel = new Vector3(), h
 const poleA = new Vector3(), poleB = new Vector3(), fingersA = new Vector3(), targetA = new Vector3();
 /** Diagonal, hook over the right shoulder. */
 const KEY_ON_BACK = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.62).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.25));
+const HURDLE_LEFT = [{ at: 0, pose: P.HURDLE_RISE }, { at: 0.12, pose: P.HURDLE_RISE }, { at: 0.5, pose: P.HURDLE_OVER }, { at: 0.92, pose: P.HURDLE_DOWN }, { at: 1, pose: P.HURDLE_DOWN }];
+const HURDLE_RIGHT = HURDLE_LEFT.map(({ at, pose }) => ({ at, pose: P.sided(pose, 0, createPose()) }));
 const MANTLE = [
   { at: 0, pose: P.LEDGE_HANG }, { at: 0.28, pose: P.MANTLE_PULL }, { at: 0.56, pose: P.MANTLE_PRESS }, { at: 0.8, pose: P.MANTLE_STEP }, { at: 1, pose: P.CROUCH },
 ];

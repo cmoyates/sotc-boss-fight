@@ -1,4 +1,5 @@
 import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, RGBAFormat, Sphere, Vector3, type IUniform } from 'three';
+import { FIBRES, textiles } from './ringer/figure';
 import { PALETTE } from '../player/materials';
 import { createMaterial, trackMotion } from '../render/materials';
 import { NEAR_LAYER, type Shadows } from '../render/shadows';
@@ -63,31 +64,35 @@ bool worn(vec2 at, vec3 cloth, float detail) {
   if (fromEnd < hem && (abs(fract(strings) - 0.5) > 0.27 || hem - fromEnd > 0.03 + 0.10 * threadHash(vec2(string, seed)))) return true;
   float tear = threadNoise(vec2(at.x * 21.0 + seed, at.y * 2.3 + seed)); return tear > 0.955 && at.y > 0.5;
 }`;
-const RIBBON_SURFACE = /* glsl */ `${RIBBON_CUT}
+const RIBBON_SURFACE = /* glsl */ `${RIBBON_CUT}${FIBRES}
 uniform vec3 uRibbon; uniform vec3 uRibbonGroove;
 vec3 bumped(vec3 n, vec3 world, float height) {
   vec3 alongX = dFdx(world), alongY = dFdy(world), a = cross(alongY, n), b = cross(n, alongX); float area = dot(alongX, a);
   return normalize(abs(area) * n - sign(area) * (dFdx(height) * a + dFdy(height) * b));
 }
-/** Soft creases left by years of folding, wetting and drying: ridges at a slant, sharper than the sags in the mesh. */
+// Shallow folds run along the warp, with occasional crosswise puckering.
 float creases(vec2 at, float seed) {
-  float a = 1.0 - abs(valueNoise(vec2(at.x * 9.0 + at.y * 5.0, at.y * 6.5 - at.x * 4.0) + seed * 40.0) * 2.0 - 1.0), b = 1.0 - abs(valueNoise(vec2(at.x * 19.0 - at.y * 11.0, at.y * 17.0) + seed * 90.0) * 2.0 - 1.0);
-  return 0.013 * a * a * a + 0.005 * b * b;
+  float wander = valueNoise(vec2(at.y*2.2, seed*71.0));
+  float warp = sin(at.x*79.0 + wander*3.1 + seed*11.0);
+  float pull = sin(at.y*26.0 + at.x*13.0 + wander*4.0);
+  return .0021*warp + .0013*pull;
 }
 void surface(inout Surface s, vec3 world, vec3 view) {
-  vec2 threads = vUv * vec2(230.0, 190.0); float fine = 1.0 - smoothstep(0.30, 0.9, max(fwidth(threads.x), fwidth(threads.y))), away = distance(world, uCameraPosition), near = 1.0 - smoothstep(9.0, 30.0, away); if (worn(vUv, vLocal, fine)) discard;
+  vec4 yarn = fibres(vUv * 4.6, 1.0);
+  vec2 threads = vUv * vec2(390.0, 360.0); float fine = 1.0 - smoothstep(0.30, 0.9, max(fwidth(threads.x), fwidth(threads.y))), away = distance(world, uCameraPosition), near = 1.0 - smoothstep(9.0, 30.0, away); if (worn(vUv, vLocal, fine)) discard;
   float seed = vLocal.z, edge = vLocal.x - abs(vUv.x), remain = vLocal.y - vUv.y; vec2 cell = fract(threads), over = sin(cell * PI); float checker = mod(floor(threads.x) + floor(threads.y), 2.0), weft = mix(over.x * (0.5 + 0.5 * over.y), over.y * (0.5 + 0.5 * over.x), checker);
-  vec4 age = texture(uDetail, vUv * vec2(1.1, 0.42) + seed * 7.3), slub = texture(uDetail, vUv * vec2(2.2, 19.0) + seed), stain = texture(uDetail, vUv * vec2(0.6, 0.23) + seed * 13.7); float crease = creases(vUv, seed);
+  vec4 age = texture(uDetail, vUv * vec2(1.1, 0.42) + seed * 7.3), slub = texture(uDetail, vUv * vec2(13.0, 1.9) + seed), stain = texture(uDetail, vUv * vec2(0.6, 0.23) + seed * 13.7); float crease = creases(vUv, seed);
   // The Ringer's own vermilion and its darker groove colour, only older: hand-woven bands, uneven thread, dark where rain and hands have been.
   float beat = vUv.y + 0.012 * (valueNoise(vec2(vUv.x * 14.0, vUv.y * 3.0 + seed * 9.0)) - 0.5), period = 0.46 + 0.5 * fract(seed * 7.0), from = abs(fract(beat / period + seed) - 0.5) * period, band = smoothstep(0.034, 0.029, from) + smoothstep(0.007, 0.004, abs(from - 0.052)) + 0.8 * smoothstep(0.005, 0.003, abs(from - 0.074));
   vec3 cloth = mix(uRibbon, uRibbonGroove, saturate(band) * 0.72 + 0.20 * (1.0 - age.b)) * vec3(0.66, 0.42, 0.38) * (0.50 + 0.40 * age.b) * mix(1.0, 0.66 + 0.46 * weft, fine) * mix(1.0, 0.74 + 0.52 * slub.b, near);
   cloth = mix(cloth, cloth * vec3(0.60, 0.50, 0.46), smoothstep(0.48, 0.72, age.a) * 0.7); cloth = mix(cloth, mix(cloth, vec3(0.30, 0.115, 0.070), 0.5), smoothstep(0.52, 0.74, stain.a) * 0.6);
-  cloth *= mix(1.0, 0.45, smoothstep(0.70, 0.05, remain) * (0.4 + 0.6 * age.b)); cloth *= mix(0.66, 1.0, smoothstep(0.0, 0.012, edge)); cloth *= 0.78 + 26.0 * crease;
+  cloth *= mix(1.0, 0.45, smoothstep(0.70, 0.05, remain) * (0.4 + 0.6 * age.b)); cloth *= mix(0.66, 1.0, smoothstep(0.0, 0.012, edge)); cloth *= .97 + 14.0*crease + 1.7*yarn.b;
   // A row of lozenges in thread that was once gold and has mostly gone.
   float lozenge = abs(fract(vUv.y / period + seed + 0.5) - 0.5) * period + abs(vUv.x), motif = smoothstep(0.0085, 0.0060, abs(lozenge - vLocal.x * 0.50)) + smoothstep(0.016, 0.013, lozenge); float gold = saturate(motif) * smoothstep(0.44, 0.58, 0.5 * slub.b + 0.5 * stain.b + 0.22 * (valueNoise(vUv * 130.0) - 0.5)) * near * smoothstep(0.25, 0.6, vUv.y) * step(0.055, vLocal.x);
-  s.albedo = mix(cloth, vec3(0.30, 0.165, 0.055), gold * 0.8); s.roughness = 0.97; s.matte = 0.92; s.sheen = 0.14; s.wrap = 0.06; s.ao = vSurface.r * (0.70 + 24.0 * crease);
+  s.albedo = mix(cloth, vec3(0.30, 0.165, 0.055), gold * 0.8); s.roughness = 0.97; s.matte = 0.92; s.sheen = 0.58; s.wrap = 0.06; s.ao = vSurface.r * (.92 + 16.0 * crease);
   s.translucency = 0.24 * (1.0 - 0.8 * vSurface.g) * (1.0 - 0.6 * saturate(band)); s.transmission = vec3(0.62, 0.062, 0.016) * (0.45 + 0.6 * age.b) * mix(1.0, 0.6 + 0.6 * weft, fine);
-  s.normal = normalize(bumped(s.normal, world, crease * near + 0.0011 * weft * fine) + (slub.rgr - 0.5) * 0.20 * near);
+  vec3 folded = bumped(s.normal, world, crease * near);
+  s.normal = normalize(threadFrame(folded, world, vUv) * vec3(.95 * yarn.rg * near, 1.0));
 }`;
 
 const ROOT_DEFORM = /* glsl */ `${STRIP}
@@ -148,7 +153,7 @@ function stripGeometry(rows: number, columns: number, round: boolean, capacity: 
 
 interface Look { deform: string; surface: string; cutout?: string; round: boolean; near: [rows: number, columns: number]; far: [rows: number, columns: number]; nearReach: number; farReach: number; uniforms?: Record<string, IUniform> }
 const LOOKS: Record<StrandKind, Look> = {
-  ribbon: { deform: RIBBON_DEFORM, surface: RIBBON_SURFACE, cutout: `${RIBBON_CUT}\nvoid cutout() { if (worn(vUv, vLocal, 0.0)) discard; }`, round: false, near: [36, 8], far: [16, 4], nearReach: 15, farReach: Infinity, uniforms: { uRibbon: { value: PALETTE.ribbonTip }, uRibbonGroove: { value: PALETTE.vermilionGroove } } },
+  ribbon: { deform: RIBBON_DEFORM, surface: RIBBON_SURFACE, cutout: `${RIBBON_CUT}\nvoid cutout() { if (worn(vUv, vLocal, 0.0)) discard; }`, round: false, near: [36, 8], far: [16, 4], nearReach: 15, farReach: Infinity, uniforms: { ...textiles, uRibbon: { value: PALETTE.ribbonTip }, uRibbonGroove: { value: PALETTE.vermilionGroove } } },
   rope: { deform: ROOT_DEFORM, surface: ROOT_SURFACE, round: true, near: [28, 8], far: [12, 4], nearReach: 15, farReach: Infinity },
   moss: { deform: MOSS_DEFORM, surface: MOSS_SURFACE, cutout: `${MOSS_CUT}\nvoid cutout() { if (wisps(vUv, vLocal) < 0.5) discard; }`, round: false, near: [12, 2], far: [5, 1], nearReach: 16, farReach: 170 },
 };

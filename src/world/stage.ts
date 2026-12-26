@@ -5,6 +5,7 @@ import { World } from '../physics/world';
 import { createDetailTexture } from '../render/detail';
 import { globals } from '../render/globals';
 import { rememberMotion, uPreviousWindTime } from '../render/materials';
+import { Scans } from '../render/scans';
 import { Pipeline } from '../render/pipeline';
 import { Disturbance } from './disturbance';
 import { Foliage } from './foliage';
@@ -26,14 +27,18 @@ export class Stage {
   readonly pebbles: Pebbles;
   readonly disturbance: Disturbance;
   readonly props = new Props();
+  readonly scans: Scans;
   private readonly frustum = new Frustum();
   private readonly matrix = new Matrix4();
 
   constructor(readonly renderer: WebGLRenderer, readonly data: StageData) {
     this.pipeline = new Pipeline(renderer);
     createDetailTexture(renderer);
+    this.scans = new Scans(renderer);
     this.physics.terrain = data.source;
     this.terrain = new TerrainView(renderer, data.fields);
+    this.pipeline.uValleyRelief.value = this.terrain.uniforms.uNormalCore.value;
+    this.pipeline.uValleyScale.value = (data.fields.coreSize - 1) / (2 * data.fields.coreExtent * data.fields.coreSize);
     this.pipeline.scene.add(this.terrain.object);
     this.pipeline.shadows.scene.add(this.terrain.shadowObject);
     this.grass = new Grass((x, z) => data.source.height(x, z), data.fields.splat, data.fields.coreSize, this.terrain.uniforms);
@@ -57,6 +62,7 @@ export class Stage {
     globals.uWindTime.value = windState.time; globals.uWindStrength.value = windState.strength;
     globals.uGust.value.set(windState.gustX, windState.gustZ, windState.gustRadius, windState.gustAmplitude);
     const x = camera.matrixWorld.elements[12]!, z = camera.matrixWorld.elements[14]!;
+    this.scans.update(dt);
     this.disturbance.update(dt, x, z);
     this.terrain.update(camera);
     this.grass.update(camera);

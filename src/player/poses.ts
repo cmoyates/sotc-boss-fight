@@ -278,10 +278,32 @@ export const VAULT = definePose({ // left hand plants, legs swing through on the
   armL: [22, 24, 6], armR: [44, 62, 0], elbowL: [10, -20], elbowR: [50, -14], handL: [-60, 0], fistL: 0.02, fistR: 0.2,
   legL: [76, 6, 0], legR: [86, 26, 8], kneeL: 92, kneeR: 66, footL: 20, footR: 26, root: [-0.05, -0.06, 0.02],
 }, RELAXED);
+/** A low obstacle at speed is hurdled: push off, leading leg over and through, the other folded out to the side, and down onto the first. */
+export const HURDLE_RISE = definePose({
+  hips: [16, -4, 0], spine: [18, 8, 0], neck: [-8, -2, 0], head: [-10, -2, 0], clavL: [4, 0], clavR: [10, 14],
+  armL: [-34, 30, 4], armR: [62, 20, 0], elbowL: [62, -12], elbowR: [58, -22], fistL: 0.2, fistR: 0.15,
+  legL: [98, 4, 2], legR: [-22, 6, 4], kneeL: 92, kneeR: 16, footL: -8, footR: 44, toeR: 26, root: [0, 0.02, 0],
+}, RELAXED);
+export const HURDLE_OVER = definePose({
+  hips: [30, -8, -6], spine: [26, 14, 4], neck: [-18, -4, 0], head: [-18, -4, 2], clavL: [2, 4], clavR: [12, 18],
+  armL: [-24, 46, 4], armR: [74, 26, 0], elbowL: [58, -10], elbowR: [30, -18], fistL: 0.2, fistR: 0.1,
+  legL: [88, 4, 0], legR: [18, 50, 30], kneeL: 26, kneeR: 104, footL: -10, footR: 20, toeR: 6, root: [0, -0.06, 0],
+}, RELAXED);
+export const HURDLE_DOWN = definePose({
+  hips: [12, 4, 0], spine: [16, -8, 0], neck: [-6, 2, 0], head: [-6, 2, 0], clavL: [10, 12], clavR: [4, 2],
+  armL: [40, 30, 2], armR: [-22, 36, 4], elbowL: [64, -16], elbowR: [54, -10], fistL: 0.15, fistR: 0.2,
+  legL: [22, 5, 4], legR: [70, 14, 8], kneeL: 12, kneeR: 98, footL: 14, footR: 16, toeR: 4,
+}, RELAXED);
 export const HOP_UP = definePose({
   hips: [26, 0, 0], spine: [30, -6, 0], neck: [-12, 2, 0], head: [-12, 2, 0], clavL: [4, 14], clavR: [10, 6],
   armL: [48, 22, 0], armR: [6, 44, 4], elbowL: [48, -20], elbowR: [56, -14], fistL: 0.15, fistR: 0.2,
   legL: [100, 6, 4], legR: [22, 6, 6], kneeL: 104, kneeR: 62, footL: -6, footR: 34, toeR: 16, root: [0, -0.1, 0],
+}, RELAXED);
+/** The second half of a hop: the leading leg reaches for the step, the other one comes through under the body. */
+export const HOP_REACH = definePose({
+  hips: [14, 0, 0], spine: [18, 6, 0], neck: [-10, -2, 0], head: [-10, -2, 0], clavL: [8, 6], clavR: [4, 14],
+  armL: [-14, 34, 2], armR: [44, 20, 0], elbowL: [50, -14], elbowR: [66, -20], fistL: 0.2, fistR: 0.15,
+  legL: [52, 6, 4], legR: [46, 6, 5], kneeL: 34, kneeR: 98, footL: 4, footR: 18, toeR: 6, root: [0, -0.04, 0],
 }, RELAXED);
 export const MANTLE_PULL = definePose({
   hips: [6, 0, 0], spine: [4, 0, 0], neck: [-16, 0, 0], head: [-18, 0, 0], clavL: [18, 10], clavR: [18, 10],
