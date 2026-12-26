@@ -1,34 +1,58 @@
 from stone import *
 
 
+def handprint(p):
+    # Negative relief where the thumb and three splayed fingers polish the masonry.
+    hollow=ellipsoid(p,[6.77,42,0],[1.97,2.18,2.11])
+    for a,b in [([6,42,1.1],[6.16,45.3,2.19]),([6.5,42,0],[6.5,46.24,.31]),
+                ([6.39,42,-1],[6.18,45.68,-1.59]),([6.4,41,-.85],[5.58,42.18,-3.19])]:
+        hollow=smin(hollow,capsule(p,a,b,1.12,.68),.39)
+    return hollow
+
+
 def tower(p,i):
     x,y,z=p.T
     a=np.arctan2(x,z)
     r=hypot(x,z)
     flanking=joint(a,pi/4)*6
-    radius=6.17+.33*smoothstep(.72,.35,flanking)+.3*smoothstep(.44,.13,joint(y-1,6))
-    d=r-radius
-    window=mx(arch(joint(a-pi/8,pi/4)*6,joint(y-4.6,6)*-1,.34,-.57),joint(y-3.5,6)-1.13)
-    door=mx(arch(abs(a)*6,y-18*i,.64,1.28),18*i-y)
+    radius=6.12+.29*smoothstep(.72,.35,flanking)+.24*smoothstep(.44,.13,joint(y-1,6))
+    u=joint(a-pi/8,pi/4)*6
+    h=y-18*i
+    d=r-radius+bond(a*6,y)
+    frame=mx(arch(u,h,1.28,12),2.2-h)
+    d=mn(d,mx(abs(frame)-.16,r-6.34))
+    window=mx(arch(u,h,.34,11.7),9.4-h)
+    vent=hypot(u,h-15.5)-.77
+    window=mn(window,mn(vent,mx(arch(u,h,.43,5.86),4.26-h)))
+    if i==2:
+        window=mx(window,mn(x-2,3.9-abs(z)))
+    door=mx(arch(abs(a)*6,h,.64,1.23),-h)
+    d=mn(d,mx(abs(door)-.29,r-6.58))
     d=mx(d,-mn(mx(window,4.86-r),mx(door,4.26-r)))
-    d+=bond(a*6,y)
     # One revolution per storey. The nearest winding owns each sample.
     t=a*(50/pi)
     t+=100*np.rint((y/.18-t)/100)
-    rise=.18*clip(np.floor(t)+1,0,272)
-    gap=1.29-joint((t-47)*.44,44)
-    stairs=mx(mx(r-8.05,5.98-r),mx(mx(-t*.4,(t-273)*.4),mx(gap,mx(y-rise,t*.18-y-.72))))
+    # A level takeoff and landing either side of the missing steps.
+    local=t%100
+    gap=1.12-abs(local-47)*.44
+    run=t-local+profile(local,[(0,0),(44.5,47),(49.5,47),(100,100)])
+    rise=.18*clip(np.floor(run)+1,0,272)
+    stairs=mx(mx(r-8.05,5.94-r),mx(mx(-t*.4,(run-273)*.4),mx(gap,mx(y-rise,run*.18-y-.78))))
+
     if i==2:
         broken=52-y+1.8*sin(a*3)+.42*sin(a*11)
         crown=mx(mx(abs(r-5.38)-.85,y-52),mx(-broken,-arch(flanking,y,1.37,50.5)))
+        crown=mx(crown,mn(-x,2.47-abs(z+1.27)))
         d=mn(mx(d,y-48.96),mx(crown,48.4-y))
-        d=mx(d,-ellipsoid(p,[6.9,43,0],[2.12,2.78,2.4]))
+        d=carve(d,handprint(p),.24)
     return mx(mn(d,stairs),mx([-1.5,17.91,35.91][i]-y,y-[18.06,36.06,52][i]))
 
 
 for i,name in enumerate(['base','mid','top']):
     add('campanile','tower_'+name,lambda p,i=i:tower(p,i),(8.2,8.2),18*(i+1),
-        'Stack all three at identical origin. Start +Z toward +X. Platform +48.96.',.125,[-1.5,17.9,35.9][i],.23,wear=.44)
+        'Stack all three at identical origin. Start +Z toward +X. Platform +48.96.',.108,[-1.5,17.9,35.9][i],.22,wear=.35)
+
+
 
 
 def rubble(p,i):

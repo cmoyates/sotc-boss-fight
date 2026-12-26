@@ -534,116 +534,116 @@
       "parts": {
         "tower_base": {
           "dimensions": [
-            16.1,
-            19.56,
-            16.09
+            16.14,
+            19.62,
+            16.14
           ],
           "min": [
-            -8.05,
-            -1.5,
-            -8.04
+            -8.07,
+            -1.53,
+            -8.08
           ],
           "max": [
-            8.05,
-            18.06,
-            8.05
+            8.07,
+            18.09,
+            8.06
           ],
-          "triangles": 71336,
+          "triangles": 362200,
           "placement": "Stack all three at identical origin. Start +Z toward +X. Platform +48.96."
         },
         "tower_mid": {
           "dimensions": [
-            16.1,
-            18.15,
-            16.09
+            16.13,
+            18.21,
+            16.11
           ],
           "min": [
-            -8.05,
-            17.91,
+            -8.07,
+            17.88,
             -8.04
           ],
           "max": [
-            8.05,
-            36.06,
-            8.05
+            8.06,
+            36.09,
+            8.07
           ],
-          "triangles": 67956,
+          "triangles": 342396,
           "placement": "Stack all three at identical origin. Start +Z toward +X. Platform +48.96."
         },
         "tower_top": {
           "dimensions": [
-            16.0,
-            16.09,
-            16.07
+            16.12,
+            16.16,
+            16.12
           ],
           "min": [
-            -7.95,
-            35.91,
-            -8.04
+            -8.05,
+            35.88,
+            -8.07
           ],
           "max": [
-            8.05,
-            52.0,
-            8.03
+            8.07,
+            52.03,
+            8.05
           ],
-          "triangles": 59732,
+          "triangles": 296696,
           "placement": "Stack all three at identical origin. Start +Z toward +X. Platform +48.96."
         },
         "tower_chunk_a": {
           "dimensions": [
-            4.0,
-            4.79,
-            3.4
+            4.15,
+            4.99,
+            3.54
           ],
           "min": [
-            -2.0,
-            -1.5,
-            -1.7
+            -2.08,
+            -1.59,
+            -1.78
           ],
           "max": [
-            2.0,
-            3.29,
-            1.7
+            2.07,
+            3.4,
+            1.77
           ],
-          "triangles": 2404,
+          "triangles": 37792,
           "placement": "Scatter at tower foot."
         },
         "tower_chunk_b": {
           "dimensions": [
-            6.0,
-            4.85,
-            3.4
+            6.12,
+            4.93,
+            3.57
           ],
           "min": [
-            -3.0,
-            -1.5,
-            -1.7
+            -3.06,
+            -1.58,
+            -1.78
           ],
           "max": [
-            3.0,
-            3.35,
-            1.7
+            3.06,
+            3.36,
+            1.78
           ],
-          "triangles": 3316,
+          "triangles": 49560,
           "placement": "Scatter at tower foot."
         },
         "tower_chunk_c": {
           "dimensions": [
-            8.0,
-            4.99,
-            3.4
+            8.17,
+            5.14,
+            3.56
           ],
           "min": [
-            -4.0,
-            -1.5,
-            -1.7
+            -4.09,
+            -1.6,
+            -1.77
           ],
           "max": [
-            4.0,
-            3.49,
-            1.7
+            4.08,
+            3.54,
+            1.79
           ],
-          "triangles": 4212,
+          "triangles": 63016,
           "placement": "Scatter at tower foot."
         }
       }

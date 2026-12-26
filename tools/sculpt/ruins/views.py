@@ -7,7 +7,8 @@ cameras={
  'dead_kneeling':([37,21,64],[0,19,0]),
  'kneeler_a':([1.54,1.26,2.53],[0,.56,0]),
  'fallen_bell_small':([1,1.6,1.92],[0,.5,0]),
- 'tower':([36,32,76],[0,25,0]),
+ 'tower':([40,32,85],[0,25,0]),
+ 'print':([20,45,1],[5,43,0]),
  'tower_top':([22,56,11],[0,44,0]),
  'tower_base':([9,7,18],[0,4,4]),
  'arcade':([9,6,19],[0,3,0]),
@@ -25,7 +26,7 @@ cameras={
 
 def render(name,suffix='study',size='320'):
     parts={p.name:p for group in groups.values() for p in group}
-    part=parts[dict(capital='pillar_a',gate_detail='pylon_left',tower='tower_base').get(name,name)]
+    part=parts[dict(capital='pillar_a',gate_detail='pylon_left',tower='tower_base',print='tower_top').get(name,name)]
     field=part.field
     if name=='tower':
         field=lambda p:union(*(t.field(p) for t in groups['campanile'][:3]))
