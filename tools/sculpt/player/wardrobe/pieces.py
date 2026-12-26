@@ -111,7 +111,7 @@ def boot_parts(p, fine=True):
         rim = smoothstep(-.004, -.001, edge); sole = sole + (.0007 * groove(y - .0135, .0012) + .0004 * noise(p * [1, 3, 1], .006, 23) + .0014 * np.clip(noise(p, .012, 24) - .25, 0, 1)) * rim + .0016 * smoothstep(.3, .5, np.abs(((p[:, 2] + .3) / .016) % 1 - .5) * 2) * (y < .012) * (edge < -.006)
     buckles = np.minimum(*(frame_buckle(p, base) for base in (.0040, .0422))); return upper, sole, buckles, dict(shaft=shaft, instep=instep, strap=strap_on, pale=pale, mark=mark, capped=np.maximum(capped, heeled), fold=smoothstep(-.02, -.012, fold), edge=edge)
 def frame_buckle(p, up):
-    q = p - (FOOT + [.0445 + up * .10, .010 + up * 1.02, .010 + .0]); q = q @ euler(-.08, 0, .02 - up * .9); o = box(q, [0, 0, 0], [.0022, .0108, .0088], .0012); o = smax(o, -box(q, [0, 0, 0], [.01, .0080, .0060], .001), .0012); return np.minimum(o, capsule(q, [.0012, 0, -.0075], [.0024, .0008, .0082], .0012, .0009))
+    q = p - (FOOT + [.0475 + up * .02, .010 + up * 1.02, .010 + .0]); q = q @ euler(-.08, 0, .02 - up * .9); o = box(q, [0, 0, 0], [.0022, .0108, .0088], .0012); o = smax(o, -box(q, [0, 0, 0], [.01, .0080, .0060], .001), .0012); return np.minimum(o, capsule(q, [.0012, 0, -.0075], [.0024, .0008, .0082], .0012, .0009))
 def boot_field(p, fine=True): u, s, b, _ = boot_parts(p, fine); return np.minimum(smin(u, s, .0015), b)
 def boot_paint(p, n):
     u, s, b, f = boot_parts(p); material = np.where(b < np.minimum(u, s) + .0002, METAL, np.where(s < u, SOLE, LEATHER)); y = p[:, 1]; worn = np.clip(.35 + .55 * noise(p, .03, 31) + .35 * noise(p, .008, 32) - .9 * f["shaft"] * .0, 0, 1)
@@ -163,11 +163,11 @@ def knot_field(p, fine=True):
     """The end goes over the sash and down through its own loop: two folded lengths of cloth crossing."""
     q = np.asarray(p, float) - KNOT
     def length_of_cloth(points, half, thick, seed):
-        points = spline(points, 14); d, along_, across_ = np.full(len(q), 9.), np.zeros(len(q)), np.zeros(len(q))
+        points = spline(points, 48); d, along_, across_ = np.full(len(q), 9.), np.zeros(len(q)), np.zeros(len(q))
         for i in range(len(points) - 1):
             a, e = points[i], points[i + 1] - points[i]; l = np.linalg.norm(e); e = e / l; up = np.array([0, 0, 1.]) - e[2] * e; up /= np.linalg.norm(up); side = np.cross(e, up); h = np.clip((q - a) @ e, 0, l); o = q - a - h[:, None] * e; u, w = o @ side, o @ up; k = np.hypot(u / half, w / thick); one = np.maximum((k - 1) * thick, np.abs((q - a) @ e - h) - .002)
             near = one < d; d = np.where(near, one, d); along_ = np.where(near, i + h / l, along_); across_ = np.where(near, np.arctan2(w / thick, u / half), across_)
-        return d - .0024 * (1 - np.abs(np.sin(across_ * 3.5 + along_ * .22 + seed)) ** .7) if fine else d - .0012
+        return d - .0013 * (1 - np.abs(np.sin(across_ * 3.5 + along_ * .22 + seed)) ** .7) if fine else d - .0012
     down = length_of_cloth([[-.010, .022, -.010], [-.003, .013, .008], [.004, -.002, .011], [.008, -.020, .004], [.011, -.036, -.006]], .0135, .0070, 1.); over = length_of_cloth([[-.034, .004, -.012], [-.018, .004, .004], [.002, .000, .0135], [.022, -.004, .005], [.034, -.006, -.010]], .0110, .0062, 2.)
     return smin(down, over, .0025) + (.0004 * noise(p, .006, 62) if fine else 0)
 def sash_paint(p, n): return COLOUR[SASH] * (.85 + .2 * noise(p, .02, 63) + .1 * noise(p, .005, 64))[:, None], np.full(len(p), .9), np.full(len(p), SASH)

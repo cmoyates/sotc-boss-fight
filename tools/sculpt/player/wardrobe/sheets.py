@@ -39,7 +39,7 @@ def strap_sheet():
     bins = 180; index = ((angle / (2 * np.pi)) % 1 * bins).astype(int); reach = np.zeros(bins); np.maximum.at(reach, index, radius); reach = np.where(reach == 0, np.nan, reach); reach = np.interp(np.arange(bins), np.flatnonzero(~np.isnan(reach)), reach[~np.isnan(reach)], period=bins)
     # The convex outline of what is underneath.
     t = np.arange(bins) / bins * 2 * np.pi; outline = np.stack([np.sin(t) * reach, np.cos(t) * reach], 1); from scipy.spatial import ConvexHull
-    hull = ConvexHull(outline); n, o = hull.equations[:, :2], hull.equations[:, 2]; columns, rows = 520, 34; fine = np.arange(columns) / columns * 2 * np.pi; direction = np.stack([np.sin(fine), np.cos(fine)], 1); r = np.min(np.where(direction @ n.T > 1e-6, -o / np.maximum(direction @ n.T, 1e-6), 9), 1); r = gaussian_filter1d(r, 5, mode="wrap")
+    hull = ConvexHull(outline); n, o = hull.equations[:, :2], hull.equations[:, 2]; columns, rows = 520, 34; fine = np.arange(columns) / columns * 2 * np.pi; direction = np.stack([np.sin(fine), np.cos(fine)], 1); r = np.min(np.where(direction @ n.T > 1e-6, -o / np.maximum(direction @ n.T, 1e-6), 9), 1); r = gaussian_filter1d(r, 5, mode="wrap"); low = centre[1] + direction[:, 0] * up[1] * r; r = r - .034 * smoothstep(WAIST + .012, WAIST - .02, low)  # it ends under the sash
     s = np.linspace(-1, 1, rows); lift = .0016 + .0026 * np.sqrt(np.clip(1 - s ** 8, 0, 1)); base = centre + direction[:, :1] * up * r[:, None] + direction[:, 1:] * ahead * r[:, None]; out = direction[:, :1] * up + direction[:, 1:] * ahead; p = base[:, None] + out[:, None] * lift[None, :, None] + across * (s * .0165)[None, :, None]; return p[:, ::-1], {}
 def tail_sheet(which):
     """An end of the sash, hanging from the knot over the skirt."""
