@@ -34,7 +34,7 @@ export const CLIPS: Record<string, Clip> = {
   rest: { at: 'climb-wall', drive: '{moveY:t<1.4?1:0,grip:true}', from: 2.2, length: 6.4, frames: 16, angle: 30, distance: 5.0, height: 1.15, pitch: 4 },
   shaken: { at: 'climb-wall', drive: '{moveY:1,grip:true}', from: 1.3, length: 2, frames: 16, angle: 50, distance: 4.4, height: 1.0, pitch: 6 },
   traverse: { at: 'climb-wall', drive: '{moveY:t<1.2?1:0,moveX:t<1.2?0:1,grip:true}', from: 1.6, length: 1.6, frames: 16, angle: 12, distance: 4.4, height: 1.0, pitch: 6 },
-  hang: { at: 'climb-wall', drive: '{moveY:1,grip:true}', from: 5.6, length: 3.6, frames: 16, angle: 75, distance: 5, height: 1.0, pitch: -4 },
+  hang: { at: 'climb-wall', drive: '{moveY:t<7.2?1:-1,grip:true}', from: 6.5, length: 4, frames: 16, angle: 75, distance: 5, height: 1.0, pitch: -4 },
   limb: { at: 'limb', drive: '{moveY:1,grip:true,jump:t>.3&&t<.6}', from: 1, length: 4, frames: 16, angle: 50, distance: 5, height: 0.9 },
   fall: { at: 'drop-20', drive: '{moveY:t<.8?1:0}', from: 0.8, length: 3.6, frames: 16, ...side, distance: 6.5 },
   stairs: { at: 'stairs', drive: '{moveY:1}', from: 1, length: 1.4, frames: 16, ...side },

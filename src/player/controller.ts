@@ -1044,6 +1044,7 @@ export class PlayerController {
     v1.copy(v0).addScaledVector(v3, 0.42); v1.y += 1.2;
     if (!this.world.raycast(v1, DOWN, 1.9, rayHit) || rayHit.normal.y < 0.6) return false;
     v2.copy(rayHit.point);
+    if (v2.y > v0.y + 0.45) return false; // the top of something else, above the edge in hand
     if (this.world.raycast(v1.copy(v2).addScaledVector(WORLD_UP, 0.2), WORLD_UP, 0.9, rayHit2)) return false;
     const height = v2.y - this.position.y;
     this.facing.copy(v3);
@@ -1405,6 +1406,8 @@ export class PlayerController {
     this.centreOf(v0).addScaledVector(up, 0.62);
     v1.copy(v0).addScaledVector(v3, -(this.params.standoff + 0.3)); v1.y += 0.45;
     if (!this.world.raycast(v1, DOWN, 0.75, rayHit) || rayHit.normal.y < 0.8 || rayHit.frame !== this.frame) return false;
+    // Rock overhead, in front of the wall: this is the corner under a roof, not a top.
+    if (this.world.raycast(v0, WORLD_UP, Math.max(0, rayHit.point.y - v0.y) + 0.9, rayHit2)) return false;
     // The wall must really end here: nothing in front of the head.
     v2.copy(v0); v2.y = rayHit.point.y + 0.22;
     if (this.world.raycast(v2, v4.copy(v3).multiplyScalar(-1), 0.8, rayHit2)) return false;

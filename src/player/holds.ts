@@ -27,6 +27,8 @@ const CHAINS = [
 const HELD_BONE = [B.handL, B.handR, B.toeL, B.toeR] as const;
 
 const ARM = UPPER_ARM + FOREARM, LEG = THIGH + SHIN;
+/** Room a knee keeps from the rock: its own thickness and a little. */
+const KNEE_ROOM = 0.085;
 /** The shoulder follows the hand by this much before the arm is straight. */
 const SHOULDER_GIVE = 0.06;
 /** Where a limb begins to hold the body back, and where it does so completely. */
@@ -74,6 +76,8 @@ export class HeldLimb {
   readonly worldPosition = new Vector3(); readonly worldRotation = new Quaternion(); readonly worldNormal = new Vector3(0, 1, 0);
   /** 0 = follows the pose, 1 = follows the hold. */
   weight = 0; heel = 0.5; retargets = 0;
+  /** 0 = the knee points forward and out, 1 = straight out to the side, because the rock is in the way. */
+  aside = 0;
 }
 
 const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3();
@@ -98,6 +102,8 @@ export class HoldPlanner {
   readonly wishes = [new Wish(), new Wish(), new Wish(), new Wish()] as const;
   /** How far the drawn body stands away from the simulated one because its limbs hold it there. */
   readonly lag = new Vector3();
+  /** Metres by which the hips are too close to the rock for the knees to fit in between. */
+  crowded = 0; private crowding = 0;
   /** 0..1: the limbs cannot keep up, so the body has to wait. */
   strain = 0;
   /** Gravity's opposite as the climber feels it; footholds that face it are better. */
@@ -106,7 +112,7 @@ export class HoldPlanner {
   private readonly candidates: Candidate[] = Array.from({ length: 14 }, () => ({ score: 0, point: new Vector3(), normal: new Vector3(), frame: null, material: 'stone' as SurfaceMaterial }));
   /** What is left of an offset that is dying away: the body will drift by about this much on its own. */
   readonly drift = new Vector3();
-  private readonly velocity = new Vector3();
+  private readonly velocity = new Vector3(); private elapsed = 0;
 
   constructor(readonly rig: Rig, readonly world: PhysicsWorld, readonly matrixOf: (frame: MovingFrame) => Matrix4, readonly minimumGrip: number) {}
 
@@ -119,7 +125,7 @@ export class HoldPlanner {
    * back; `beat`: limbs whose turn it is; `sudden`: a leap or a catch, where both hands may fly at once.
    */
   update(dt: number, velocity: Vector3, support: MovingFrame | null, lagLimit: number, beat: number, sudden: boolean): void {
-    this.velocity.copy(velocity);
+    this.velocity.copy(velocity); this.elapsed = dt; this.crowded = this.crowding; this.crowding = 0;
     toSimulation.identity(); if (support) toSimulation.copy(inverse.copy(this.matrixOf(support)).invert()).premultiply(support.matrix);
     for (const limb of this.limbs) { limb.wait = Math.max(0, limb.wait - dt); limb.held += dt; if (limb.state !== Hold.Free) this.locate(limb); }
     this.holdBack(dt, lagLimit);
@@ -435,9 +441,27 @@ export class HoldPlanner {
     limb.worldPosition.addScaledVector(v1.copy(probe.normal).transformDirection(inverse.copy(toSimulation).invert()), clearance - probe.distance);
   }
 
+  /**
+   * Knees point where a hip lets them: forward and out as seen from the pelvis, never behind it. Close to the rock there is no room
+   * in front, so the hip opens and the knee goes out to the side, only as far as it must.
+   */
+  private aimKnee(limb: HeldLimb, hip: Vector3, ankle: Vector3, sign: number, pole: Vector3): void {
+    const pelvis = this.rig.rotation[B.hips]!, leg = v1.copy(ankle).sub(hip), length = Math.min(leg.length(), LEG * 0.99); leg.normalize();
+    const along = (THIGH * THIGH - SHIN * SHIN + length * length) / (2 * length), out = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
+    let ahead = 0, beside = 0;
+    for (const side of [0, 1]) {
+      this.kneePole(pelvis, sign, side, pole); v2.copy(pole).addScaledVector(leg, -pole.dot(leg)).normalize().multiplyScalar(out).addScaledVector(leg, along).add(hip).applyMatrix4(toSimulation);
+      const room = this.world.closestSurface(v2, 0.3, probe) ? probe.distance : 0.3; if (side) beside = room; else ahead = room;
+    }
+    const wanted = ahead >= KNEE_ROOM ? 0 : beside <= ahead ? 0 : saturate((KNEE_ROOM - ahead) / (beside - ahead));
+    this.crowding = Math.max(this.crowding, KNEE_ROOM - Math.max(ahead, beside));
+    limb.aside = lerp(limb.aside, wanted, approach(14, this.elapsed)); this.kneePole(pelvis, sign, limb.aside, pole);
+  }
+  private kneePole(pelvis: Quaternion, sign: number, aside: number, pole: Vector3): void { pole.set(sign * lerp(0.5, 1, aside), lerp(0.3, 0.45, aside), lerp(0.85, 0.06, aside)).applyQuaternion(pelvis); }
+
   /** Two-bone IK to the exact transform of the hold. Call after free limbs have been posed. */
   solve(i: LimbIndex, pose: Pose): void {
-    const limb = this.limbs[i], rig = this.rig, chain = CHAINS[i], { pole } = this.wishes[i]; if (limb.weight <= 0) return;
+    const limb = this.limbs[i], rig = this.rig, chain = CHAINS[i], { pole } = this.wishes[i]; if (limb.weight <= 0) { limb.aside = 0; return; }
     if (i < 2) {
       const shoulder = rig.position[chain.root]!, target = limb.worldPosition, distance = target.distanceTo(shoulder), missing = distance - ARM * 0.93;
       if (missing > 0) shoulder.addScaledVector(v0.copy(target).sub(shoulder).divideScalar(distance), Math.min(SHOULDER_GIVE + 0.004, missing * 0.75 + Math.max(0, missing * 0.25 - ARM * 0.0165)));
@@ -451,7 +475,7 @@ export class HoldPlanner {
       rig.solveBelow(pose, chain.end);
       return;
     }
-    const heel = limb.heel; this.ankle(limb.worldPosition, limb.worldRotation, heel, v0); q2.copy(q1);
+    const heel = limb.heel; this.ankle(limb.worldPosition, limb.worldRotation, heel, v0); q2.copy(q1); this.aimKnee(limb, rig.position[chain.root]!, v0, i === FOOT_L ? 1 : -1, pole);
     solveTwoBone(rig, chain.root, chain.middle, chain.end, THIGH, SHIN, v0, pole, false, 0.99);
     if (limb.state === Hold.Planted) rig.position[chain.end]!.copy(v0);
     rig.rotation[chain.end]!.copy(q2); rig.position[chain.fingers]!.copy(BALL_OFFSET).applyQuaternion(q2).add(rig.position[chain.end]!); rig.rotation[chain.fingers]!.copy(limb.worldRotation);

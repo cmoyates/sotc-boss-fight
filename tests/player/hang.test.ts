@@ -35,6 +35,15 @@ describe('getting round a lip', () => {
     r.run(0.3, press({ grip: true })); r.run(7, forward, 0, () => { highest = Math.max(highest, r.player.position.y); });
     expect(highest).toBeGreaterThan(14.5);
   });
+  test('a wall that ends under a broad roof is not topped through the roof', () => {
+    const r = new Rehearsal(); r.world.add(new (r.colliderClass)(box(8, 9, 2, 0, 4.5, -3), { material: 'moss', grip: 1 })); r.world.add(new (r.colliderClass)(box(8, 1, 5, 0, 9.5, -1.5), { material: 'root', grip: 0.6 }));
+    r.player.teleport(new Vector3(0, 0, -0.6), 0); let highest = 0, inside = 0;
+    r.run(12, forward, 0, () => {
+      const { x, y, z } = r.player.position; highest = Math.max(highest, y);
+      for (const above of [0.2, 0.9, 1.5]) if (Math.abs(x) < 3.9 && y + above > 9.1 && y + above < 9.9 && z > -3.9 && z < 0.9) inside++;
+    });
+    expect(highest).toBeGreaterThan(6.5); expect(inside).toBe(0);
+  });
   test('pulling outward by hand still works', () => {
     const r = ringed(1.8, 0.5); r.player.teleport(new Vector3(0, 12.1, 2.1), Math.PI); r.run(0.2, press({ grip: true }));
     expect(r.player.mode).toBe('hang'); const start = r.player.anchorLocal.z;

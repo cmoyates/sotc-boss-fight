@@ -730,11 +730,11 @@ export class PlayerAnimator {
     for (const above of [0.42, -0.04]) {
       a1.set(0, above, 0).applyQuaternion(this.bodyRotation).add(this.centre).applyMatrix4(toSimulation);
       let error = 0.35;
-      if (this.world.closestSurface(a1, 1, hit)) error = (Math.abs(hit.distance) - (above > 0 ? 0.27 : 0.26)) * smoothstep(-0.2, 0.5, -a2.copy(hit.normal).dot(a3.copy(facing).transformDirection(toSimulation)));
+      if (this.world.closestSurface(a1, 1, hit)) error = (Math.abs(hit.distance) - (above > 0 ? 0.27 : 0.29)) * smoothstep(-0.2, 0.5, -a2.copy(hit.normal).dot(a3.copy(facing).transformDirection(toSimulation)));
       if (above > 0) chest = clamp(error, -0.22, 0.42); else hips = clamp(error, -0.22, 0.42);
     }
     if (fresh) { this.rockTilt.reset(0); this.rockShift.reset(0); }
-    this.rockTilt.step(clamp((chest - hips) * 1.9, -0.55, 0.75), 1.3, 1, dt); this.rockShift.step(clamp(hips, -0.15, 0.3), 1.3, 1, dt);
+    this.rockTilt.step(clamp((chest - hips) * 1.9, -0.55, 0.75), 1.3, 1, dt); this.rockShift.step(clamp(hips - this.planner.crowded * 1.2, -0.24, 0.3), 1.3, 1, dt);
     this.centre.addScaledVector(facing, this.rockShift.value); this.bodyRotation.multiply(q1.setFromAxisAngle(AXIS_X, this.rockTilt.value));
   }
   /**
@@ -1189,7 +1189,6 @@ export class PlayerAnimator {
       foot.home.copy(rig.position[LEG[s]!.thigh]!).addScaledVector(up, -0.56).addScaledVector(across, sign * 0.085);
       foot.lead.copy(direction).multiplyScalar(0.21); foot.normal.copy(normal); foot.outward.copy(across).multiplyScalar(sign);
       foot.ahead.copy(up).multiplyScalar(0.86).addScaledVector(across, sign * 0.32);
-      foot.pole.copy(normal).multiplyScalar(0.75).addScaledVector(across, sign * 0.85).addScaledVector(up, 0.35);
     }
     this.hold(dt, c.climbVelocity, 0.26, this.beat(), this.flung());
   }
@@ -1234,7 +1233,6 @@ export class PlayerAnimator {
       foot.active = c.ledge; if (!c.ledge) continue;
       foot.home.copy(rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, s ? -0.62 : -0.5).addScaledVector(across, sign * 0.06); foot.lead.copy(direction).multiplyScalar(0.12);
       foot.normal.copy(normal); foot.outward.copy(across).multiplyScalar(sign); foot.ahead.copy(WORLD_UP).addScaledVector(across, sign * 0.25);
-      foot.pole.copy(normal).multiplyScalar(0.8).addScaledVector(across, sign * 0.6).addScaledVector(WORLD_UP, 0.4);
     }
     this.hold(dt, c.climbVelocity, 0.3, this.beat(), this.flung());
   }
@@ -1249,7 +1247,6 @@ export class PlayerAnimator {
       const sign = s ? -1 : 1, hand = this.planner.wishes[s], foot = this.planner.wishes[(2 + s) as LimbIndex];
       hand.outward.copy(across).multiplyScalar(sign); foot.outward.copy(hand.outward);
       foot.active = t < 0.75; foot.seek = false; foot.normal.copy(this.renderFacing).multiplyScalar(-1); foot.home.copy(this.planner.limbs[(2 + s) as LimbIndex].worldPosition);
-      foot.pole.copy(foot.normal).multiplyScalar(0.8).addScaledVector(across, sign * 0.7).addScaledVector(WORLD_UP, 0.4);
       if (lip) {
         hand.active = true; hand.seek = s === 0 || t > 0.45; hand.normal.copy(c.ledgeWall); hand.ahead.copy(this.renderUp);
         hand.home.copy(edge).addScaledVector(across, sign * (s === 0 ? 0.1 : 0.2)).addScaledVector(this.renderUp, s === 0 ? 0.1 : -0.04);
@@ -1278,7 +1275,6 @@ export class PlayerAnimator {
         foot.home.copy(this.centre).addScaledVector(this.renderUp, flat > 0.5 ? -0.6 : -0.5).addScaledVector(across, sign * 0.19).addScaledVector(this.renderFacing, flat > 0.5 ? (s ? -0.16 : 0.12) : 0.2);
         foot.normal.copy(axis); foot.ahead.copy(WORLD_UP); flatten(foot.ahead, axis); if (flat > 0.5 || foot.ahead.lengthSq() < 0.1) foot.ahead.copy(this.renderFacing); foot.ahead.normalize().addScaledVector(across, sign * 0.3);
       }
-      foot.pole.copy(this.renderFacing).multiplyScalar(0.3).addScaledVector(across, sign * 0.7).addScaledVector(axis, 0.3).addScaledVector(this.renderUp, 0.6);
     }
     this.hold(dt, a6b.set(0, 0, 0), 0.2, 0, false);
     // --- hands on the key: hook through the ring, shaft towards the chest
