@@ -492,12 +492,12 @@
         "arch_giant": {
           "dimensions": [
             21.09,
-            27.57,
+            27.67,
             4.83
           ],
           "min": [
             -10.54,
-            -1.53,
+            -1.63,
             -2.42
           ],
           "max": [
@@ -505,7 +505,7 @@
             26.04,
             2.41
           ],
-          "triangles": 106984,
+          "triangles": 109024,
           "placement": "Pass along Z under fallen slab on +X."
         },
         "amphitheatre_terrace": {
@@ -734,21 +734,21 @@
       "parts": {
         "dead_hand": {
           "dimensions": [
-            14.6,
-            15.8,
-            15.24
+            14.64,
+            15.82,
+            15.22
           ],
           "min": [
-            -8.41,
-            -5.51,
-            -7.64
+            -8.45,
+            -5.54,
+            -7.66
           ],
           "max": [
-            6.2,
-            10.29,
-            7.6
+            6.19,
+            10.28,
+            7.56
           ],
-          "triangles": 186812,
+          "triangles": 184548,
           "placement": "Origin on hollow floor. Open view -Z. Fingers +Z, thumb -X."
         }
       }
@@ -759,20 +759,20 @@
         "dead_face": {
           "dimensions": [
             9.14,
-            8.01,
-            8.97
+            7.94,
+            8.75
           ],
           "min": [
             -4.59,
-            -4.9,
+            -4.82,
             -5.13
           ],
           "max": [
             4.56,
             3.12,
-            3.84
+            3.63
           ],
-          "triangles": 117004,
+          "triangles": 114896,
           "placement": "At water level facing +Z and sky."
         }
       }
