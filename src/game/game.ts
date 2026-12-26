@@ -19,6 +19,7 @@ import { WorldEffects } from './effects';
 import { Encounter, type Places } from './encounter';
 import { remember } from './memory';
 import { PracticeStay } from './practice';
+import { AdaptiveResolution } from './resolution';
 import { Ruin } from './ruin';
 
 export const FIXED_STEP = 1 / 120;
@@ -50,6 +51,7 @@ export class Game {
   timeScale = 1; autopilot: ((frame: InputFrame, dt: number) => void) | null = null; freeCamera: PerspectiveCamera | null = null;
   time = 0; paused = false; stepSeconds = 0;
   private accumulator = 0;
+  private readonly resolution = new AdaptiveResolution();
   private readonly frameInput = createEmptyInputFrame(); private readonly lookInput = createEmptyInputFrame();
   private readonly audioState: AudioState;
 
@@ -107,7 +109,7 @@ export class Game {
   private applySettings(): void {
     const { quality, filmGrain, masterVolume, musicVolume, effectsVolume, renderScale } = this.settings.get(), { settings } = this.stage.pipeline;
     const scale: Record<QualityPreset, number> = { high: 1, medium: 0.8, low: 0.62 };
-    settings.renderScale = renderScale * scale[quality]; settings.volumetrics = quality !== 'low'; settings.occlusion = quality !== 'low'; settings.reflections = quality !== 'low'; settings.grain = filmGrain === 'off' ? 0 : 1;
+    settings.renderScale = renderScale * scale[quality] * this.resolution.scale; settings.volumetrics = quality !== 'low'; settings.occlusion = quality !== 'low'; settings.reflections = quality !== 'low'; settings.grain = filmGrain === 'off' ? 0 : 1;
     this.audio.setVolumes({ master: masterVolume, music: musicVolume, effects: effectsVolume });
     this.resize();
   }
@@ -133,6 +135,7 @@ export class Game {
   frame(realDelta: number): void {
     const dt = this.paused ? 0 : Math.min(0.1, realDelta) * this.timeScale;
     if (this.paused) for (const action of this.input.pollMenuNav(realDelta)) this.menu.handleNav(action);
+    if (!this.options.capture && this.resolution.update(realDelta)) this.applySettings();
     const started = performance.now();
     this.accumulator += dt;
     let steps = 0;

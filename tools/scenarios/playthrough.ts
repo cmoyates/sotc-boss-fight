@@ -49,8 +49,9 @@ export default async ({ page, shot, out }: CaptureContext) => {
       if (stay.name === 'tongue') {
         // Walk to the open hand, stand still in the palm while it lifts, then take hold.
         if (target.length() < 2) { input.grip = true; return; }
-        foot.setFromMatrixPosition(creature.view.boneMatrix('handR')); before.setFromMatrixPosition(creature.view.boneMatrix('fingerB1R')); foot.lerp(before, 0.6);
-        const flat = Math.hypot(foot.x - p.x, foot.z - p.z), inHand = /^(hand|finger|thumb).*R$/.test(support?.id ?? '');
+        const palm = creature.view.boneMatrix('handR'); foot.set(0, -4.9, 3.75).applyMatrix4(palm); before.set(-9, -4.9, 3.75).applyMatrix4(palm);
+        const inHand = /^(hand|finger|thumb).*R$/.test(support?.id ?? ''), flat = Math.hypot(foot.x - p.x, foot.z - p.z);
+        if (!inHand && flat > 7.5) { const away = walkTo(before, 12); if (away > 1.5) { progress(away, dt); return; } }
         if (inHand && flat < 1.6) return;
         walkTo(foot, 12); input.moveY = flat < 3 ? 0.5 : 1; input.jump = !inHand && bot.stuck > 0 && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
       }
