@@ -39,14 +39,14 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   vec3 base = vec3(xz.x, level - 0.03, xz.y); vec3 toEye = normalize(uCameraPosition - base); vec3 tangent = normalize(vec3(dir.x * sin(s), cos(s), dir.y * sin(s))); vec3 sideways = normalize(mix(vec3(across.x, 0.0, across.y), normalize(cross(tangent, toEye)), uLevel.x > 0.0 ? 0.85 : 0.45));
   p = base + vec3(dir.x * run, rise, dir.y * run) + sideways * side * width * profile; vec3 blade = normalize(cross(sideways, tangent)); if (dot(blade, toEye) < 0.0) blade = -blade; blade = normalize(blade + sideways * side * 0.55);
   n = normalize(mix(blade, vec3(0.0, 1.0, 0.0), uLevel.x > 40.0 ? 0.72 : 0.42));
-  vec3 c = meadowColor(xz, cover); vec3 root = c * vec3(0.42, 0.55, 0.38), tip = c * mix(vec3(1.05, 1.02, 0.90), vec3(1.30, 1.20, 1.00), q.x); vColor = mix(root, tip, smoothstep(0.0, 0.75, t)) * (0.80 + 0.40 * r2); if (seed_) vColor = mix(vColor, vec3(0.43, 0.345, 0.205), smoothstep(0.6, 0.8, t));
+  vec3 c = meadowColor(xz, cover); vec3 root = c * vec3(0.42, 0.55, 0.38), tip = c * mix(vec3(0.92, 0.94, 0.90), vec3(1.14, 1.08, 1.00), q.x); vColor = mix(root, tip, smoothstep(0.0, 0.75, t)) * (0.80 + 0.40 * r2); if (seed_) vColor = mix(vColor, vec3(0.43, 0.345, 0.205), smoothstep(0.6, 0.8, t));
   vColor *= 1.0 - 0.28 * pressed.a; vUv = vec2(side, t); vSurface = vec4(mix(0.20 + 0.25 * (1.0 - cover), 1.0, pow(t, 0.8)), 0.5, g, flat_);
 }
 `;
 
 const SURFACE = /* glsl */ `
 void surface(inout Surface s, vec3 world, vec3 view) {
-  s.albedo = vColor; s.roughness = 0.58; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(1.55, 1.45, 0.72); s.sheen = 0.35 + 0.35 * vSurface.b; s.wrap = 0.35;
+  s.albedo = vColor; s.roughness = 0.58; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(0.98, 0.96, 0.62); s.sheen = 0.35 + 0.35 * vSurface.b; s.wrap = 0.35;
   s.albedo *= 1.0 + 0.10 * abs(vUv.x);
 }
 `;

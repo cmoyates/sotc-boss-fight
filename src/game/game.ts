@@ -1,6 +1,7 @@
 import { Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { createAudioEngine } from '../audio';
 import { createCameraRig, type TollCameraRig } from '../camera';
-import type { AudioEngine, AudioState, InputFrame } from '../contracts';
+import type { AudioState, InputFrame } from '../contracts';
 import { createEventBus } from '../core/events';
 import { windState } from '../core/wind';
 import { createCreature, type Creature } from '../creature';
@@ -38,7 +39,7 @@ export class Game {
   readonly particles: Particles;
   readonly motes;
   readonly encounter: Encounter;
-  audio: AudioEngine | null = null;
+  readonly audio = createAudioEngine(this.events);
   /** Development hooks: slow motion, scripted input, a camera the rig does not own. */
   timeScale = 1; autopilot: ((frame: InputFrame, dt: number) => void) | null = null; freeCamera: PerspectiveCamera | null = null;
   time = 0; paused = false; stepSeconds = 0;
@@ -72,7 +73,11 @@ export class Game {
       stage: 'arrival', wind: 1, grassNearby: 0, waterNearby: 0, world: physics, paused: false,
     };
     addEventListener('resize', () => this.resize()); this.resize();
+    // Browsers allow sound only after a gesture. Every gesture asks again, which also recovers from a suspended context.
+    if (!options.capture) for (const gesture of ['pointerdown', 'keydown', 'touchend']) addEventListener(gesture, () => this.wakeAudio());
   }
+  private audioAsked = false;
+  private wakeAudio(): void { this.audioAsked = true; void this.audio.unlock().catch((error: unknown) => console.warn('sound is unavailable', error)); }
 
   async load(): Promise<void> { await Promise.all([this.stage.load(), this.creatureVisual.load(), this.playerVisual.load()]); }
 
@@ -92,7 +97,7 @@ export class Game {
     const { quality, filmGrain, masterVolume, musicVolume, effectsVolume, renderScale } = this.settings.get(), { settings } = this.stage.pipeline;
     const scale: Record<QualityPreset, number> = { high: 1, medium: 0.8, low: 0.62 };
     settings.renderScale = renderScale * scale[quality]; settings.volumetrics = quality !== 'low'; settings.occlusion = quality !== 'low'; settings.reflections = quality !== 'low'; settings.grain = filmGrain === 'off' ? 0 : 1;
-    this.audio?.setVolumes({ master: masterVolume, music: musicVolume, effects: effectsVolume });
+    this.audio.setVolumes({ master: masterVolume, music: musicVolume, effects: effectsVolume });
     this.resize();
   }
   resize(): void {
@@ -122,6 +127,7 @@ export class Game {
     while (this.accumulator >= FIXED_STEP && steps < MAX_STEPS) { this.step(FIXED_STEP); this.accumulator -= FIXED_STEP; steps++; }
     if (steps === MAX_STEPS) this.accumulator = 0;
     this.stepSeconds = (performance.now() - started) / 1000;
+    const { jump, grip, slide, interact } = this.frameInput; if (!this.options.capture && !this.audioAsked && (jump || grip || slide || interact)) this.wakeAudio();
     const alpha = this.accumulator / FIXED_STEP;
     this.creature.render(alpha, dt); this.player.render(alpha, dt);
     const { lookX, lookY } = this.lookInput; Object.assign(this.lookInput, this.frameInput); this.lookInput.lookX = lookX; this.lookInput.lookY = lookY;
@@ -140,7 +146,6 @@ export class Game {
   }
 
   private updateAudio(dt: number, camera: PerspectiveCamera): void {
-    if (!this.audio) return;
     const state = this.audioState, { physics } = this.stage, position = camera.position;
     state.dt = dt; state.time = this.time; state.stage = this.encounter.stage; state.wind = Math.min(1, windState.strength); state.paused = this.paused;
     state.listenerPosition.copy(position); camera.getWorldDirection(state.listenerForward); state.listenerUp.setFromMatrixColumn(camera.matrixWorld, 1);

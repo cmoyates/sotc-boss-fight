@@ -42,8 +42,9 @@ export class Arm {
     const slack = side === 'L' && drawn.shoulder && !drawn.crown;
     const affected = brain.side === side && !slack;
     const brace = !slack && ((drawn.knee && side === 'L') || gait.recovery > 1.1 || knee > 0.15);
-    const carried = affected && (mood === 'inspect' || (mood === 'shake' && /arm|hand|finger|thumb/i.test(brain.location)));
-    const elevation = this.elevation.update(carried ? 0.32 * brain.action : 0, dt, 4, 0.95, 1.8);
+    const carried = affected && mood === 'inspect';
+    const gather = (affected || mood === 'shake') ? brain.windup : 0;
+    const elevation = this.elevation.update(carried ? 0.32 * brain.action : 0.22 * gather, dt, 4, 0.95, 1.8);
     const droop = this.droop.update(slack ? 0.32 : brace ? 0.18 * smooth(knee * 3) : 0, dt, 4);
     this.clavicle.pose(impact * 0.034, -sign * shake * 0.11,
       sign * (breath * 0.035 + elevation - droop));
@@ -75,6 +76,9 @@ export class Arm {
       goal.y += slack ? 14.08 : 12.37;
       curl = slack ? 0.09 : 0.51;
     } else this.planted = false;
+    // Pull outward and back before the strike. The hand only moves inward on release.
+    goal.addScaledVector(lateral, sign * 3.4 * gather).addScaledVector(forward, -3.5 * gather);
+    goal.y += 3.5 * gather;
     if (mood === 'drink' && side === 'R') {
       const scoop = smooth((elapsed - 6) / 5) * (1 - smooth((elapsed - 14) / 5));
       action.copy(centre).addScaledVector(forward, 23).addScaledVector(lateral, -9);
@@ -97,15 +101,16 @@ export class Arm {
       goal.lerp(action, focus);
       pitch = -2.03 * focus;
       curl = 0.06;
-    } else if ((mood === 'reach' || mood === 'brush') && (affected || (drawn.shoulder && side === 'R'))) {
+    } else if ((mood === 'reach' || mood === 'brush') && (affected || (drawn.shoulder && side === 'R' && !brain.location.endsWith('R')))) {
       action.copy(brain.target).addScaledVector(lateral, sign * (3 + 4 * (1 - smooth((elapsed - 3) / 2))));
       action.y += mood === 'reach' ? -3 : 6;
+      if (mood === 'brush') action.addScaledVector(forward, 5);
       if (mood === 'reach') action.addScaledVector(forward, -5);
       goal.lerp(action, focus);
       pitch = (mood === 'reach' ? 1.9 : 0.25) * focus;
       curl = 0.2 + 0.68 * smooth((elapsed - 4) / 1.4);
     } else if (mood === 'shake') {
-      goal.addScaledVector(lateral, sign * 8 * focus).addScaledVector(forward, 7 * shake);
+      goal.addScaledVector(lateral, sign * 8 * focus).addScaledVector(forward, 14 * shake);
       goal.y += 8 * focus;
     }
     if (cradle > 0) {
@@ -125,10 +130,13 @@ export class Arm {
       this.wrist.copy(goal);
       this.started = true;
     }
-    const stiffness = slack ? 2.35 : mood === 'shake' ? 6.4 : 4.25;
+    const burst = mood === 'shake' && elapsed >= brain.anticipation && elapsed < brain.anticipation + 1.48;
+    const stiffness = slack ? 2.35 : burst ? 8.5 : 4.25;
     force.subVectors(goal, this.wrist).multiplyScalar(stiffness ** 2)
-      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, mood === 'shake' ? 34 : 15);
-    this.velocity.addScaledVector(force, dt).clampLength(0, mood === 'shake' ? 14 : 10.6);
+      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 59 : 15);
+    // Brake back to walking speed instead of snapping to a lower cap at burst end.
+    const limit = burst ? 15 : Math.max(10.6, this.velocity.length() - 15 * dt);
+    this.velocity.addScaledVector(force, dt).clampLength(0, limit);
     this.wrist.addScaledVector(this.velocity, dt);
     pole.copy(lateral).multiplyScalar(sign * 0.96).addScaledVector(forward, -1);
     pole.y = -0.6;

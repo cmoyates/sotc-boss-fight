@@ -50,7 +50,7 @@ export class Secondary {
 
   constructor(readonly rig: Rig, readonly brain: Brain) {}
 
-  head(dt: number, bow: number, impact: number) {
+  head(dt: number, bow: number, impact: number, recoil: number) {
     const { view, gait, time, death } = this.brain;
     const bones = this.rig.bones;
     delta.subVectors(view.gazeTarget, bones.chest.position);
@@ -60,14 +60,14 @@ export class Secondary {
     const lateral = this.turn.update(yaw * (1 - death), dt, 3.3, 0.94, 1.9);
     const down = this.nod.update(clamp(desiredPitch - bow - 0.14, -0.78, 0.83) * (1 - death)
       + death * 0.34, dt, 3.9, 0.89, 1.9);
-    bones.neck1.pose(down * 0.28, lateral * 0.29, 0.016 * impact);
+    bones.neck1.pose(down * 0.28 - recoil * 0.054, lateral * 0.29, 0.016 * impact);
     bones.neck2.pose(down * 0.32, lateral * 0.32, -0.03 * lateral);
-    bones.head.pose(down * 0.4 + impact * 0.025, lateral * 0.39, lateral * 0.09);
+    bones.head.pose(down * 0.4 + impact * 0.025 - recoil * 0.095, lateral * 0.39, lateral * 0.09);
     view.headPosition.copy(bones.head.position);
     this.blink -= dt;
     if (this.blink < -0.48) this.blink = 6.5 + 4 * Math.abs(Math.sin(time));
     const interest = Math.max(view.awareness, view.mood === 'curious' || view.mood === 'inspect' ? 1 : 0);
-    this.eyes.openness = clamp(this.lids.update((0.32 + interest * 0.68) * (1 - death) *
+    this.eyes.openness = clamp(this.lids.update((0.32 + interest * 0.68) * (1 - death) * (1 - clamp(recoil * 0.52)) *
       smooth(Math.abs(this.blink + 0.22) / 0.23), dt, 15));
     this.eyes.aperture = 1 - interest * 0.63;
     inverse.copy(bones.head.rotation).invert();

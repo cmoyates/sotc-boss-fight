@@ -7,6 +7,7 @@ import { globals } from '../render/globals';
 import { rememberMotion, uPreviousWindTime } from '../render/materials';
 import { Pipeline } from '../render/pipeline';
 import { Disturbance } from './disturbance';
+import { Foliage } from './foliage';
 import { Grass } from './grass';
 import { Props, type PropPlacement } from './props';
 import { TerrainView, type TerrainFields } from './terrain';
@@ -41,7 +42,10 @@ export class Stage {
     this.pipeline.afterReflection = () => { this.grass.object.visible = true; };
   }
 
-  async load(): Promise<void> { await this.props.load('/assets/', this.data.placements, this.physics, this.pipeline.shadows); }
+  async load(): Promise<void> {
+    const [foliage] = await Promise.all([Foliage.load(this.data.placements, this.pipeline.shadows), this.props.load('/assets/', this.data.placements, this.physics, this.pipeline.shadows)]);
+    this.pipeline.scene.add(foliage.object);
+  }
 
   render(camera: PerspectiveCamera, dt: number): void {
     camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); camera.updateProjectionMatrix();

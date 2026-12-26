@@ -37,7 +37,20 @@ Catmull–Rom spline with a 7.5 m radius to allow for turning feet.
   and the ramp shaft extending 28 m along local +X from its foot. Validate these
   against final sculpt bounds. The placement tests check anchors and intended
   seats. The two distant kneelers have no collision.
-- The prescribed gate centre projects about 3.2° east from spawn, while the moon
-  centre projects 12° east. Both authored directions are preserved. The five
-  specified remains have a kneeler each. A sixth kneeler faces the island bell.
+- The spawn skyline test uses the renderer moon at 4° east and 13° up.
+  The five specified remains have a kneeler each. A sixth kneeler faces the island bell.
 
+## Renderer checks
+
+`progress/terrain-places.png` shows the real spawn, road and lake cameras from
+`tools/scenarios/places.ts`. For Linux software WebGL the local capture harness
+used system Chromium with SwiftShader and advanced one frame per view.
+The red capsule is the current player proxy.
+
+`progress/terrain-strata.png` compares the original ranges after the hand turn.
+The top row uses the production terrain shader. The bottom row holds the strata
+lookup at 0.5 in the browser and uses the updated wear mask. Terrain heights,
+camera and lighting match. Compare the right ridge. The bands vanish without
+the repeating elevation lookup in `src/world/terrain.ts` lines 39–40.
+At a fixed horizontal position the texture repeats every 1 / 0.031 ≈ 32 m
+vertically. Fade the strata contrast with distance or restrict it to core rock.

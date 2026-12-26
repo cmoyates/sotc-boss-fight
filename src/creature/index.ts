@@ -15,7 +15,7 @@ export interface CreatureOptions {
   events: EventBus;
   scene: Object3D;
   circuit?: number[][];
-  obstacles?: Obstacle[];
+  obstacles?: (Obstacle | { x: number; z: number; r: number })[];
   player: () => PlayerView;
 }
 
@@ -34,10 +34,15 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
   };
   if (!circuit.length) circuit = circuitDefault;
   const [x, z] = circuit[0], next = circuit[1] ?? circuit[0];
-  const gait = new Gait(world, events, obstacles, x, z, Math.atan2(next[0] - x, next[1] - z));
+  // The baked layout abbreviates radius to r. Normalise once before steering.
+  const circles = obstacles.map(item => 'radius' in item ? item : { x: item.x, z: item.z, radius: item.r });
+  const gait = new Gait(world, events, circles, x, z, Math.atan2(next[0] - x, next[1] - z));
   const senses = new Senses(view, world, events);
   const brain = new Brain(view, events, gait, senses, circuit);
   const body = new Body(rig, brain);
+  const releaseGripListener = events.on('player/gripLost', event => {
+    if (event.cause === 'thrown') brain.thrown();
+  });
   view.gazeTarget.copy(brain.attention);
   body.step(1 / 120);
   rig.advance(0);
@@ -69,7 +74,7 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     if (previous < 0.62 && brain.pull >= 0.62 && !view.drawn.crown && name !== 'tongue') {
       gait.push(gait.lateral.clone().multiplyScalar(name === 'shoulder' ? -1.95 : 1.95));
     }
-    body.flinches[name].target = brain.pull;
+    body.flinches[name].pull(brain.pull, brain.time);
     const bone = STAYS.find(stay => stay.name === name)?.bone ?? 'tongue';
     events.emit('creature/strain', { bone, amount: brain.pull });
   }
@@ -92,6 +97,7 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
     },
     render(alpha: number, _dt: number) { rig.render(alpha); },
     dispose() {
+      releaseGripListener();
       senses.dispose();
       scene.remove(rig.object);
       for (const joint of rig.ordered) {
