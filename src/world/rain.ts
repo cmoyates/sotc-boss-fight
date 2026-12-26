@@ -103,7 +103,7 @@ function streakTexture(): DataTexture {
     for (let along = 0; along < length; along++) for (let dx = -2; dx <= 2; dx++) { const px = Math.floor(x) + dx, k = along / length, index = ((Math.floor(y) + along) % height) * width + ((px + width) % width); data[index] = Math.max(data[index]!, strength * Math.exp(-(((px + 0.5 - x) / wide) ** 2)) * Math.min(1, 4 * k * (1 - k) * 1.5)); }
   }
   const texture = new DataTexture(Uint8Array.from(data, (value) => value * 255), width, height, RedFormat, UnsignedByteType);
-  texture.wrapS = texture.wrapT = RepeatWrapping; texture.magFilter = LinearFilter; texture.minFilter = LinearMipmapLinearFilter; texture.generateMipmaps = true; texture.anisotropy = 4; texture.needsUpdate = true;
+  texture.wrapS = texture.wrapT = RepeatWrapping; texture.magFilter = LinearFilter; texture.minFilter = LinearMipmapLinearFilter; texture.generateMipmaps = true; texture.needsUpdate = true;
   return texture;
 }
 

@@ -3,7 +3,7 @@ export const RAIN_RINGS = /* glsl */ `
 /** Slope of the surface. Each cell holds one drop with its own beat; the beat is counted in metres fallen, so it stops when the rain does. */
 vec2 rainRings(vec2 xz, float amount) {
   vec2 slope = vec2(0.0); float beat = uRainMotion.x * 0.16;
-  for (int layer = 0; layer < 3; layer++) { float size = 0.17 + 0.11 * float(layer); vec2 q = xz / size + float(layer) * 7.3, cell = floor(q); vec3 h = hash32(cell + float(layer) * 31.0); float t = beat * (0.8 + 0.4 * h.z) + h.z * 17.0, age = fract(t); vec2 place = hash22(cell + floor(t) * 3.7);
+  for (int layer = 0; layer < 2; layer++) { float size = 0.21 + 0.14 * float(layer); vec2 q = xz / size + float(layer) * 7.3, cell = floor(q); vec3 h = hash32(cell + float(layer) * 31.0); float t = beat * (0.8 + 0.4 * h.z) + h.z * 17.0, age = fract(t); vec2 place = hash22(cell + floor(t) * 3.7);
     if (h.x > amount * 1.15) continue; vec2 d = fract(q) - mix(vec2(0.36), vec2(0.64), place); float r = length(d), front = r - age * 0.36; slope += d / max(r, 0.02) * sin(front * 62.0) * exp(-front * front * 260.0) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.08, age); }
   return slope;
 }
@@ -19,7 +19,7 @@ const STANDING_AND_RUNNING = /* glsl */ `
     run = smoothstep(0.50, 0.74, a.b * 0.62 + b.b * 0.38) * reach * smoothstep(0.80, 0.60, geometric.y) * smoothstep(0.05, 0.4, uWeather.y); bend = (a.rg + b.rg - 1.0) * run; }
 `;
 const POOL = /* glsl */ `
-  if (pool * wet > 0.01) { float w = pool * wet; vec2 rings = eye < 26.0 ? rainRings(world.xz, uWeather.y) * (1.0 - smoothstep(16.0, 26.0, eye)) : vec2(0.0), breeze = (texture(uDetail, world.xz * 0.41 - vec2(0.64, 0.77) * uRainMotion.y * 0.05).rg - 0.5) * 0.10 * uRainMotion.z;
+  if (pool * wet > 0.01) { float w = pool * wet; vec2 rings = eye < 26.0 && uWeather.y > 0.01 ? rainRings(world.xz, uWeather.y) * (1.0 - smoothstep(16.0, 26.0, eye)) : vec2(0.0), breeze = (texture(uDetail, world.xz * 0.41 - vec2(0.64, 0.77) * uRainMotion.y * 0.05).rg - 0.5) * 0.10 * uRainMotion.z;
     s.albedo *= mix(1.0, 0.42, w); s.normal = normalize(mix(s.normal, normalize(vec3(-rings.x * 0.22 - breeze.x, 1.0, -rings.y * 0.22 - breeze.y)), w)); s.roughness = mix(s.roughness, 0.035 + 0.05 * uWeather.y, w); s.ao = mix(s.ao, 1.0, 0.7 * w); s.gloss = max(s.gloss, 0.70 * w); s.matte *= 1.0 - w; s.metallic *= 1.0 - w; s.translucency *= 1.0 - w; s.sheen *= 1.0 - w; }
 `;
 

@@ -22,7 +22,7 @@ void main() {
   float dither = ditherNoise(gl_FragCoord.xy), dither2 = fract(dither * 7.13 + 0.37); float result = 1.0;
   for (int scale = 0; scale < 2; scale++) {
     float radius = scale == 0 ? 0.55 + eye * 0.004 : 3.2 + eye * 0.012; vec2 uvRadius = uProjectionScale * radius / eye; uvRadius *= min(1.0, 0.22 / uvRadius.y); float sum = 0.0;
-    const int DIRECTIONS = 3; const int STEPS = 4;
+    const int DIRECTIONS = 3; const int STEPS = 3;
     for (int i = 0; i < DIRECTIONS; i++) { float a = (float(i) + dither) * PI / float(DIRECTIONS); vec2 dir = vec2(cos(a), sin(a)) * uvRadius; float best0 = 0.0, best1 = 0.0;
       for (int j = 0; j < STEPS; j++) { float t = (float(j) + dither2) / float(STEPS); t = t * t + 0.02;
         vec2 u0 = vUv + dir * t, u1 = vUv - dir * t; vec3 d0 = worldFromDepth(u0, textureLod(uDepth, u0, 0.0).r) - p, d1 = worldFromDepth(u1, textureLod(uDepth, u1, 0.0).r) - p; float l0 = length(d0), l1 = length(d1);
@@ -45,7 +45,7 @@ float henyey(float mu, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g
 void main() {
   float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); vec3 ray = p - uCameraPosition; float total = depth >= 1.0 ? 700.0 : length(ray); vec3 d = normalize(ray); float reach = min(total, 640.0);
   float mu = dot(d, uSunDirection); vec3 sun = uSunColor * (henyey(mu, 0.76) * 0.75 + henyey(mu, 0.15) * 0.45); vec3 ambient = airColor(normalize(vec3(d.x, 0.35, d.z)), 5.0) * 0.62;
-  const int STEPS = 36; float dither = ditherNoise(gl_FragCoord.xy); vec3 light = vec3(0.0); float transmittance = 1.0, previous = 0.0;
+  const int STEPS = 20; float dither = ditherNoise(gl_FragCoord.xy); vec3 light = vec3(0.0); float transmittance = 1.0, previous = 0.0;
   for (int i = 0; i < STEPS; i++) { float next = reach * pow((float(i) + 1.0) / float(STEPS), 1.9); float dt = next - previous; vec3 q = uCameraPosition + d * (previous + dt * dither); previous = next;
     float mist = textureLod(uNoise, vec3(q.xz * 0.006 - vec2(0.64, 0.77) * uTime * 0.012, q.y * 0.012), 0.0).r; float lake = exp(-max(q.y, 0.0) * 0.16) * smoothstep(150.0, 60.0, length((q.xz - vec2(-25.0, -15.0)) * vec2(0.8, 1.0)));
     float sigma = fogDensity(q) * (0.55 + 0.9 * mist) + uFog.w * lake * 0.0032 * smoothstep(0.35, 0.8, mist); vec3 uvz; int c = selectCascade(q, uvz); float shadow = c < 0 ? 1.0 : cascadeTap(c, uvz); shadow *= cloudShadow(q);
@@ -55,12 +55,12 @@ void main() {
 
 const COMPOSITE = /* glsl */ `${FULL_FRAGMENT}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uOcclusion; uniform sampler2D uVolume; uniform vec2 uHalfTexel; uniform sampler2D uStreaks;
-/** Rain too far away to be drops: three cylinders of streaks round the camera, hidden by whatever stands before them. */
+/** Rain too far away to be drops: two cylinders of streaks round the camera, hidden by whatever stands before them. */
 float rainCurtains(vec3 d, float eye) {
   float level = length(d.xz), sum = 0.0; if (level < 0.25) return 0.0; float azimuth = atan(d.z, d.x) / (2.0 * PI), lean = dot(vec2(-d.z, d.x) / level, vec2(0.64, 0.77)) * mix(0.32, 0.72, uRainMotion.w);
-  for (int i = 0; i < 3; i++) { float radius = 13.0 * exp2(float(i) * 1.15), away = radius / level, tiles = floor(2.0 * PI * radius / (2.3 + 1.1 * float(i))), tall = 4.4 + 3.4 * float(i), height = d.y / level * radius + uCameraPosition.y;
+  for (int i = 0; i < 2; i++) { float radius = 10.0 * exp2(float(i) * 1.15), away = radius / level, tiles = floor(2.0 * PI * radius / (2.3 + 1.1 * float(i))), tall = 4.4 + 3.4 * float(i), height = d.y / level * radius + uCameraPosition.y;
     float seen = smoothstep(away * 0.92, away * 1.1, eye); if (seen <= 0.0) break; float swell = 0.62 + 0.38 * sin(azimuth * 6.2831853 * float(5 + 3 * i) + uRainMotion.y * (0.16 - 0.04 * float(i)) + height * 0.05);
-    sum += texture(uStreaks, vec2(azimuth * tiles + float(i) * 0.37 + height * lean / tall, (height + uRainMotion.x * (1.0 + 0.12 * float(i))) / tall)).r * seen * swell * (1.0 - 0.18 * float(i)); }
+    sum += texture(uStreaks, vec2(azimuth * tiles + float(i) * 0.37 + height * lean / (2.3 + 1.1 * float(i)), (height + uRainMotion.x * (1.0 + 0.12 * float(i))) / tall)).r * seen * swell * (1.0 - 0.18 * float(i)); }
   return sum * smoothstep(0.25, 0.6, level);
 }
 void main() {
@@ -71,7 +71,7 @@ void main() {
   if (depth < 1.0) { vec3 tint = mix(vec3(ao), vec3(1.0), 0.0); tint = pow(tint, vec3(0.92, 1.0, 1.06)); color *= mix(vec3(1.0), tint, saturate(c.a * 0.85 + 0.22));
     vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * vec3(0.55, 1.0, 1.75) * eye - far); color = mix(hazeColor(dir), color, extinction); }
   color = color * volume.a + volume.rgb; float curtain = 0.0;
-  if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.34 * uWeather.y * uRainMotion.z); color = mix(color, airColor(normalize(vec3(d.x, 0.4, d.z)), 4.5) * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
+  if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.26 * uWeather.y * uRainMotion.z); color = mix(color, sampleSky(normalize(vec3(d.x, 0.4, d.z)), 6.5).rgb * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
   outColor = vec4(color, 1.0 - saturate(curtain * 1.6)); // alpha: how much of this pixel may keep its history
 }`;
 
