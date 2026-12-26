@@ -33,7 +33,9 @@ const TURN_RATE = 7;
 const CHANGING = 0.12;
 /** Middle of the head above the pelvis, and the space it needs around it. */
 const ROOM_NEEDED = [[0.66, 0.17], [0.3, 0.15], [0, 0.12]] as const, MOST_ROOM_MADE = 0.45;
-const toSimulation = new Matrix4(), toRender = new Matrix4();
+const toSimulation = new Matrix4(), toRender = new Matrix4(), fromSimulation = new Matrix4();
+/** How fast a limb is moved out of the rock, in m/s. Key: from the ring to the lower end; and from the middle of the head to the middle of the shaft. */
+const PUSH_OUT_SPEED = 4, KEY_REACH = 1.15, HOOD_ROOM = 0.18;
 const hit = makeHit();
 const DOWN = new Vector3(0, -1, 0);
 
@@ -179,7 +181,7 @@ export class PlayerAnimator {
     this.lastYaw = Math.atan2(this.renderFacing.x, this.renderFacing.z);
     orient(this.renderUp, this.renderFacing, this.bodyRotation); this.rotationCarry.reset(); for (const drawn of this.planner.drawn) drawn.forget();
     for (const limb of [...this.feet, ...this.hands]) { limb.planted = false; limb.seen = false; limb.error.set(0, 0, 0); limb.stepping = false; limb.weight = 0; }
-    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset); this.headShift.reset(this.rootOffset);
+    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset); this.headShift.reset(this.rootOffset); for (const { end, joint } of this.pushedOut) { end.set(0, 0, 0); joint.set(0, 0, 0); }
     this.squash.reset(0); this.crouchSpring.reset(this.body.crouch); this.weightShift.reset(0); this.pelvisDrop.reset(0); this.pelvisHeight.reset(CENTRE); this.offset.fill(0); this.offsetVelocity.fill(0); this.trailVelocity.fill(0);
   }
   /** Forget all history, for teleports. */
@@ -459,7 +461,8 @@ export class PlayerAnimator {
 
   private poseVault(): void {
     const c = this.body, t = c.vaultProgress, out = this.target;
-    if (c.vaultKind === 'vault') { out.set(P.VAULT); P.blendPose(out, P.PRELAND, smoothstep(0.62, 1, t)); }
+    if (c.hurdling) P.sampleSequence(this.leadBlend > 0.5 ? HURDLE_LEFT : HURDLE_RIGHT, t, out);
+    else if (c.vaultKind === 'vault') { out.set(P.VAULT); P.blendPose(out, P.PRELAND, smoothstep(0.62, 1, t)); }
     else if (c.vaultKind === 'step') { P.sided(P.HOP_UP, this.leadBlend, out); P.sided(P.HOP_REACH, this.leadBlend, this.layer); P.blendPose(out, this.layer, smoothstep(0.2, 0.85, t)); }
     else if (c.vaultKind === 'lip') {
       out.set(P.CLIMB); P.blendPose(out, P.sided(P.CLIMB_REACH, 1, this.layer), smoothstep(0, 0.22, t) * (1 - smoothstep(0.72, 1, t)));
@@ -771,9 +774,10 @@ export class PlayerAnimator {
    */
   private keepRootContinuous(dt: number, changed: boolean): void {
     const c = this.body, holding = HOLDING.has(c.mode), offset = this.rootOffset; offset.copy(this.rootCarry.step(a1.set(0, 0, 0), holding ? 1.8 : 2.5, 1, dt));
-    a1.copy(this.rootLast); if (this.rootFrame) a1.applyMatrix4(this.matrixOf(this.rootFrame)).addScaledVector(c.climbVelocity, dt); else a1.addScaledVector(c.velocity, dt);
+    const vaulting = c.mode === 'vault' && !changed; // it moves the body itself, which is counted below, once
+    a1.copy(this.rootLast); if (this.rootFrame) a1.applyMatrix4(this.matrixOf(this.rootFrame)); if (!vaulting) a1.addScaledVector(this.rootFrame ? c.climbVelocity : c.velocity, dt);
     a3.copy(this.centre); if (c.frame) a3.applyMatrix4(a7.copy(this.matrixOf(c.frame)).invert());
-    if (c.mode === 'vault' && !changed) { a4.copy(a3).sub(this.rawLast); if (c.frame) a4.transformDirection(this.matrixOf(c.frame)).multiplyScalar(a3.distanceTo(this.rawLast)); if (a4.length() < 9 * dt) a1.add(a4); } // a vault moves the body itself
+    if (vaulting) { a4.copy(a3).sub(this.rawLast); if (c.frame) a4.transformDirection(this.matrixOf(c.frame)).multiplyScalar(a3.distanceTo(this.rawLast)); if (a4.length() < 20 * dt) a1.add(a4); }
     this.rawLast.copy(a3);
     a2.copy(this.centre).add(offset).sub(a1); // how far from where it should have got to
     const jump = a2.length(), allowed = (holding ? 2.5 : 5) * dt + 0.004;
@@ -852,6 +856,8 @@ export class PlayerAnimator {
   /** A limb that has just been taken over by another way of moving it goes there from where it was drawn. */
   private carryLimbs(dt: number): void {
     const { rig, planner } = this, fresh = this.lastMode !== this.body.mode || this.lastAirKind !== this.body.airKind && this.body.mode === 'air';
+    const { mode, airKind, frame } = this.body, near = HOLDING.has(mode) || (mode === 'air' && (airKind === 'scramble' || this.body.modeTime < 0.3));
+    if (near) { toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix); fromSimulation.copy(toSimulation).invert(); }
     for (let i = 0; i < 4; i++) {
       const drawn = planner.drawn[i]!, owned = planner.limbs[i]!.weight > 0;
       if (owned) drawn.carry.reset(a1.set(0, 0, 0));
@@ -863,8 +869,28 @@ export class PlayerAnimator {
           rig.rotation[end]!.copy(q2b); a5.sub(joint).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
         }
       }
+      if (planner.limbs[i]!.state === Hold.Free && near) this.keepLimbOut(i, dt, (i < 2 ? this.hands[i]! : this.feet[i - 2]!).braced && (i < 2 ? this.hands[i]! : this.feet[i - 2]!).weight > 0.95);
+      else { this.pushedOut[i]!.end.set(0, 0, 0); this.pushedOut[i]!.joint.set(0, 0, 0); }
       drawn.owned = owned; drawn.remember(rig, dt);
     }
+  }
+  private readonly pushedOut = [0, 1, 2, 3].map(() => ({ end: new Vector3(), joint: new Vector3() }));
+  /** Whatever pose, momentum or carried offset asks for, a limb that holds nothing is not drawn inside the rock. */
+  private keepLimbOut(i: number, dt: number, planted: boolean): void {
+    const { rig, world } = this, { root, middle, end, held } = this.planner.drawn[i]!.bones, foot = i >= 2; a5.set(0, 0, 0); a4.set(0, 0, 0);
+    if (!planted) for (const [bone, room] of [[held, 0.035], [end, foot ? 0.075 : 0.035]] as const) {
+      a1.copy(rig.position[bone]!).applyMatrix4(toSimulation).add(a5); if (world.closestSurface(a1, 0.6, hit) && hit.distance < room) a5.addScaledVector(hit.normal, room - hit.distance);
+    }
+    a1.copy(rig.position[middle]!).applyMatrix4(toSimulation).addScaledVector(a5, 0.5); const joint = foot ? 0.075 : 0.05;
+    if (world.closestSurface(a1, 0.5, hit) && hit.distance < joint) a4.copy(hit.normal).multiplyScalar(joint - hit.distance);
+    a6.set(0, 0, 0).applyMatrix4(fromSimulation); a5.applyMatrix4(fromSimulation).sub(a6); a4.applyMatrix4(fromSimulation).sub(a6);
+    // The nearest way out of a thin piece can change sides from one frame to the next: the limb takes its time over it.
+    const pushed = this.pushedOut[i]!; for (const [now, wanted] of [[pushed.end, a5], [pushed.joint, a4]] as const) { wanted.sub(now); const way = wanted.length(), most = PUSH_OUT_SPEED * dt; if (way > most) wanted.multiplyScalar(most / way); now.add(wanted); }
+    if (pushed.end.lengthSq() < 1e-8 && pushed.joint.lengthSq() < 1e-8) return;
+    a6.copy(pushed.end); a4.copy(pushed.joint);
+    a5.copy(rig.position[end]!); a6.add(a5); q2b.copy(rig.rotation[end]!); a4.multiplyScalar(2.5).add(rig.position[middle]!).sub(rig.position[root]!);
+    solveTwoBone(rig, root, middle, end, foot ? THIGH : UPPER_ARM, foot ? SHIN : FOREARM, a6, a4, !foot, 0.99);
+    rig.rotation[end]!.copy(q2b); a5.sub(rig.position[end]!).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
   }
 
   // ---------------------------------------------------------------- feet
@@ -1341,7 +1367,7 @@ export class PlayerAnimator {
         hand.pole.copy(this.renderUp).multiplyScalar(-0.7).addScaledVector(across, sign * 0.7).addScaledVector(c.ledgeWall, 0.4);
         continue;
       }
-      hand.active = (mantling || (c.vaultKind === 'vault' && s === 0)) && t < (mantling ? 0.7 : 0.6); hand.seek = t < 0.45;
+      hand.active = (mantling || (c.vaultKind === 'vault' && s === 0 && !c.hurdling)) && t < (mantling ? 0.7 : 0.6); hand.seek = t < 0.45;
       hand.normal.copy(WORLD_UP); hand.ahead.copy(this.renderFacing).addScaledVector(across, sign * (mantling ? -0.3 : 0.4));
       hand.home.copy(edge).addScaledVector(across, sign * (mantling ? 0.23 : 0.2)).addScaledVector(this.renderFacing, 0.09);
       hand.pole.copy(this.renderFacing).multiplyScalar(-0.8).addScaledVector(across, sign * (mantling ? 0.7 : 0.3)).addScaledVector(WORLD_UP, mantling ? lerp(-0.5, 0.5, smoothstep(0.2, 0.5, t)) : 0.1);
@@ -1387,7 +1413,12 @@ export class PlayerAnimator {
     const c = this.body, chest = this.rig.position[B.spine2]!;
     a1.copy(c.drawGrip).sub(chest); // from the chest to the ring
     a1.normalize().addScaledVector(c.drawAxis, -0.35).normalize();
-    this.sideways(a2);
+    // The shaft passes beside the right ear: turned about the ring until hood and wood both have room.
+    a3.copy(this.rig.position[B.head]!).addScaledVector(a5.set(0, 1, 0).applyQuaternion(this.rig.rotation[B.head]!), 0.09).sub(c.drawGrip);
+    for (let turn = 0; turn < 3; turn++) {
+      const along = clamp(-a3.dot(a1), 0, KEY_REACH); a5.copy(a1).multiplyScalar(-along); const clear = a5.sub(a3).length(), beside = -a5.dot(across); if (along < 0.05 || (beside >= 0 && clear >= HOOD_ROOM)) break;
+      a1.addScaledVector(across, (HOOD_ROOM * 1.02 - Math.min(beside, clear)) / along).normalize(); // the lower end goes to the right, so the direction towards the ring leans left
+    }
     basisY.copy(a1); basisX.copy(c.drawAxis).multiplyScalar(-1); basisX.addScaledVector(basisY, -basisX.dot(basisY)); if (basisX.lengthSq() < 1e-4) basisX.copy(this.renderUp).addScaledVector(basisY, -this.renderUp.dot(basisY)); basisX.normalize();
     basisZ.crossVectors(basisX, basisY);
     this.gripRotation.setFromRotationMatrix(a7.makeBasis(basisX, basisY, basisZ));
@@ -1416,6 +1447,8 @@ const surface = new Vector3(), across = new Vector3(), travel = new Vector3(), h
 const poleA = new Vector3(), poleB = new Vector3(), fingersA = new Vector3(), targetA = new Vector3();
 /** Diagonal, hook over the right shoulder. */
 const KEY_ON_BACK = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.62).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.25));
+const HURDLE_LEFT = [{ at: 0, pose: P.HURDLE_RISE }, { at: 0.12, pose: P.HURDLE_RISE }, { at: 0.5, pose: P.HURDLE_OVER }, { at: 0.92, pose: P.HURDLE_DOWN }, { at: 1, pose: P.HURDLE_DOWN }];
+const HURDLE_RIGHT = HURDLE_LEFT.map(({ at, pose }) => ({ at, pose: P.sided(pose, 0, createPose()) }));
 const MANTLE = [
   { at: 0, pose: P.LEDGE_HANG }, { at: 0.28, pose: P.MANTLE_PULL }, { at: 0.56, pose: P.MANTLE_PRESS }, { at: 0.8, pose: P.MANTLE_STEP }, { at: 1, pose: P.CROUCH },
 ];

@@ -972,6 +972,8 @@ export class PlayerController {
     if (frame) { this.vaultStart.applyMatrix4(frame.inverse); this.vaultEdge.applyMatrix4(frame.inverse); this.vaultEnd.applyMatrix4(frame.inverse); }
     this.grabs++; this.lastGrabOneHanded = kind === 'vault';
   }
+  /** Too fast to lean on it: the obstacle is hurdled, without a hand. */
+  get hurdling(): boolean { return this.vaultKind === 'vault' && Math.hypot(this.vaultExitVelocity.x, this.vaultExitVelocity.z) > 5.5; }
   /** World position of the edge the hands are planted on. */
   vaultEdgeWorld(out: Vector3): Vector3 {
     out.copy(this.vaultEdge); return this.vaultFrame ? out.applyMatrix4(this.vaultFrame.matrix) : out;
