@@ -48,8 +48,8 @@ export const dutyFactor = (speed: number) => {
 };
 /** Distance from the hips to the ball of the foot at contact. */
 const reachAhead = (speed: number) => lerp(0.51 * dutyFactor(speed) * ((2 * speed) / cadence(speed)) + 0.03, RUN_AHEAD, running(speed));
-/** People stand on nearly straight legs; the simulated centre sits a little lower than that. */
-const STANDING_LIFT = 0.044;
+/** People stand on nearly straight legs. */
+const STANDING_LIFT = 0.004;
 
 /** A point held on some surface, stored in that surface's own space. */
 class Contact {
@@ -71,6 +71,8 @@ class Limb {
   readonly from = new Vector3(); readonly fromNormal = new Vector3(0, 1, 0);
   readonly landing = new Contact();
   progress = 1; duration = 0.3; stepping = false; weight = 0;
+  /** Held on the surface but skidding along it under braking. */
+  sliding = false;
   pitch = 0; toeBend = 0; released = false; swingStart = 0; seen = false;
 }
 
@@ -104,6 +106,8 @@ export class PlayerAnimator {
   private readonly reachLean = new Spring(); private readonly legSwing = new SpringVector(); private readonly bank = new Spring();
   private crouchBlend = 0; private runBlend = 0; private exertion = 0; private awe = 0; private idleTime = 0; private balance = 0; private skidBlend = 0;
   private landings = 0; private grabs = 0; private jumps = 0; private hits = 0; private airLead = 1; private leadBlend = 1; private climbStep = 0; private time = 0; private started = false;
+  /** Standing and looking far to the side: the whole body steps round after the head. */
+  private bodyTurn = 0;
   private brace = 0; private glanceYaw = 0; private glancePitch = 0; private nextGlance = 2; private bodyYawRate = 0; private lastYaw = 0; private getup = 0;
   private readonly matrices: { frame: MovingFrame; matrix: Matrix4 }[] = []; private matrixCount = 0; private alpha = 1;
   private readonly centre = new Vector3(); private readonly velocity = new Vector3();
@@ -128,6 +132,7 @@ export class PlayerAnimator {
     this.renderUp.lerpVectors(c.previousUp, c.up, alpha).normalize();
     this.renderFacing.lerpVectors(c.previousFacing, c.facing, alpha); flatten(this.renderFacing, this.renderUp).normalize();
     this.velocity.copy(c.relativeVelocity);
+    if (this.bodyTurn !== 0) this.renderFacing.applyAxisAngle(this.renderUp, this.bodyTurn);
     if (!this.started) { this.snap(); }
 
     const changed = c.mode !== this.lastMode || (c.mode === 'air' && c.airKind !== this.lastAirKind);
@@ -204,7 +209,7 @@ export class PlayerAnimator {
     this.transitionRate = mode === 'air' ? (this.body.airKind === 'fall' ? 2.4 : 5) : mode === 'vault' || mode === 'roll' ? 5 : mode === 'climb' || mode === 'hang' ? 3.6 : mode === 'ground' ? 3.4 : 3.4;
     if (mode === 'ground' && before === 'tumble') this.getup = 1;
     const footed = (m: PlayerMode) => m === 'ground' || m === 'swim';
-    if (!footed(mode)) { this.striding = false; for (const foot of this.feet) { foot.planted = false; foot.stepping = false; foot.released = false; } }
+    if (!footed(mode)) { this.striding = false; for (const foot of this.feet) { foot.planted = false; foot.stepping = false; foot.released = false; foot.sliding = false; } }
     if (footed(mode) && !footed(before)) {
       // Touch down in stride: the leading foot takes the weight.
       if (this.speed > 1) { this.striding = true; this.phase = (this.airLead ? 0 : 0.5) + (before === 'air' ? 0 : 0.02); }
@@ -232,7 +237,16 @@ export class PlayerAnimator {
       default: out.set(P.IDLE);
     }
     if (c.mode !== 'ground' && c.mode !== 'swim') { this.idleTime = 0; this.awe = lerp(this.awe, 0, approach(4, dt)); }
-    this.breathe(); this.look(dt); this.react();
+    this.breathe(); this.look(dt); this.react(); this.limitHead();
+  }
+  /** Neck and head together: 45 degrees up from the chest and 70 to the side. What is missing comes from the back and the feet. */
+  private limitHead(): void {
+    const out = this.target, neck = B.neck * 3, head = B.head * 3;
+    const share = (axis: number, low: number, high: number) => {
+      const total = out[neck + axis]! + out[head + axis]!, allowed = clamp(total, low, high);
+      if (allowed !== total) { const change = (allowed - total) / 2; out[neck + axis]! += change; out[head + axis]! += change; }
+    };
+    share(0, -45 * DEGREES, 48 * DEGREES); share(1, -62 * DEGREES, 62 * DEGREES);
   }
 
   private add(bone: BoneName, flex: number, twist: number, side: number): void {
@@ -471,6 +485,8 @@ export class PlayerAnimator {
       }
     }
     this.awe = lerp(this.awe, wonder, approach(1.6, dt));
+    if (this.idleTime > 0.5 && creature && yaw !== 0) this.bodyTurn = clamp(this.bodyTurn + Math.sign(yaw) * Math.max(0, Math.abs(yaw) - 1.05) * 4 * dt, -2.2, 2.2);
+    else this.bodyTurn = Math.abs(this.bodyTurn) < 0.003 ? 0 : lerp(this.bodyTurn, 0, approach(this.idleTime > 0 ? 1.5 : 9, dt));
     if (yaw === 0 && pitch === 0) {
       if (c.mode === 'climb' || c.mode === 'hang') {
         a0.copy(c.climbVelocity); if (a0.lengthSq() > 0.04) { a0.normalize().applyQuaternion(q0); yaw = clamp(a0.x, -1, 1) * 0.75; pitch = -0.42 * a0.y - 0.12; } else pitch = -0.2;
@@ -486,10 +502,11 @@ export class PlayerAnimator {
         }
         yaw = this.glanceYaw * smoothstep(0.6, 1.6, this.idleTime); pitch = this.glancePitch * smoothstep(0.6, 1.6, this.idleTime);
       }
-      if (c.mode === 'air' && c.timeToLand < 0.8) pitch += 0.35;
+      if (c.mode === 'air' && c.timeToLand < 0.8) pitch += 0.18;
     }
     const y = this.lookYaw.step(yaw, urgency, 0.9, dt) / DEGREES, p = this.lookPitch.step(pitch, urgency * 0.9, 0.95, dt) / DEGREES;
-    this.add('spine2', p * 0.06, y * 0.08, 0); this.add('spine3', p * 0.12, y * 0.14, 0); this.add('neck', p * 0.36, y * 0.34, 0); this.add('head', p * 0.46, y * 0.44, -y * 0.06);
+    const back = clamp(p * 0.2, -9, 9), up = p - back;
+    this.add('spine2', back * 0.4, y * 0.08, 0); this.add('spine3', back * 0.6, y * 0.14, 0); this.add('neck', up * 0.44, y * 0.34, 0); this.add('head', up * 0.56, y * 0.44, -y * 0.06);
   }
 
   private react(): void {
@@ -581,7 +598,7 @@ export class PlayerAnimator {
     this.lean.step(a1, 2.3, 0.78, dt);
     const lean = this.lean.value, size = lean.length();
     if (size > 0.05) {
-      const angle = Math.min(0.5, Math.atan(size / c.params.gravity) * 0.62), axis = a2.crossVectors(WORLD_UP, lean).normalize();
+      const forwards = lean.dot(this.renderFacing) / size, angle = Math.min(lerp(0.17, 0.4, saturate(forwards * 0.5 + 0.5)), Math.atan(size / c.params.gravity) * 0.55), axis = a2.crossVectors(WORLD_UP, lean).normalize();
       q1.setFromAxisAngle(axis, angle);
       // Pivot at the feet, so hips move over the support and the feet stay put.
       a3.copy(this.centre).sub(this.renderPosition).applyQuaternion(q1); this.centre.copy(this.renderPosition).add(a3);
@@ -601,7 +618,7 @@ export class PlayerAnimator {
     let run: number;
     if (u < contact) run = -depth * Math.sin((Math.PI * u) / contact);
     else { const t = (u - contact) / steps; run = launch * t - 0.5 * gravity * t * t; }
-    return lerp(walk, run * 0.85 - 0.046, this.runBlend);
+    return lerp(walk, run * 0.85 - 0.027, this.runBlend);
   }
 
   // ================================================================ contacts
@@ -657,15 +674,17 @@ export class PlayerAnimator {
     const c = this.body, rig = this.rig, duty = this.duty, rate = this.striding ? this.speed / Math.max(0.35, this.stride) : 0;
     const right = a0.set(1, 0, 0).applyQuaternion(orient(WORLD_UP, this.renderFacing, q0)); // body's left, horizontal
     const lateral = right.clone();
-    let overreach = 0;
+    let overreach = 0; const braking = this.skidBlend > 0.3 && this.speed > 0.8;
     for (const s of [0, 1] as const) {
       const foot = this.feet[s], leg = LEG[s]!, sign = s ? -1 : 1, fk = rig.position[leg.toe]!;
       const toeForward = a1.set(0, 0, 1).applyQuaternion(rig.rotation[leg.foot]!);
       const keyedPitch = Math.asin(clamp(toeForward.dot(c.groundNormal), -1, 1)); // + = toes up
       let wanted = keyedPitch, clearance = 0;
       if (foot.planted) this.refresh(foot.contact);
+      if (foot.sliding && !braking) { foot.sliding = false; this.plantHere(foot); }
 
-      if (this.striding) {
+      if (braking) { wanted = this.skidFoot(foot, s, lateral, sign); }
+      else if (this.striding) {
         const local = (this.phase + (s ? 0.5 : 0)) % 1, stance = local < duty;
         foot.stepping = false;
         if (stance && foot.released && local < 0.08) foot.released = false;
@@ -691,7 +710,7 @@ export class PlayerAnimator {
             a3.copy(this.renderPosition).addScaledVector(this.velocity, remaining).addScaledVector(this.velocity, reachAhead(this.speed) / Math.max(this.speed, 0.3));
             a3.subVectors(foot.landing.world, a3); if (a3.lengthSq() > 0.36) a3.setLength(0.6);
             a2.addScaledVector(a3, smoothstep(0.2, 0.85, s01));
-            a3.copy(foot.landing.world).addScaledVector(WORLD_UP, SOLE); a2.lerp(a3, smoothstep(0.8, 1, s01));
+            a3.copy(foot.landing.world).addScaledVector(WORLD_UP, SOLE); a2.lerp(a3, smoothstep(lerp(0.5, 0.8, this.runBlend), 1, s01));
             clearance = Math.sin(Math.PI * saturate(s01 * 1.04)) * lerp(0.035, 0.06, this.runBlend);
             foot.normal.lerp(foot.landing.normal, approach(12, dt)).normalize();
           }
@@ -704,20 +723,21 @@ export class PlayerAnimator {
       } else this.standFoot(foot, s, lateral, sign, dt, fk);
 
       if (foot.planted) { foot.forward.copy(foot.forwardLocal); if (foot.contact.frame) foot.forward.transformDirection(this.matrixOf(foot.contact.frame)); if (!this.striding) wanted = 0; }
-      foot.pitch = lerp(foot.pitch, wanted, approach(foot.planted ? 34 : 26, dt));
+      foot.pitch = lerp(foot.pitch, wanted, approach(foot.sliding ? 16 : foot.planted ? 34 : 26, dt));
       a2.copy(foot.target).add(foot.error);
       // How far is this leg from reaching?
       this.ankleFor(foot, a2, foot.pitch, a3);
-      if (foot.planted) this.raiseHeel(foot, a2, rig.position[leg.thigh]!, a3);
-      const need = a3.distanceTo(rig.position[leg.thigh]!) - LEG_REACH * 0.99;
-      if (foot.planted && need > 0) overreach = Math.max(overreach, need * 1.15);
+      if (foot.planted || foot.sliding) this.raiseHeel(foot, a2, rig.position[leg.thigh]!, a3);
+// Straight down, by exactly as much as brings the ankle within reach.
+      const hip = rig.position[leg.thigh]!, across = Math.hypot(a3.x - hip.x, a3.z - hip.z), reach = LEG_REACH * 0.995;
+      if (foot.planted || foot.sliding) overreach = Math.max(overreach, hip.y - a3.y - Math.sqrt(Math.max(0.04, reach * reach - across * across)));
     }
     // Pelvis comes down until the lower foot can stand: slopes, steps, long strides.
-    const drop = this.pelvisDrop.step(Math.min(overreach, 0.42), overreach > this.pelvisDrop.value ? 7 : 2.6, 1, dt);
+    const drop = this.pelvisDrop.step(Math.min(overreach, 0.42), overreach > this.pelvisDrop.value ? 7 : 4.5, 1, dt);
     if (drop > 1e-4) rig.translate(a0.copy(WORLD_UP).multiplyScalar(-drop));
     for (const s of [0, 1] as const) {
       const foot = this.feet[s]; a2.copy(foot.target).add(foot.error);
-      if (foot.planted) this.raiseHeel(foot, a2, rig.position[LEG[s]!.thigh]!, a3);
+      if (foot.planted || foot.sliding) this.raiseHeel(foot, a2, rig.position[LEG[s]!.thigh]!, a3);
       this.setLeg(s, a2, foot.pitch, 1);
       foot.seen = true;
     }
@@ -725,12 +745,30 @@ export class PlayerAnimator {
 
   /** A trailing foot that no longer reaches rolls up over its ball, as far as it has to. */
   private raiseHeel(foot: Limb, ball: Vector3, hip: Vector3, ankle: Vector3): void {
-    if (this.ankleFor(foot, ball, foot.pitch, ankle).distanceTo(hip) <= LEG_REACH * 0.99) return;
+    if (this.ankleFor(foot, ball, foot.pitch, ankle).distanceTo(hip) <= LEG_REACH * 0.995) return;
     if (a4.copy(ball).sub(hip).dot(foot.forward) > -0.02) return;
     let low = foot.pitch, high = -1.25;
-    if (this.ankleFor(foot, ball, high, ankle).distanceTo(hip) > LEG_REACH * 0.99) { foot.pitch = high; return; }
-    for (let i = 0; i < 7; i++) { const middle = (low + high) / 2; if (this.ankleFor(foot, ball, middle, ankle).distanceTo(hip) > LEG_REACH * 0.99) low = middle; else high = middle; }
+    if (this.ankleFor(foot, ball, high, ankle).distanceTo(hip) > LEG_REACH * 0.995) { foot.pitch = high; return; }
+    for (let i = 0; i < 7; i++) { const middle = (low + high) / 2; if (this.ankleFor(foot, ball, middle, ankle).distanceTo(hip) > LEG_REACH * 0.995) low = middle; else high = middle; }
     foot.pitch = high; this.ankleFor(foot, ball, high, ankle);
+  }
+
+  /** Hard braking: one heel digs in ahead, the other foot drags on its ball, and both skid with the body. */
+  private skidFoot(foot: Limb, s: Side, lateral: Vector3, sign: number): number {
+    const leading = (this.leadBlend > 0.5) === (s === 0);
+    if (!foot.sliding) { if (foot.seen) foot.error.add(foot.target); foot.planted = false; foot.stepping = false; foot.released = false; foot.progress = 0; }
+    a2.copy(this.velocity).setY(0).normalize();
+    a1.copy(this.renderPosition).addScaledVector(a2, leading ? 0.5 : -0.06).addScaledVector(lateral, sign * 0.11);
+    if (this.castDown(a1, 0.7, 0.7)) { this.toRenderSpace(hit.point); foot.target.copy(hit.point).addScaledVector(hit.normal, SOLE); foot.normal.copy(hit.normal); } else foot.target.copy(a1);
+    if (!foot.sliding) { if (foot.seen) foot.error.sub(foot.target); if (foot.error.length() > 0.7) foot.error.setLength(0.7); foot.sliding = true; }
+    foot.forward.copy(this.renderFacing).applyAxisAngle(WORLD_UP, sign * (leading ? 0.1 : 0.45)); flatten(foot.forward, foot.normal).normalize();
+    return leading ? 0.16 : -0.5;
+  }
+  /** Fixes a foot to the surface below where it is drawn now. */
+  private plantHere(foot: Limb): void {
+    a1.copy(foot.target).add(foot.error);
+    if (!this.castDown(a1, 0.6, 0.6)) return;
+    a2.copy(foot.forward); this.store(foot.landing, hit); this.adoptLanding(foot, a2.clone());
   }
 
   private toRenderSpace(point: Vector3): void { if (this.body.frame) point.applyMatrix4(a7.copy(toSimulation).invert()); }
@@ -791,7 +829,7 @@ export class PlayerAnimator {
   /** Standing: feet stay where they are until the body has really moved or turned, then one takes a step. */
   private standFoot(foot: Limb, s: Side, lateral: Vector3, sign: number, dt: number, fk: Vector3): void {
     const other = this.feet[1 - s]!, wide = lerp(0.105, 0.17, Math.max(this.crouchBlend, this.balance)), stagger = s ? 0.035 : -0.02;
-    const home = a1.copy(this.renderPosition).addScaledVector(lateral, sign * wide).addScaledVector(this.renderFacing, stagger + (this.brace > 0.3 ? (s ? -0.2 : 0.12) : 0));
+    const home = a1.copy(this.renderPosition).addScaledVector(lateral, sign * wide).addScaledVector(this.renderFacing, 0.055 + stagger + (this.brace > 0.3 ? (s ? -0.2 : 0.12) : 0));
     // Keep the lean's centre of mass over the feet.
     home.addScaledVector(this.lean.value, 0.006);
     const toes = a2.copy(this.renderFacing).applyAxisAngle(WORLD_UP, sign * 0.16);
@@ -802,7 +840,8 @@ export class PlayerAnimator {
         if (this.castDown(a3, 0.8, 0.8)) { this.store(foot.landing, hit); if (this.adoptLanding(foot, toes)) this.footfall(foot, s); return; }
         foot.target.copy(fk); return;
       }
-      this.beginStep(foot, clamp(0.13 + foot.target.distanceTo(home) * 0.28, 0.14, 0.3));
+      // Stopped in mid stride: the swinging foot comes straight down to its place.
+      this.beginStep(foot, clamp(0.1 + foot.target.distanceTo(home) * 0.22, 0.12, 0.26));
     }
     if (foot.planted) {
       const away = a3.copy(foot.contact.world).sub(home).setY(0).length();

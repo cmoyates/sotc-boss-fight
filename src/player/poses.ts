@@ -87,9 +87,11 @@ export const BRACE_LOW = definePose({
   armL: [64, 14, 6], armR: [4, 62, 10], elbowL: [12, -30], elbowR: [38, -10], handL: [-40, 0], handR: [-10, 0], fistL: 0.05, fistR: 0.1,
   legL: [96, 24, 22], legR: [62, 30, 26], kneeL: 118, kneeR: 108, footL: -16, footR: 4, root: [0, -0.46, -0.05],
 }, RELAXED);
+/** Something enormous overhead: chest open, weight back on the heels, arms forgotten. The look itself is added on top. */
 export const AWE = definePose({
-  hips: [-3, 2, -1], spine: [-13, 2, 0], neck: [-22, 0, 0], head: [-26, 0, 2], clavL: [-4, -6], clavR: [-4, -6],
-  armL: [-9, 17, 26], armR: [-7, 15, 24], elbowL: [12, 22], elbowR: [14, 20], fistL: 0.12, fistR: 0.12,
+  hips: [-2, 2, -1], spine: [-2, 2, 0], neck: [0, 0, 0], head: [0, 0, 2], clavL: [-3, -8], clavR: [-3, -8],
+  armL: [-9, 15, 24], armR: [-7, 13, 22], elbowL: [12, 18], elbowR: [14, 16], fistL: 0.12, fistR: 0.12,
+  legL: [-2, 4, 9], legR: [1, 6, 13], kneeL: 2, kneeR: 6, footL: 0, footR: 0, root: [0.01, 0, -0.03],
 }, RELAXED);
 export const STUMBLE = definePose({
   hips: [18, 8, 7], spine: [22, 16, 10], neck: [-16, -8, 0], head: [-10, -8, -4], clavL: [16, 6], clavR: [10, -4],
@@ -98,7 +100,7 @@ export const STUMBLE = definePose({
 }, RELAXED);
 /** Weight thrown back over a planted lead foot: hard stops and reversals. */
 export const BRAKE = definePose({
-  hips: [-10, -12, 4], spine: [8, -10, 5], neck: [4, 8, 0], head: [-2, 10, 0], clavL: [8, -4], clavR: [6, 10],
+  hips: [-6, -12, 4], spine: [10, -10, 5], neck: [2, 8, 0], head: [-2, 10, 0], clavL: [8, -4], clavR: [6, 10],
   armL: [-24, 46, 10], armR: [46, 34, 0], elbowL: [46, -10], elbowR: [58, -24], fistL: 0.2, fistR: 0.25,
   legL: [48, 6, 8], legR: [6, 9, 12], kneeL: 26, kneeR: 58, footL: -16, footR: 20, root: [0, -0.14, -0.13],
 }, RELAXED);
@@ -267,9 +269,9 @@ export const DIVE = definePose({
 }, RELAXED);
 /** On one hip, lead leg long, back hand trailing. */
 export const SLIDE = definePose({
-  hips: [-34, 16, -10], spine: [26, 6, 8], neck: [16, -14, 0], head: [6, -14, 2], clavL: [10, 14], clavR: [6, -14],
+  hips: [-50, 16, -12], spine: [28, 6, 8], neck: [18, -14, 0], head: [8, -14, 2], clavL: [10, 14], clavR: [6, -14],
   armL: [52, 34, 0], armR: [-46, 40, 20], elbowL: [44, -16], elbowR: [26, 10], handL: [-8, 0], handR: [-46, 0], fistL: 0.15, fistR: 0.02,
-  legL: [46, 4, 6], legR: [66, 26, 34], kneeL: 16, kneeR: 112, footL: 6, footR: 26, root: [0, -0.62, -0.1],
+  legL: [46, 4, 6], legR: [66, 26, 34], kneeL: 16, kneeR: 112, footL: 6, footR: 26, root: [0, -0.73, -0.12],
 }, RELAXED);
 export const VAULT = definePose({ // left hand plants, legs swing through on the right
   hips: [18, -14, 26], spine: [24, 8, 14], neck: [-6, 6, -14], head: [-8, 8, -12], clavL: [-14, 6], clavR: [16, 4],

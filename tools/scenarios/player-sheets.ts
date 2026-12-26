@@ -22,7 +22,7 @@ export const CLIPS: Record<string, Clip> = {
   turn: { at: 'field', drive: '{moveY:t<1.6?1:0,moveX:t<1.6?0:1,sprint:true}', from: 1.6, length: 1.0, frames: 16, angle: 180, distance: 5.6, height: 0.75, pitch: 8 },
   jump: { at: 'field', drive: '{moveY:1,sprint:true,jump:t>1.5&&t<1.9}', from: 1.42, length: 1.2, frames: 16, ...side, distance: 7 },
   hop: { at: 'field', drive: '{jump:t>1&&t<1.4}', from: 0.95, length: 1.3, frames: 16, ...side },
-  roll: { at: 'drop-3', drive: '{moveY:1,slide:t>1.02}', from: 0.7, length: 1.5, frames: 16, ...side, distance: 7 },
+  roll: { at: 'drop-3', drive: '{moveY:1,slide:t>.72}', from: 0.7, length: 1.5, frames: 16, ...side, distance: 7 },
   land: { at: 'drop-3', drive: '{moveY:t<.9?1:0}', from: 0.8, length: 1.6, frames: 16, ...side, distance: 7 },
   slide: { at: 'hill-slow', drive: '{moveY:1,sprint:true,slide:t>1.6}', from: 1.5, length: 1.4, frames: 16, ...side, distance: 5.5 },
   vault: { at: 'vaults', drive: '{moveY:1,sprint:true}', from: 0.9, length: 1.4, frames: 16, ...side },
@@ -36,6 +36,7 @@ export const CLIPS: Record<string, Clip> = {
   fall: { at: 'drop-20', drive: '{moveY:t<.8?1:0}', from: 0.8, length: 3.6, frames: 16, ...side, distance: 6.5 },
   stairs: { at: 'stairs', drive: '{moveY:1}', from: 1, length: 1.4, frames: 16, ...side },
   draw: { at: 'stay', drive: '{moveY:t<1.3?1:0,grip:t>.6,interact:false}', from: 1.4, length: 4, frames: 16, angle: 60, distance: 4.5, height: 0.3 },
+  awe: { at: 'field', drive: '{}', from: 0.5, length: 6, frames: 8, ...side },
   shove: { at: 'field', drive: '{moveY:.0}', before: 'setTimeout(()=>0)', from: 0.9, length: 1.3, frames: 16, ...side },
 };
 
@@ -46,7 +47,8 @@ export default async ({ page, out }: CaptureContext) => {
     const url = await page.evaluate(({ clip, skeleton, name }) => {
       const t = (window as any).__toll, size = 420, crop = 420, canvas = document.querySelector('canvas')!;
       const total = clip.frames ?? 16, columns = clip.columns ?? 8, sheet = document.createElement('canvas'); sheet.width = columns * size * 0.62; sheet.height = Math.ceil(total / columns) * size * 0.85; const g = sheet.getContext('2d')!, w = sheet.width / columns, h = size * 0.85;
-      t.station(clip.at, clip.yaw); t.setDriver(clip.drive, clip.yaw ?? 0); t.overlay.object.visible = skeleton;
+      t.station(clip.at, clip.yaw); t.setDriver(clip.drive, clip.yaw ?? 0);
+      const giant = new t.Vector3(6, 46, -16); t.player.setCreature(name === 'awe' ? { headPosition: giant.add(t.player.view.position) } : null); t.overlay.object.visible = skeleton;
       t.setFraming({ angle: clip.angle ?? 90, distance: clip.distance ?? 5, height: clip.height ?? 0.8, pitch: clip.pitch ?? 4, relative: clip.relative, fov: 24, lock: clip.lock });
       const step = 1 / 120; let time = 0; const run = (until: number) => { while (time < until - 1e-6) { if (name === 'shove' && Math.abs(time - 1) < step / 2) t.player.applyImpulse(new t.Vector3(0, 2, 7)); t.frame(step); time += step; } };
       run(clip.from);
