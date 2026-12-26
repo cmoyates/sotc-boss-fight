@@ -14,13 +14,13 @@ import { Random } from '../world/wildlife/random';
 import { createCreatureRoosts, createFixedRoosts, snapRoosts, type Roost } from '../world/wildlife/roosts';
 import { WildlifeView } from '../world/wildlifeView';
 
-const CREATURE_STRANDS: Record<StrandKind, number> = { ribbon: 235, rope: 80, moss: 105 }, ROOSTS = 150;
+const CREATURE_STRANDS: Record<StrandKind, number> = { ribbon: 205, rope: 70, moss: 78 }, ROOSTS = 150;
 /** The most upward-facing stone each kind may be fixed to, as the y of its normal. */
 const STEEPEST: Record<StrandKind, number> = { ribbon: 1, rope: 0.2, moss: -0.15 };
 /** Where the two gate pylons stand, and what hangs on each: kind, amount, height above the ground, length, width. */
 const PYLONS = [[15, -262], [75, -250]] as const;
 const GATE_DRESSING: [kind: StrandKind, amount: number, height: [number, number], length: [number, number], width: [number, number]][] = [
-  ['ribbon', 22, [2.2, 6.5], [1.6, 3.4], [0.09, 0.2]], ['rope', 5, [14, 58], [5, 11], [0.06, 0.12]], ['moss', 9, [6, 50], [0.8, 2.2], [0.25, 0.5]],
+  ['ribbon', 16, [2.2, 6.5], [1.6, 3.4], [0.09, 0.2]], ['rope', 5, [14, 58], [5, 11], [0.06, 0.12]], ['moss', 9, [6, 50], [0.8, 2.2], [0.25, 0.5]],
 ];
 
 const origin = new Vector3(), direction = new Vector3(), hit = makeHit();
