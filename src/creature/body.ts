@@ -113,16 +113,20 @@ export class Body {
     const preload = this.preload.update(anticipation, dt, 6.4, 0.96, 8);
     const away = brain.side === 'L' ? -1 : 1;
     const stagger = mood === 'stagger' ? smooth(gait.recovery / 1.8) : 0;
-    const weight = mood === 'stomp' ? 1.65 : mood === 'shake' ? 0.32 : 0.85;
+    const weight = mood === 'stomp' ? 1.65 : mood === 'shake' ? 0.5 : mood === 'inspect' ? -0.8 : 0.85;
     const shift = this.countershift.update(away * weight * anticipation, dt, 6.4, 0.96, 11);
     const idleBow = mood === 'dormant' ? 0.49 : mood === 'watchMoon' ? -0.21 : mood === 'wary' ? 0.14 : 0;
-    const incline = (idleBow * action + brace + 0.89 * drink + reach - scrape * 0.39 + toll + anticipation * (mood === 'scrape' ? -0.15 : 0.12) + stagger * 0.36) * (1 - knee) +
+    const prepare = mood === 'scrape' ? -0.15 : mood === 'shake' ? 0.22 : mood === 'inspect' ? 0.055 : 0.12;
+    const incline = (idleBow * action + brace + 0.89 * drink + reach - scrape * 0.39 + toll + anticipation * prepare + stagger * 0.36) * (1 - knee) +
       curious * knee + 0.013 * breath + pain * 0.05;
     const bow = this.bow.update(incline, dt, 2.9, 1, 0.75);
-    const lean = this.tilt.update(transfer * 0.033 + gait.lean.dot(lateral) * (0.04 + stagger * 0.18) - strain * 0.036 +
+    // Rotate the masonry against the horizon for riders high on the back.
+    const shoulderLift = mood === 'reach' ? 0.14 : mood === 'brush' ? -0.12 : mood === 'stomp' ? -0.1 : 0;
+    const lean = this.tilt.update(away * shoulderLift * anticipation + transfer * 0.033 + gait.lean.dot(lateral) * (0.04 + stagger * 0.18) - strain * 0.036 +
       (drawn.shoulder ? 0.24 : drawn.knee ? 0.18 : 0) * (1 - knee), dt, 3.7);
     const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);
-    const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24, dt, 3.6);
+    const coil = mood === 'reach' ? -0.16 : mood === 'brush' ? 0.1 : 0;
+    const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24 + away * coil * anticipation, dt, 3.6);
     const stepBob = this.bob.update(0.58 * transfer ** 2 - (mood === 'dormant' ? 2.3 * action : 0) - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
       - 0.8 * flinches.knee.value - 2.8 * stagger, dt, 5, 0.9, 16);
     const compression = shock(age, 0.08, 0.68);

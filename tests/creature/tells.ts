@@ -5,9 +5,9 @@ import { dt, fixture } from './fixture';
 export const moves = ['brush', 'reach', 'inspect', 'shake', 'stomp', 'scrape'] as const;
 export const viewpoints = {
   front: { bone: '', local: new Vector3(0, 0, 25) },
-  thigh: { bone: 'thighR', local: new Vector3(0, -6, 4.3) },
-  back: { bone: 'chest', local: new Vector3(0, 1, -7.4) },
-  yoke: { bone: 'yoke', local: new Vector3(-8, 3, -3) },
+  thigh: { bone: 'thighR', local: new Vector3(0, -6, 6.15) },
+  back: { bone: 'chest', local: new Vector3(4, 1, -6.7) },
+  yoke: { bone: 'yoke', local: new Vector3(-10, 6, -3.65) },
 };
 type Viewpoint = keyof typeof viewpoints;
 type Move = typeof moves[number];
@@ -28,7 +28,11 @@ export function pose(move: Move | 'patrol', view: Viewpoint, moving = false) {
   }
   function update() {
     player.position.copy(local);
-    if (bone) player.position.applyMatrix4(creature.view.boneMatrix(bone));
+    if (bone) {
+      const matrix = creature.view.boneMatrix(bone);
+      player.position.applyMatrix4(matrix);
+      player.support!.normal.set(0, 0, Math.sign(local.z)).transformDirection(matrix);
+    }
     else player.position.add(stage.gait.centre);
     player.headPosition.copy(player.position).y += 1.65;
   }
