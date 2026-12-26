@@ -1,0 +1,130 @@
+import { Quaternion, Vector3 } from 'three';
+import { Arm } from './arm';
+import type { Brain } from './brain';
+import { sides, up } from './gait';
+import { clamp, Limb, smooth, Spring } from './ik';
+import type { Rig } from './rig';
+import { Secondary } from './secondary';
+
+const goal = new Vector3(), pole = new Vector3(), basis = new Quaternion();
+const shock = (age: number, delay: number, duration: number) => {
+  const phase = (age - delay) / duration;
+  return phase < 0 || phase > 1 ? 0 : 16 * phase ** 2 * (1 - phase) ** 2;
+};
+
+export class Body {
+  readonly secondary: Secondary;
+  readonly legs;
+  readonly arms;
+  readonly bow = new Spring();
+  readonly kneel = new Spring();
+  readonly cradle = new Spring();
+  readonly twist = new Spring();
+  readonly tilt = new Spring();
+  readonly roll = new Spring();
+  readonly bob = new Spring();
+  readonly strain = new Spring();
+  readonly turn = new Spring();
+  readonly flinches = { knee: 0, shoulder: 0, tongue: 0, crown: 0 };
+  private collapsed = false;
+  private kneeHeight = 0;
+  private breathAge = 0;
+  private settling = 0;
+
+  constructor(readonly rig: Rig, readonly brain: Brain) {
+    const bones = rig.bones;
+    this.secondary = new Secondary(rig, brain);
+    this.legs = {
+      L: new Limb(bones.thighL, bones.shinL, bones.footL, 2.45),
+      R: new Limb(bones.thighR, bones.shinR, bones.footR, 2.45),
+    };
+    this.arms = { L: new Arm(rig, brain, 'L'), R: new Arm(rig, brain, 'R') };
+  }
+
+  step(dt: number) {
+    const { brain, rig } = this;
+    const { gait, view, elapsed, time, action, death } = brain;
+    const { bones, world } = rig;
+    const { mood, drawn } = view;
+    const { forward, lateral, feet, impacts } = gait;
+    const centre = gait.step(dt, brain.drive);
+    basis.setFromAxisAngle(up, gait.heading.value);
+    const age = Math.min(impacts.L, impacts.R);
+    const transfer = gait.transfer.value;
+    const final = mood === 'surrender' || mood === 'dead' || mood === 'dying';
+    const low = final || mood === 'kneel' || mood === 'curious';
+    const grounded = !gait.active && low;
+    this.settling = grounded ? this.settling + dt : 0;
+    const knee = this.kneel.update(grounded ? smooth((this.settling - 0.6) / 3.8) * (final ? 1 : action) : 0, dt, 4.8, 1, 0.45);
+    if (knee > 0.93 && !this.collapsed) {
+      this.collapsed = true;
+      brain.events.emit('creature/collapse', { position: centre.clone() });
+    } else if (knee < 0.2) this.collapsed = false;
+    const cradle = this.cradle.update(final ? smooth((knee - 0.32) / 0.65) : mood === 'shelter' ? action * 0.74 : 0, dt, 2.9);
+    this.breathAge += dt * (1 - death) / (8.8 - view.distress * 3.2);
+    view.breath = (1 - death) * smooth(1 - Math.abs((this.breathAge % 1) * 2 - 1));
+    const breath = view.breath - 0.5;
+    const impulse = mood === 'shake' ? shock(elapsed, brain.anticipation, 0.73) -
+      shock(elapsed, brain.anticipation + 0.73, 0.73) : 0;
+    const strain = this.strain.update(brain.pull, dt, 6);
+    const pain = strain * (this.flinches.shoulder + this.flinches.crown * 0.6);
+    const shake = this.twist.update(impulse * (0.52 + view.distress * 0.48), dt, 7, 0.7, 16);
+    const toll = mood === 'toll' ? -0.14 * shock(elapsed, 0, 2.65) + 0.27 * shock(elapsed, 2, 3.65) : 0;
+    const drink = mood === 'drink' ? action * (1 - 0.76 * shock(elapsed, 5.5, 13)) : 0;
+    const scrape = mood === 'scrape' ? action * (0.6 + 0.4 * shock(elapsed, 7, 5)) : 0;
+    const brace = drawn.knee || drawn.shoulder ? 0.24 : 0;
+    const curious = mood === 'curious' ? 1.56 : final ? 0.66 + death * 0.62 : 0.42;
+    const reach = mood === 'brush' ? clamp((33 - brain.target.y + centre.y) / 42) * action : 0;
+    const anticipation = (mood === 'shake' || mood === 'stomp' || mood === 'reach') ? shock(elapsed, 0, brain.anticipation * 1.5) : 0;
+    const incline = (brace + 0.69 * drink + reach - scrape * 0.26 + toll + anticipation * 0.12) * (1 - knee) +
+      curious * knee + 0.013 * breath + pain * 0.05;
+    const bow = this.bow.update(incline, dt, 3.1, 0.95, 0.49);
+    const lean = this.tilt.update(transfer * 0.033 + gait.lean.dot(lateral) * 0.04 - strain * 0.036 +
+      (drawn.knee ? 0.09 : 0) * (1 - knee), dt, 3.7);
+    const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);
+    const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24, dt, 3.6);
+    const stepBob = this.bob.update(0.58 * transfer ** 2 - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
+      - 0.8 * strain * this.flinches.knee, dt, 5);
+    const compression = shock(age, 0.08, 0.68);
+    const sway = (1 - death) * 0.23 * (smooth(1 - Math.abs(time % 11 - 5.5) / 5.5) - 0.5);
+    const root = bones.root;
+    root.position.copy(centre);
+    root.rotation.copy(basis);
+    const pelvis = bones.pelvis;
+    pelvis.pose(-0.03 * compression, torsoYaw, hipRoll);
+    pelvis.position.addScaledVector(lateral, sway).addScaledVector(forward, 11.6 * knee);
+    if (knee > 0.001) {
+      let pad = 0;
+      for (const side of sides) {
+        goal.copy(feet[side].ankle).addScaledVector(forward, 11.92);
+        const ground = world.terrainHeight(goal.x, goal.z);
+        pad += 0.5 * (Number.isFinite(ground) ? ground : centre.y);
+      }
+      this.kneeHeight = pad + 16.55;
+    } else this.kneeHeight = centre.y + 16.55;
+    pelvis.position.y = (centre.y + 26.96 + stepBob - 0.26 * compression) * (1 - knee) + this.kneeHeight * knee;
+    for (const side of sides) {
+      const leg = this.legs[side], foot = feet[side];
+      const hip = leg.upper.pose().position;
+      const horizontal = (hip.x - foot.ankle.x) ** 2 + (hip.z - foot.ankle.z) ** 2;
+      const ceiling = foot.ankle.y + Math.sqrt(Math.max(0, (leg.maxReach - 0.15) ** 2 - horizontal));
+      pelvis.position.y -= Math.max(0, hip.y - ceiling);
+    }
+    for (const side of sides) {
+      const leg = this.legs[side], foot = feet[side];
+      pole.copy(forward).addScaledVector(lateral, foot.sign * (0.22 + 0.05 * shock(impacts[side], 0.03, 0.55)));
+      leg.solve(foot.ankle, pole, basis);
+      leg.end.rotation.copy(foot.rotation);
+      bones['toes' + side].pose(foot.toePitch);
+    }
+    const buck = shake * 0.076;
+    bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);
+    bones.spine2.pose(bow * 0.25 + 0.022 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
+    bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);
+    bones.yoke.pose(0.012 * shock(age, 0.38, 1.2), 0, 0.02 * pain);
+    this.secondary.head(dt, bow, shock(age, 0.43, 1.15));
+    this.secondary.swing(dt, basis, cradle);
+    for (const side of sides) this.arms[side].step(dt, basis, shock(age, 0.26, 0.86), knee, cradle, shake, breath);
+    view.centreOfMass.copy(pelvis.position).lerp(bones.chest.position, 0.34);
+  }
+}
