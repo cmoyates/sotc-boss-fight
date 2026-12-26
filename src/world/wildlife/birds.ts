@@ -90,6 +90,8 @@ export class Birds {
   private readonly thrust: Float64Array;
   private readonly thrustDebt: Float64Array;
   private readonly bout: Uint8Array;
+  /** 1 while too slow to fly on the wing alone: beating hard until there is airspeed. */
+  private readonly powered: Uint8Array;
   private readonly modeTime: Float64Array;
   private readonly alarmAt: Float64Array;
   private readonly alarmStrength: Float64Array;
@@ -130,6 +132,9 @@ export class Birds {
   private readonly flockPhase = new Float64Array(MAX_FLOCKS);
   private readonly flockSum = new Float64Array(MAX_FLOCKS * 4);
   private readonly flockMean = new Float64Array(MAX_FLOCKS * 4);
+  /** Each flock follows an invisible leader that wheels, drifts, and waits for stragglers. */
+  private readonly guide = new Float64Array(MAX_FLOCKS * 3);
+  private readonly guideVelocity = new Float64Array(MAX_FLOCKS * 3);
   /** One flock may leave the creature to use the lift along the west cliff. */
   private cliffFlock = -1;
   private cliffUntil = 0;
@@ -169,7 +174,7 @@ export class Birds {
     this.mode = new Uint8Array(n); this.activity = new Uint8Array(n); this.alive = n;
     const f = (width = 1) => new Float64Array(n * width);
     this.p = f(3); this.velocity = f(3); this.bank = f(); this.bankRate = f(); this.thrust = f(); this.thrustDebt = f();
-    this.bout = new Uint8Array(n); this.modeTime = f(); this.alarmAt = f().fill(NEVER); this.alarmStrength = f();
+    this.bout = new Uint8Array(n); this.powered = new Uint8Array(n); this.modeTime = f(); this.alarmAt = f().fill(NEVER); this.alarmStrength = f();
     this.threat = f(3); this.returnAt = f(); this.sortieAt = f(); this.calm = new Uint8Array(n); this.panic = f();
     this.fleeTime = f(); this.heading = f(3); this.roostVelocity = f(3); this.shake = f(); this.settled = new Uint8Array(n);
     this.offset = f(3); this.hopFrom = f(2); this.hopTo = f(2); this.activityUntil = f(); this.activityStart = f();
@@ -281,7 +286,7 @@ export class Birds {
     this.time += dt; this.tick++;
     this.capsules.update();
     this.recentLaunches *= Math.exp(-dt / 0.8);
-    this.updateFlocks();
+    this.updateFlocks(dt);
 
     let flyingCount = 0;
     for (let i = 0; i < this.count; i++) {
@@ -480,8 +485,7 @@ export class Birds {
     } else if (mode === M.flock) {
       this.steerAround(i, flock, speed);
       tx = this.qx; ty = this.qy; tz = this.qz; soaring = this.qw > 0;
-      const o4 = flock * 4, far = Math.hypot(px - c.centreX, pz - c.centreZ);
-      void o4;
+      const far = Math.hypot(px - c.centreX, pz - c.centreZ);
       if (this.time > this.returnAt[i] - far / 9 - 9 && (this.tick + i) % 30 === 0) this.beginApproach(i);
     } else if (mode === M.approach || mode === M.land) {
       const roost = this.roostOf[i], frame = this.roostFrame[roost];
@@ -546,6 +550,8 @@ export class Birds {
       tx += (dx / d) * 9 * panic; ty += 2.5 * panic; tz += (dz / d) * 9 * panic; gain += 0.6 * panic; soaring = false;
     }
 
+    const airspeed = Math.hypot(v[o] - wx, v[o + 1] - wy, v[o + 2] - wz), level = Math.hypot(v[o] - wx, v[o + 2] - wz);
+    this.powered[i] = level < (this.powered[i] ? 7.4 : 5.2) || v[o + 1] < (this.powered[i] ? -4 : -7) ? 1 : 0;
     // Keep the requested AIR speed inside what the wings can do; flying upwind is slow over the ground.
     if (!hover) {
       const ax = tx - wx, az = tz - wz, l = Math.hypot(ax, az) || 1, s = clamp(l, 7.6, 15.5) / l;
@@ -554,15 +560,15 @@ export class Birds {
     let ax = (tx - v[o]) * gain + this.social[o] * socialWeight, ay = (ty - v[o + 1]) * gain + this.social[o + 1] * socialWeight, az = (tz - v[o + 2]) * gain + this.social[o + 2] * socialWeight;
     ax += this.avoid[o] + this.push[o]; ay += this.avoid[o + 1] + this.push[o + 1]; az += this.avoid[o + 2] + this.push[o + 2];
     if (soaring && ay > -2) ay = Math.min(ay, (Math.max(wy - 0.7, -0.75) - v[o + 1]) * gain); // take what the air gives
-    const wanted = Math.hypot(ax, ay, az), limit = hover ? 17 : 15;
+    const wanted = Math.hypot(ax, ay, az), limit = hover ? 17 : this.powered[i] ? 9 + Math.max(0, -v[o + 1]) : 15;
     if (wanted > limit) { const s = limit / wanted; ax *= s; ay *= s; az *= s; }
 
-    if (hover) this.hoverStep(i, dt, ax, ay, az, flare); else this.glideStep(i, dt, ax, ay, az, wx, wy, wz, soaring);
+    if (hover || this.powered[i]) this.hoverStep(i, dt, ax, ay, az, flare); else this.glideStep(i, dt, ax, ay, az, wx, wy, wz, soaring);
     p[o] += v[o] * dt; p[o + 1] += v[o + 1] * dt; p[o + 2] += v[o + 2] * dt;
     this.constrain(i, dt);
 
     // Wings, legs, head.
-    const spread = hover ? 1 : clamp(1.12 - 0.028 * Math.max(0, Math.hypot(v[o] - wx, v[o + 1] - wy, v[o + 2] - wz) - 9), 0.72, 1);
+    const spread = hover ? 1 : clamp(1.12 - 0.028 * Math.max(0, airspeed - 9), 0.72, 1);
     this.wingFold[i] += (spread - this.wingFold[i]) * Math.min(1, dt / 0.09);
     const legs = mode === M.land ? flare : mode === M.launch ? 1 - smooth(0.1, 0.7, this.modeTime[i]) : 0;
     this.legs[i] += (legs - this.legs[i]) * Math.min(1, dt / 0.12);
@@ -583,7 +589,11 @@ export class Birds {
     const sx = ly * fz - lz * fy, sy = lz * fx - lx * fz, sz = lx * fy - ly * fx; // left
     const needY = ay + GRAVITY;
     const along = ax * fx + needY * fy + az * fz;
-    const vertical = ax * lx + needY * ly + az * lz, side = ax * sx + needY * sy + az * sz;
+    const vertical = ax * lx + needY * ly + az * lz;
+    // Height comes first: only the lift left over after staying up may be spent on turning (else: spiral dive).
+    const maxLift = GRAVITY * Math.min(3, (airspeed / STALL_SPEED) ** 2);
+    const spare = Math.sqrt(Math.max(0, maxLift * maxLift - vertical * vertical));
+    const side = clamp(ax * sx + needY * sy + az * sz, -spare, spare);
 
     const bankTarget = clamp(Math.atan2(side, Math.max(vertical, 2.5)), -1.13, 1.13);
     const rate = clamp((bankTarget - this.bank[i]) * 5, -3.4, 3.4);
@@ -591,7 +601,6 @@ export class Birds {
     this.bank[i] += this.bankRate[i] * dt;
     const cb = Math.cos(this.bank[i]), sb = Math.sin(this.bank[i]);
     const bx = lx * cb + sx * sb, by = ly * cb + sy * sb, bz = lz * cb + sz * sb;
-    const maxLift = GRAVITY * Math.min(3, (airspeed / STALL_SPEED) ** 2);
     const lift = clamp(vertical * cb + side * sb, 0, maxLift);
     const drag = PARASITIC_DRAG * airspeed * airspeed + (INDUCED_DRAG * lift * lift) / (airspeed * airspeed);
 
@@ -624,7 +633,7 @@ export class Birds {
   private hoverStep(i: number, dt: number, ax: number, ay: number, az: number, flare: number): void {
     const o = i * 3, v = this.velocity;
     v[o] += ax * dt; v[o + 1] += ay * dt; v[o + 2] += az * dt;
-    const effort = this.mode[i] === M.launch ? 1 : clamp(0.12 + 0.95 * smooth(0.35, 0.95, flare) + ay * 0.08, 0, 1);
+    const effort = this.mode[i] !== M.land ? 1 : clamp(0.12 + 0.95 * smooth(0.35, 0.95, flare) + ay * 0.08, 0, 1);
     this.flapAmount[i] += (effort - this.flapAmount[i]) * Math.min(1, dt / 0.08);
     this.thrust[i] = this.flapAmount[i] * 3; this.thrustDebt[i] = 0; this.bout[i] = 0;
     // Face along the motion relative to the air or the perch, turning at a finite rate.
@@ -640,7 +649,7 @@ export class Birds {
     const side = ax * hz - az * hx;
     const bank = clamp(Math.atan2(side, GRAVITY + Math.max(0, ay)), -0.8, 0.8);
     this.bankRate[i] = clamp((bank - this.bank[i]) * 7, -4, 4); this.bank[i] += this.bankRate[i] * dt;
-    const pitch = this.mode[i] === M.launch ? 0.55 * (1 - smooth(0.2, 0.75, this.modeTime[i])) + 0.2 : 0.12 + 0.85 * flare;
+    const pitch = this.mode[i] === M.launch ? 0.55 * (1 - smooth(0.2, 0.75, this.modeTime[i])) + 0.2 : this.mode[i] === M.land ? 0.12 + 0.85 * flare : 0.3;
     const cp = Math.cos(pitch), sp = Math.sin(pitch), cb = Math.cos(this.bank[i]), sb = Math.sin(this.bank[i]);
     // up = tilted back by the pitch, then rolled about forward; left = (hz, 0, -hx)
     this.basis(hx * cp, sp, hz * cp, -hx * sp * cb + hz * sb, cp * cb, -hz * sp * cb - hx * sb);
@@ -761,18 +770,22 @@ export class Birds {
       const i = flying[a], o = i * 3, x = p[o], y = p[o + 1], z = p[o + 2];
       for (let b = a + 1; b < n; b++) {
         const q = flying[b] * 3, dx = x - p[q], dy = y - p[q + 1], dz = z - p[q + 2];
-        if (dx > 7 || dx < -7 || dz > 7 || dz < -7 || dy > 7 || dy < -7) continue;
+        if (dx > 14 || dx < -14 || dz > 14 || dz < -14 || dy > 14 || dy < -14) continue;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6, nx = dx / d, ny = dy / d, nz = dz / d;
         const closing = -((v[o] - v[q]) * nx + (v[o + 1] - v[q + 1]) * ny + (v[o + 2] - v[q + 2]) * nz);
         let s = 0;
         if (d < SEPARATION) s += 13 * (1 - d / SEPARATION);
-        if (closing > 0) { const until = (d - HARD_SEPARATION) / closing; if (until < 0.9) s += closing * (0.9 - Math.max(until, 0)) * 3.2; }
+        if (closing > 0) {
+          // Only a pair that will really meet: distance at the closest moment.
+          const vx = v[o] - v[q], vy = v[o + 1] - v[q + 1], vz = v[o + 2] - v[q + 2], miss = Math.sqrt(Math.max(0, d * d * (1 - (closing * closing) / (vx * vx + vy * vy + vz * vz + 1e-9))));
+          const until = (d - HARD_SEPARATION) / closing; if (until < 0.9 && miss < 3) s += closing * (0.9 - Math.max(until, 0)) * 3.2;
+        }
         if (s === 0) continue;
         s = Math.min(s, 16);
         push[o] += nx * s; push[o + 1] += ny * s; push[o + 2] += nz * s;
         push[q] -= nx * s; push[q + 1] -= ny * s; push[q + 2] -= nz * s;
         if (d < HARD_SEPARATION) {
-          const h = Math.min(0.03, (HARD_SEPARATION - d) * 0.5);
+          const h = Math.min(0.05, (HARD_SEPARATION - d) * 0.5);
           p[o] += nx * h; p[o + 1] += ny * h; p[o + 2] += nz * h; p[q] -= nx * h; p[q + 1] -= ny * h; p[q + 2] -= nz * h;
         }
       }
@@ -797,7 +810,7 @@ export class Birds {
     this.cliffUntil = this.time + 32;
   }
 
-  private updateFlocks(): void {
+  private updateFlocks(dt: number): void {
     const sum = this.flockSum, mean = this.flockMean;
     sum.fill(0);
     for (let i = 0; i < this.count; i++) {
@@ -811,6 +824,26 @@ export class Birds {
       if (n > 0) { mean[f] = sum[f] / n; mean[f + 1] = sum[f + 1] / n; mean[f + 2] = sum[f + 2] / n; }
     }
     if (this.time > this.cliffUntil) this.cliffFlock = -1;
+    for (let f = 0; f < MAX_FLOCKS; f++) this.moveGuide(f, dt);
+  }
+
+  private moveGuide(f: number, dt: number): void {
+    const g = this.guide, u = this.guideVelocity, o = f * 3, m = f * 4, mean = this.flockMean, t = this.time, phase = this.flockPhase[f];
+    const cliff = f === this.cliffFlock, wander = cliff ? 5 : 15;
+    const cx = (cliff ? CLIFF_X + 6 : this.capsules.centreX) + wander * Math.sin(t * 0.071 + phase * 3.1);
+    const cz = (cliff ? CLIFF_Z : this.capsules.centreZ) + wander * Math.sin(t * 0.083 + phase * 5.3);
+    const radius = (cliff ? 24 : this.flockRadius[f]) + 9 * Math.sin(t * 0.13 + phase) + 4 * Math.sin(t * 0.37 + phase * 2);
+    const height = (cliff ? 88 : this.flockHeight[f]) + 9 * Math.sin(t * 0.11 + phase * 1.7) + 4 * Math.sin(t * 0.29 + phase);
+    if (t < 1 / 60) { g[o] = cx + Math.cos(phase) * radius; g[o + 1] = height; g[o + 2] = cz + Math.sin(phase) * radius; }
+    const dx = g[o] - cx, dz = g[o + 2] - cz, r = Math.hypot(dx, dz) || 1, turn = this.flockDirection[f];
+    const inward = clamp((r - radius) * 0.05, -0.9, 1.8), l = Math.hypot(1, inward);
+    const lag = mean[m + 3] > 0 ? Math.hypot(mean[m] - g[o], mean[m + 2] - g[o + 2]) : 0;
+    const speed = 11 * (1 - 0.75 * smooth(12, 45, lag));
+    const k = Math.min(1, dt * 1.5);
+    u[o] += (((-dz / r) * turn - (dx / r) * inward) * speed / l - u[o]) * k;
+    u[o + 1] += (clamp((height - g[o + 1]) * 0.2, -2, 2) - u[o + 1]) * k;
+    u[o + 2] += (((dx / r) * turn - (dz / r) * inward) * speed / l - u[o + 2]) * k;
+    g[o] += u[o] * dt; g[o + 1] += u[o + 1] * dt; g[o + 2] += u[o + 2] * dt;
   }
 
   private joinFlock(i: number): void {
@@ -827,25 +860,26 @@ export class Birds {
     this.enter(i, M.flock);
   }
 
-  /** Wheeling: a slow vortex round the creature (or the cliff). Result in qx,qy,qz; qw > 0 when soaring. */
+  /** Follow the flock's leader from a personal, slowly changing place. Result in qx,qy,qz; qw > 0 when soaring. */
   private steerAround(i: number, f: number, speed: number): void {
-    const o = i * 3, px = this.p[o], py = this.p[o + 1], pz = this.p[o + 2], phase = this.flockPhase[f], t = this.time;
-    const cliff = f === this.cliffFlock;
-    const cx = cliff ? CLIFF_X + 6 : this.capsules.centreX, cz = cliff ? CLIFF_Z : this.capsules.centreZ;
-    const radius = (cliff ? 24 : this.flockRadius[f]) + 7 * Math.sin(t * 0.09 + phase) + (this.trait[i] - 0.5) * 7;
-    const height = (cliff ? 88 : this.flockHeight[f]) + 9 * Math.sin(t * 0.13 + phase * 1.7) + (this.trait[i] * 7919 % 1 - 0.5) * 6;
-    const dx = px - cx, dz = pz - cz, r = Math.hypot(dx, dz) || 1, turn = this.flockDirection[f];
-    const inward = clamp((r - radius) * 0.045, -0.9, 1.6), l = Math.hypot(1, inward);
-    let x = (-dz / r) * turn - (dx / r) * inward, z = (dx / r) * turn - (dz / r) * inward;
-    x = (x / l) * speed; z = (z / l) * speed;
-    // Stragglers pull toward the middle of their flock.
-    const m = f * 4, mean = this.flockMean;
-    if (mean[m + 3] > 1) {
-      const ex = mean[m] - px, ez = mean[m + 2] - pz, e = Math.hypot(ex, ez);
-      if (e > 9) { const s = (Math.min((e - 9) * 0.16, 4.5)) / e; x += ex * s; z += ez * s; }
+    const o = i * 3, g = f * 3, px = this.p[o], py = this.p[o + 1], pz = this.p[o + 2], t = this.time, trait = this.trait[i];
+    const own = trait * 97, spread = 5 + 1.6 * Math.sqrt(this.flockMean[f * 4 + 3]);
+    const height = this.guide[g + 1] + spread * 0.45 * Math.sin(t * 0.19 + own * 2.3);
+    let dx = this.guide[g] + spread * Math.sin(t * 0.16 + own) - px, dz = this.guide[g + 2] + spread * Math.cos(t * 0.21 + own * 1.7) - pz;
+    const d = Math.hypot(dx, dz) || 1, pull = Math.min(d * 0.16, 9) / d;
+    dx *= pull; dz *= pull;
+    let x = this.guideVelocity[g] + dx, z = this.guideVelocity[g + 2] + dz;
+    // Never take the short cut through the creature: slide round it.
+    const ex = px - this.capsules.centreX, ez = pz - this.capsules.centreZ, r = Math.hypot(ex, ez) || 1;
+    if (r < 32) {
+      const inward = -(x * ex + z * ez) / r, turn = this.flockDirection[f], k = smooth(32, 20, r);
+      if (inward > 0) { x += (ex / r) * inward * k; z += (ez / r) * inward * k; }
+      x += ((ex / r) * 5 - (ez / r) * turn * 6) * k; z += ((ez / r) * 5 + (ex / r) * turn * 6) * k;
     }
-    this.qx = x; this.qz = z; this.qy = clamp((height - py) * 0.22, -2.2, 2.4);
-    this.qw = this.wy > 0.6 && py > height - 10 && py < height + 14 ? 1 : 0;
+    // Only the direction matters much; speed varies a little to close gaps.
+    const l = Math.hypot(x, z) || 1, wanted = clamp(l, speed - 2.5, speed + 2.5) / l;
+    this.qx = x * wanted; this.qz = z * wanted; this.qy = clamp((height - py) * 0.25, -2.4, 2.5);
+    this.qw = this.wy > 0.6 && py > height - 8 && py < height + 10 ? 1 : 0;
   }
 
   // ------------------------------------------------------------------ coming home
