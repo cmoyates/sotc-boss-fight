@@ -5,7 +5,7 @@ baked for the game; the originals are fetched with `bun tools/polyhaven.ts` and 
 
 | Source | By | Meant for |
 |---|---|---|
-| [Bark Willow](https://polyhaven.com/a/bark_willow) | Dario Barresi, Dimitrios Savva | Roots and sinew |
+| [Bark Willow](https://polyhaven.com/a/bark_willow) | Dario Barresi, Dimitrios Savva | Roots, sinew, and tree and bush bark |
 | [Brown Leather](https://polyhaven.com/a/brown_leather) | Rob Tuytel | Boots and straps |
 | [Damp Sand](https://polyhaven.com/a/damp_sand) | eye-candy.xyz | Lake shore |
 | [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) | Jenelle van Heerden, Rico Cilliers | Driftwood by the lake |
@@ -30,15 +30,15 @@ baked for the game; the originals are fetched with `bun tools/polyhaven.ts` and 
 | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel, Rico Cilliers | Lake bed |
 | [Rock Boulder Cracked](https://polyhaven.com/a/rock_boulder_cracked) | Dario Barresi, Dimitrios Savva | Cracked stone at joints and breaks |
 | [Rock Face 01](https://polyhaven.com/a/rock_face_01) | Dario Barresi | Cliff faces |
-| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Boulders |
-| [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen | Boulders |
+| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Boulders and slabs |
+| [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen | Boulders and slabs |
 | [Rock Pitted Mossy](https://polyhaven.com/a/rock_pitted_mossy) | Dimitrios Savva, Rico Cilliers | The Tenor's limestone, main layer |
 | [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | Scree and trodden paths |
 | [Root Cluster 01](https://polyhaven.com/a/root_cluster_01) | Jenelle van Heerden, Rico Cilliers | Roots in the Tenor's joints |
 | [Rough Linen](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers | Mantle and ribbons |
 | [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar | Bronze, flaking patina |
 | [Searsia Burchellii](https://polyhaven.com/a/searsia_burchellii) | James Ray Cock, Jenelle van Heerden | Bushes |
-| [Shrub 03](https://polyhaven.com/a/shrub_03) | Rico Cilliers | Tall stalks in the meadow |
-| [Single Root](https://polyhaven.com/a/single_root) | Jenelle van Heerden | Roots |
+| [Shrub 03](https://polyhaven.com/a/shrub_03) | Rico Cilliers | Tall stalks and pale flowers in the meadow |
+| [Single Root](https://polyhaven.com/a/single_root) | Jenelle van Heerden | Driftwood roots by the lake and under trees |
 | [Tree Bark 03](https://polyhaven.com/a/tree_bark_03) | Rob Tuytel | Trees |
 | [Worn Rock Natural 01](https://polyhaven.com/a/worn_rock_natural_01) | Rob Tuytel, Dimitrios Savva | The Tenor's limestone, worn and rubbed places |

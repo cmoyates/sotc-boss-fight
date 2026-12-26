@@ -89,6 +89,25 @@ bun tools/sculpt/player/wardrobe/figureMaps.ts
 over +-6144 m, `core.splat.rgba.gz` 1537x1537 RGBA8 = grass height, rock, paving/path, wet sand; `meta.json` with min/max
 per file. Rows go north to south (z ascending), columns west to east.
 
+**Vegetation and ground** (`public/assets/plants/`, `src/world/{foliage,undergrowth,plantAssets,grass,pebbles}.ts`, baked by
+`bun tools/plants.ts [atlas trees small stones place]`):
+- **Atlas**: `atlas.ktx2` + `atlas.json` pack cut-out leaves, fern fronds, dry tufts and flower spikes from CC0 Poly Haven
+  scans; RGB stores `sqrt(ratio / 4)` relative to each sprite's mean so the game's palette decides final colour, and alpha
+  stores signed distance to the edge (0.5 on the outline).
+- **Trees and shrubs** (`foliage.ts`): `*.wood.gz` (TMSH fine + `#f` coarse bark) and `*.leaves.gz` (block format:
+  per-leaf foot, along, across, outward, size/sprite/AO in random order). Distance draws a shorter prefix and scales the
+  remaining leaves by `1/sqrt(share)` while shrinking each leaf before dropping it; leaf shadow casters use opaque
+  depth-only cards (`NEAR_LAYER` for bushes and near trees, `FAR_LAYER` for distant trees).
+- **Undergrowth and loose stones** (`undergrowth.ts`): `small.gz` holds two-level curved strip meshes (`fern_*`, `tuft_*`,
+  `stalk_*`, `flower_*`), and `places.gz` stores deterministic placements of shrubs, small plants and loose field stones
+  (`rock_small_*` from `public/assets/nature/rocks.tmsh.gz`). Instances are bucketed in 12 m cells, share one shader
+  program per kind, reuse the grass wind/trampling/player-push/sightline deformation, fade out by shrinking, cast shadows
+  only in `NEAR_LAYER` for ferns and stones, and are hidden from lake reflections.
+- **Deferred arrival**: `Stage.loadAfterStart` loads the leaf atlas, shrubs and undergrowth after startup and grows them in
+  so start time stays near 2 s; capture mode awaits completion at full growth.
+- **Grass and pebbles** (`grass.ts`, `pebbles.ts`): three distance-tiered GPU-instanced blade rings (narrow fibrous blades
+  with midrib crease, matte finish and chaff-textured seed heads) and cleaved limestone chips seated into bare earth.
+
 **`public/assets/layout.json`**: `{ props: [{asset, part, position, quaternion, scale, collide}], circuit: [[x,z]...],
 birds: [...], trees: [...] }`.
 

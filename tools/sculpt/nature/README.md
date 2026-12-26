@@ -1,5 +1,34 @@
 # Nature assets
 
+## Scanned vegetation, rocks and driftwood (current pipeline)
+
+The live game loads scanned trees, shrubs, undergrowth, boulders, loose stones and driftwood baked from CC0 Poly Haven
+sources (`art/sources/models/`, fetched via `bun tools/polyhaven.ts`) into `public/assets/plants/` and
+`public/assets/nature/{rocks,driftwood,trees}.tmsh.gz`:
+
+```sh
+bun tools/plants.ts [atlas trees small stones place]
+```
+
+- `atlas` (`tools/plants/atlas.py`): cuts leaves, fronds, tufts and spikes into `.tmp/plants/atlas.rgba` + `atlas.json` and
+  encodes `public/assets/plants/atlas.ktx2` (RGB ratio to mean, alpha SDF).
+- `trees` (`tools/plants/trees.py`): bakes `tree_{a,b,c}`, `dead_tree` and `bush_{a,b,c}` (`*.wood.gz`, `*.leaves.gz`) and
+  rebuilds `public/assets/nature/trees.tmsh.gz` colliders.
+- `small` (`tools/plants/small.py`): bakes two-level curved strip meshes (`fern_*`, `tuft_*`, `stalk_*`, `flower_*`) into
+  `public/assets/plants/small.gz`.
+- `stones` (`tools/plants/stones.py`): bakes scanned boulders, slabs, loose stones, scree (`public/assets/nature/rocks.tmsh.gz`)
+  and driftwood logs/roots (`public/assets/nature/driftwood.tmsh.gz`, with open-bottom roots oriented +Z up and skirted).
+- `place` (`tools/plants/place.py [--map]`): computes `public/assets/plants/places.gz` (shrubs, ferns, tufts, stalks,
+  flowers, loose stones) and updates driftwood entries in `public/assets/layout.json` while keeping roads, stairs, flow
+  lines and the Tenor's circuit clear.
+
+Visual checks and profiling:
+- Stills: `bun tools/capture.ts --url "http://127.0.0.1:<port>/?capture" --scenario tools/scenarios/plants.ts --out .tmp/plants/shot`
+- Windy meadow film: `bun tools/capture.ts --url "http://127.0.0.1:<port>/?capture" --scenario tools/scenarios/plantsFilm.ts --out progress/plants-meadow.mp4 --size 1280x720`
+- Paired 1440p GPU perf: `OTHER="http://127.0.0.1:<base>/?capture" bun tools/capture.ts --url "http://127.0.0.1:<port>/?capture" --scenario tools/scenarios/plantsPerf.ts --size 2560x1440`
+
+## Legacy procedural nature sculpts
+
 Run from the project root on Linux with Python 3.12. The checked-in assets are ready for the browser.
 
 ```sh
