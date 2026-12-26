@@ -27,6 +27,7 @@ export class Brain {
   readonly resistance = new Resistance();
   readonly scrapeTarget = new Vector3();
   get defending() { return violent.has(this.view.mood); }
+  get guarding() { return this.view.drawn.shoulder && !this.view.drawn.crown; }
   get respite() { return this.recovery; }
   readonly params = { speed: 6, turn: 0, single: false, shuffle: false };
   readonly attention = new Vector3();
@@ -101,10 +102,12 @@ export class Brain {
   private enter(to: CreatureMood) {
     const { view, senses, gait } = this;
     const from = view.mood;
-    if (violent.has(from)) this.recovery = 12 + (1 - view.distress) * 10;
+    if (violent.has(from)) this.recovery = from === 'stomp' && view.drawn.knee && !this.guarding ? 22 : 12 + (1 - view.distress) * 10;
     view.mood = to;
     this.elapsed = 0;
     this.anticipation = violent.has(to) ? 2.3 - 0.9 * view.distress : 1.45 - 0.4 * view.distress;
+    if (violent.has(to) && this.guarding) this.anticipation = 2.15;
+    if (to === 'stomp' && view.drawn.knee) this.anticipation = 2.45;
     this.location = senses.touch;
     this.side = this.location.endsWith('L') ? 'L' : this.location.endsWith('R') ? 'R' :
       heading.subVectors(senses.memory, gait.centre).dot(gait.lateral) > 0 ? 'L' : 'R';
@@ -112,6 +115,7 @@ export class Brain {
     // the wrist through the shoulder and makes the elbow reverse in one tick.
     if ((to === 'brush' || to === 'reach') && armPattern.test(this.location))
       this.side = this.side === 'L' ? 'R' : 'L';
+    if (this.guarding && to === 'reach') this.side = 'R';
     if (to === 'scrape') {
       this.scrapeTarget.copy(tower);
       if (Math.abs(gait.centre.x - 92) < 37 && Math.abs(gait.centre.z) < 88)
@@ -165,10 +169,10 @@ export class Brain {
     const nearWater = Number.isFinite(gait.world.waterHeight(gait.centre.x, gait.centre.z));
     if (gait.recovery > 0) this.offer('stagger', 2);
     if (this.sinceToll > 66) this.offer('toll', 1.2);
-    if (drawn.knee && this.sinceKneel > 41) this.offer('kneel', 1.1);
+    if (drawn.knee && this.sinceKneel > 56) this.offer('kneel', 1.1);
     if (this.time > this.nextRest && towerDistance < 43 && (!drawn.shoulder || this.quiet <= 0 && this.recovery <= 0)) this.offer(drawn.shoulder ? 'scrape' : 'rest', 0.86);
-    if (nearWater && this.time > this.nextDrink) this.offer('drink', 0.82);
-    if (this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
+    if (nearWater && !senses.touch && this.time > this.nextDrink) this.offer('drink', 0.82);
+    if (!senses.touch && this.time > this.nextStop) this.offer(this.stopIndex % 2 ? 'watchMoon' : 'dormant', 0.38);
     if (!senses.touch && this.recovery <= 0 && this.quiet <= 0)
       this.offer(distress > 0.52 ? 'wary' : 'curious', awareness * 0.91);
     if (this.choice === 'patrol') return;

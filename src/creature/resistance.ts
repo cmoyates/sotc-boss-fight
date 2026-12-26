@@ -32,6 +32,7 @@ export class Spasm {
   private time = Infinity;
   private torn = false;
   private readonly displacement = new Spring();
+  readonly recoil = new Spring();
   site: Stay = 'knee';
   get active() { return this.time < (this.torn ? 1.5 : 2.7); }
   get warning() { return this.torn ? 0 : smooth(this.time / 0.65) * (1 - smooth((this.time - 0.8) / 0.55)); }
@@ -45,6 +46,9 @@ export class Spasm {
 
   step(dt: number) {
     this.time += dt;
+    // Losing the back stay releases the chest forward, away from the
+    // loosening shaft. Leave room for the climber to fall past the ribs.
+    this.recoil.update(this.torn && this.site === 'shoulder' && this.time < 1.1 ? 0.34 : 0, dt, 4, 0.95, 1.55);
     const age = this.time - (this.torn ? 0 : 0.8);
     const spring = this.displacement;
     if (!this.active || age <= 0) {
@@ -73,12 +77,14 @@ export class Resistance {
     const { view, elapsed, anticipation, location } = brain;
     this.spasm.step(dt);
     const time = elapsed - anticipation;
-    this.active = brain.defending && !this.spasm.active && time > 0 && time < 3.3;
+    const duration = brain.guarding && zone(location) === 'crown' ? 4.7 : 3.3;
+    this.active = brain.defending && !this.spasm.active && time > 0 && time < duration;
     const part = this.active ? zone(location) : null;
     const force = 16 + 6 * clamp(view.distress);
     this.hips.step(dt, part === 'hips' ? force : 0);
-    this.roll.step(dt, part === 'back' ? force : 0);
-    this.bow.step(dt, part === 'crown' ? force : 0);
+    const upperArm = part === 'arm' && location.startsWith('upperArm');
+    this.roll.step(dt, part === 'back' ? Math.max(19, force) : upperArm ? 18 : 0);
+    this.bow.step(dt, part === 'crown' ? (location === 'head' ? Math.min(force, brain.guarding ? 15 : 21) : force) : 0);
     this.knee.step(dt, part === 'leg' ? force : 0);
     this.arm.step(dt, part === 'arm' ? force : 0);
   }
