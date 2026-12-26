@@ -51,7 +51,7 @@ vec3 towers(vec2 p) {
 }
 void surface(inout Surface s, vec3 world, vec3 view) {
   vec2 xz = world.xz; float distanceToEye = distance(uCameraPosition, world); bool core = insideCore(xz); vec3 px = dFdx(world), py = dFdy(world);
-  vec4 lie = terrainLie(xz, clamp(log2(distanceToEye / 140.0), 0.0, 5.0)); vec3 n = normalize(vec3(-lie.x, 1.0, -lie.y)); vec4 splat = terrainSplat(xz); float grade = length(lie.xy), hollow = lie.b + 1.3 * lie.a;
+  vec4 lie = terrainLie(xz, clamp(log2(distanceToEye / 140.0), 0.0, 5.0)); vec3 n = normalize(vec3(-lie.x, 1.0, -lie.y)); s.geometric = n; vec4 splat = terrainSplat(xz); float grade = length(lie.xy), hollow = lie.b + 1.3 * lie.a;
   float near = saturate(1.0 - distanceToEye / 45.0); vec4 broad = texture(uDetail, xz * 0.0061), medium = texture(uDetail, xz * 0.043), fine = texture(uDetail, xz * 0.37), folded = texture(uDetail, xz * 0.00071 + 0.37);
   float remote = smoothstep(260.0, 1500.0, distanceToEye);
 

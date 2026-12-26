@@ -108,7 +108,7 @@ export class Pipeline {
   }
 
   /** After teleports and cuts: drop history and refresh all cascades. */
-  cut(): void { this.reset = true; this.shadows.invalidate(); }
+  cut(): void { this.reset = true; this.shadows.invalidate(); this.sky.environment.refresh(); }
 
   render(camera: PerspectiveCamera, dt: number): void {
     const r = this.renderer, p = this.passes, u = this.frameUniforms;
