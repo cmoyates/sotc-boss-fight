@@ -23,6 +23,8 @@ export interface Stay {
 export type VaultKind = 'vault' | 'mantle' | 'step' | 'lip';
 /** Finer-grained description of what the body is doing in the air, for animation. */
 /** Seconds of pushing without moving, and of moving without getting anywhere, before the climber looks for another way. */
+/** Shortest time in a mode before a voluntary change to the next, in seconds: anything briefer reads as a twitch. */
+const SETTLE = 0.16;
 const STALL_PATIENCE = 0.35, DETOUR_PATIENCE = 1.5;
 /** Where the hook takes the shaft, measured out from the wall, and how thick the shaft is there. */
 const DRAW_REACH_OUT = 0.95, SHAFT = 0.27;
@@ -123,6 +125,7 @@ export class PlayerController {
   braced = 0;
   /** Seconds of reaching for the next hold while being shaken; too many and a hand slips. */
   private overreaching = 0;
+  private steepTime = 0;
   private airStill = 0; private wedges = 0; private lastWedge = -99;
   looseHand: 'L' | 'R' = 'R';
   private loadFiltered = 0; private overloadTime = 0; private regrabDelay = 0; private slippedAt = -1;
@@ -408,7 +411,7 @@ export class PlayerController {
     const p = this.params, before = this.position.y;
     oldNormal.copy(this.groundNormal);
     const fast = speed > 6.5;
-    if (this.probeGround(p.snapDistance + speed * dt)) {
+    if (this.probeGround(p.snapDistance * (this.frame && this.input.grip ? 1.7 : 1) + speed * dt)) { // on a rough back, one keeps to it
       const gap = before - rayHit.point.y, agreement = rayHit.normal.dot(oldNormal);
       // A crest throws you when the ground falls away faster than gravity can follow.
       const separation = this.velocity.dot(rayHit.normal);
@@ -449,7 +452,7 @@ export class PlayerController {
     this.leaveGround();
   }
 
-  private leaveGround(): void { this.setMode('air'); this.airKind = 'fall'; this.rising = false; }
+  private leaveGround(): void { this.regrabDelay = Math.max(this.regrabDelay, SETTLE); this.setMode('air'); this.airKind = 'fall'; this.rising = false; }
 
   // ================================================================ ground
 
@@ -468,7 +471,9 @@ export class PlayerController {
       this.pushing = this.wish.lengthSq() > 0.1 && relative.length() < 0.6 && this.modeTime > 0.2 ? this.pushing + dt : 0;
       if ((steep || this.pushing > 0.15 || this.wallAhead()) && this.tryGrab()) return;
     }
-    if (steep && relative.y < 1.5) { this.enterSlide(false); return; }
+    // On a body one climbs, a step that lands on something steep is only a step; it has to stay steep to become a slide.
+    this.steepTime = steep ? this.steepTime + dt : 0;
+    if (steep && relative.y < 1.5 && (this.frame === null || !this.input.grip || this.steepTime > SETTLE)) { this.enterSlide(false); return; }
 
     // --- intent
     const stick = this.wish.length();
@@ -980,7 +985,7 @@ export class PlayerController {
     this.relativeVelocity.copy(this.vaultExitVelocity);
     if (this.probeGround(0.3)) {
       this.smoothing.y += this.position.y - rayHit.point.y;
-      this.position.y = rayHit.point.y; this.takeSupport(); this.setMode('ground');
+      this.position.y = rayHit.point.y; this.takeSupport(); this.setMode('ground'); this.regrabDelay = Math.max(this.regrabDelay, SETTLE + 0.05);
       if (this.vaultKind === 'vault') { this.landings++; this.landingImpact = 3; this.landedRolling = false; }
     } else { this.velocity.y -= 1; this.leaveGround(); }
   }
@@ -1229,13 +1234,13 @@ export class PlayerController {
     this.velocity.copy(this.frameVelocityNow).add(this.climbVelocity);
     this.relativeVelocity.copy(this.climbVelocity);
 
-    if (this.input.moveY > 0.4 && speed > 0.2 && normal.y > -0.35 && normal.y < 0.6 && this.tryTopOut(normal, centreScratch)) return;
+    if (this.modeTime > SETTLE && this.input.moveY > 0.4 && speed > 0.2 && normal.y > -0.35 && normal.y < 0.6 && this.tryTopOut(normal, centreScratch)) return;
     if (this.input.moveY < -0.3 && normal.y > -0.2) {
       // Feet found the floor on the way down.
       v0.copy(this.position).addScaledVector(WORLD_UP, 0.45).addScaledVector(normal, 0.1);
       if (this.world.raycast(v0, DOWN, 0.5, rayHit) && rayHit.normal.y > 0.7 && this.standUp()) { this.regrabDelay = 0.3; return; }
     }
-    if (normal.y > Math.cos((p.walkableDegrees - 4) * DEGREES)) this.standUp();
+    if (normal.y > Math.cos((p.walkableDegrees - 4) * DEGREES)) { if (this.modeTime > SETTLE) this.standUp(); }
     else if (normal.y < p.hangEnter) {
       // A short overhang is climbed straight through; under a real ceiling the legs come off.
       if (this.overhangTime <= 0) {
@@ -1244,7 +1249,7 @@ export class PlayerController {
         this.overhangTime = 0.15;
       }
       this.overhangTime -= dt;
-      if (!this.overhangLeads) { this.anchorWorld(contactPoint); this.enterHangAt(contactPoint, normal, this.frame, false, false); }
+      if (!this.overhangLeads && this.modeTime > SETTLE) { this.anchorWorld(contactPoint); this.enterHangAt(contactPoint, normal, this.frame, false, false); }
     } else this.overhangTime = 0;
   }
 
@@ -1555,7 +1560,7 @@ export class PlayerController {
     if (this.updateHold(dt, normal)) return;
     if (this.ledge ? this.moveAlongLedge(dt, hold) : this.moveUnderCeiling(dt, hold, normal)) return;
     if (this.mode !== 'hang') return;
-    if (this.modeTime > 0.15 && this.touchDown()) return;
+    if (this.modeTime > SETTLE && this.touchDown()) return;
 
     pendulumHold.copy(hold).addScaledVector(normal, 0.025);
     this.solvePendulum(dt, pendulumHold);
@@ -1635,7 +1640,7 @@ export class PlayerController {
     }
     if (this.wish.lengthSq() < 0.1 || this.handLoose > 0.5 || this.shaken > 0.35) return false;
     // Rolling up over an edge: one swing round it reads better than crawling, and lands on top where someone fits.
-    if (usable && this.crawler.heading.y > 0.35 && this.reachRoundLip(hold)) return true;
+    if (usable && this.modeTime > SETTLE && this.crawler.heading.y > 0.35 && this.reachRoundLip(hold)) return true;
     wantedWay.copy(this.wish);
     if (this.stalled + dt > STALL_PATIENCE && this.climbMark.distanceTo(this.ballLocal) < 0.05 && this.reachRoundLip(hold)) return true;
     return this.lookForAWay(dt, ball, normal);
