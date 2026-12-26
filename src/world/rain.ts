@@ -28,13 +28,15 @@ void main() {
   vec3 r = hash32(aSeed * 91.7), q = hash32(aSeed * 37.3 + 5.0); const vec3 SPAN = vec3(17.0, 13.0, 17.0); float falling = uRainMotion.z, pace = 0.85 + 0.3 * q.y;
   vec3 p = r * SPAN; p.y -= uRainMotion.x * pace; p.xz += WIND_DIR * uRainMotion.y * (0.9 + 0.2 * q.z); p = mod(p - uCameraPosition + SPAN * 0.5, SPAN) - SPAN * 0.5;
   vec3 centre = uCameraPosition + p, velocity = vec3(WIND_DIR.x, 0.0, WIND_DIR.y) * uWindStrength * falling * mix(3.5, 7.5, uRainMotion.w) + vec3(0.0, -9.5 * pace * falling - 0.02, 0.0);
-  float eye = length(p), hanging = 1.0 - smoothstep(0.02, 0.35, falling), bead = 0.0042 + 0.0076 * q.x * q.x, streak = length(velocity) * (0.012 + 0.005 * q.y);
+  float eye = length(p), hanging = 1.0 - smoothstep(0.02, 0.35, falling), bead = 0.0062 + 0.0105 * q.x * q.x + 0.020 * pow(q.x, 9.0), // what hangs in the air has run together
+     streak = length(velocity) * (0.012 + 0.005 * q.y);
   vec3 along = normalize(velocity), side = normalize(cross(p / max(eye, 0.01), along)), over = mix(along, normalize(cross(side, p)), hanging); // both streak and bead must face the lens
-  float halfWidth = mix(0.0017 + 0.0010 * q.x, bead, hanging), halfLength = max(streak * 0.5, halfWidth), least = uPixelAngle * eye * mix(0.62, 1.24, hanging), width = max(halfWidth, least);
+  float halfWidth = mix(0.0017 + 0.0010 * q.x, bead, hanging), halfLength = max(streak * 0.5, halfWidth), least = uPixelAngle * eye * mix(0.62, 1.7, hanging), width = max(halfWidth, least);
   // Keep the lens clear, and leave the air round the climber's body free: they have already walked through it.
   vec2 fromPlayer = centre.xz - uPlayerPosition.xz; bool touching = hanging > 0.0 && dot(fromPlayer, fromPlayer) < 0.12 && abs(centre.y - uPlayerPosition.y - 0.4) < 1.1;
   float fade = smoothstep(0.35, 1.1, eye) * (1.0 - smoothstep(6.5, 8.5, length(p.xz))) * (1.0 - smoothstep(5.0, 6.5, abs(p.y))) * mix(1.0, smoothstep(3.0, 9.0, eye), uShelter); if (touching || fade <= 0.0) width = halfLength = 0.0;
-  vDrop = vec4(clamp(halfWidth / max(width, 1e-5), 0.0, 1.0) * fade, hanging, q.z, eye); vQuad = position.xy; vCentre = centre; vWorld = centre + side * position.x * width + over * position.y * max(halfLength, width); gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0));
+  float thinness = clamp(halfWidth / max(width, 1e-5), 0.0, 1.0); vDrop = vec4(mix(thinness, sqrt(thinness), hanging) * fade, // a bead far off is still a point of light
+     hanging, q.z, eye); vQuad = position.xy; vCentre = centre; vWorld = centre + side * position.x * width + over * position.y * max(halfLength, width); gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0));
 }`;
 
 const DROP_FRAGMENT = /* glsl */ `${FULL_FRAGMENT}${SCENE_DISTANCE}
@@ -57,7 +59,7 @@ void main() {
     vec3 bead = scene * mix(1.12, 0.27, smoothstep(0.36, 0.84, r2));
     bead += air * (0.22 + 0.7 * max(0.0, -disc.y)) * smoothstep(0.40, 0.85, r2);
     vec2 lit = disc - vec2(-0.24, 0.43);
-    bead += (air * 2.1 + glow * 4.0) * (1.0 - smoothstep(0.0, 0.18, dot(lit, lit)));
+    bead += (air * 3.4 + glow * 5.0) * (1.0 - smoothstep(0.0, 0.20, dot(lit, lit)));
     float body = (1.0 - smoothstep(0.63, 1.0, r2)) * vDrop.x; color = mix(color, bead, vDrop.y); alpha = mix(alpha, body, vDrop.y); }
   if (alpha < 0.004) discard; outColor = vec4(color * alpha, alpha);
 }`;
@@ -144,7 +146,7 @@ export class Rain {
   /** Once the depth of this frame is known. The beat is counted in metres fallen, so it stops with the rain. */
   update(renderer: WebGLRenderer): void {
     const rain = globals.uWeather.value.y, falling = globals.uRainMotion.value.z; this.drops.visible = this.splashes.visible = rain > 0.01; if (!this.drops.visible) return;
-    this.drops.geometry.instanceCount = Math.round(DROPS * Math.min(1, rain * 1.05));
+    this.drops.geometry.instanceCount = Math.round(DROPS * Math.min(1, Math.max(rain * 1.05, 1 - falling))); // slower and slower, and ever more of it stays in the air
     const beat = (globals.uRainMotion.value.x / 9.5) * 56; this.uBeat.value = beat; const last = Math.floor(beat);
     if (falling <= 0 && this.struck > 0) return;
     for (let row = Math.max(this.struck + 1, last - SPLASH_ROWS + 1); row <= last; row++) { this.strikes.scissor.set(0, row % SPLASH_ROWS, SPLASH_COLUMNS, 1); this.strikePass.uniforms.uSeed!.value = row % 4096; this.strikePass.render(renderer, this.strikes); }
