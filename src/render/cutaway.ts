@@ -1,6 +1,6 @@
 /**
  * How much of a fragment to dissolve so that the Ringer stays in sight: a soft window around them in whatever stands in front, and everything that brushes the lens.
- * The part keeps its shape, so the Ringer is still seen to hang from something. The dither changes every frame and the temporal filter turns it into smooth transparency.
+ * The part keeps its shape, so the Ringer is still seen to hang from something. The dither is even over any three by three pixels; what survives it is marked (dissolved), and the temporal filter averages there, so that it reads as smooth glass and never as a sieve.
  * When a limb stays in the way, uSeeThrough turns all of it to thin glass, near and far ends alike, so that no loose shards are left; only the place they hold on to stays stone.
  */
 export const CUTAWAY = /* glsl */ `uniform vec3 uPlayerPosition; uniform float uSeeThrough;
@@ -10,6 +10,7 @@ bool cutAway(vec3 world, float amount, float width) {
   float window = 0.97 * (1.0 - smoothstep(opening * 0.62, opening, beside)) * (1.0 - smoothstep(reach - 0.75, reach - 0.35, along));
   window = max(window, uSeeThrough * max(before, 0.975 * smoothstep(0.9, 4.0, close)) * (1.0 - smoothstep(16.0, 22.0, close)));
   window = max(window, 1.0 - smoothstep(0.7, 1.9, length(from)));
-  vec2 cell = gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0); return fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) < window * amount;
+  dissolved = window * amount;
+  vec2 cell = gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0); return fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) < dissolved;
 }
 `;

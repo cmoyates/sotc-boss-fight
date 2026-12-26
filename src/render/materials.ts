@@ -71,7 +71,7 @@ void main() {
 
 const fragmentShader = (o: MaterialOptions) => /* glsl */ `${FULL_FRAGMENT}${WIND}${DETAIL}${SCANS}
 in vec3 vWorld; in vec3 vNormal; in vec3 vLocal; in vec3 vLocalNormal; in vec4 vSurface; in vec3 vColor; in vec2 vUv; in vec4 vCurrent; in vec4 vPrevious; flat in float vInstance; flat in mat3 vRotation;
-layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
+layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity; float dissolved = 0.0;
 ${o.shared ?? ''}
 ${o.surface}
 ${wetness(o.streams !== undefined)}
@@ -82,7 +82,7 @@ void main() {
   soak(s, vWorld, ${o.streams === 'world' ? 's.normal' : 'geometric'}, ${o.streams === 'local' ? 'vLocal, normalize(vLocalNormal)' : 'vWorld, s.normal'});
   float shadow = sunShadow(vWorld, geometric, ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   float ambientRatio; vec3 c = shade(s, vWorld, view, shadow, ambientRatio);
-  outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio);
+  outColor = uMirror > 0.5 ? mirroredAir(min(c, vec3(60.0)), vWorld) : vec4(min(c, vec3(60.0)), ambientRatio + (dissolved > 0.01 ? 2.0 : 0.0)); // alpha: indirect share, and 2 more on what is being dissolved
   outNormalVelocity = vec4(octEncode(s.normal), (vCurrent.xy / vCurrent.w - vPrevious.xy / vPrevious.w) * 0.5);
 }`;
 

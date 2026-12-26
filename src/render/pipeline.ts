@@ -113,7 +113,7 @@ float rainCurtains(vec3 d, float eye) {
   return sum * smoothstep(0.25, 0.6, level);
 }
 void main() {
-  vec4 c = textureLod(uColor, vUv, 0.0); float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); float eye = distance(p, uCameraPosition);
+  vec4 c = textureLod(uColor, vUv, 0.0); float dissolved = c.a > 1.5 ? 2.0 : 0.0; c.a -= dissolved; float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); float eye = distance(p, uCameraPosition);
   // Depth-aware upsample of the half-resolution buffers.
   vec4 volume = vec4(0.0); vec2 occlusion = vec2(0.0); float weight = 0.0; for (int i = 0; i < 4; i++) { vec2 uv = vUv + (vec2(i & 1, i >> 1) - 0.5) * uHalfTexel; float d = textureLod(uDepth, uv, 0.0).r; float e = distance(worldFromDepth(uv, min(d, 0.9999999)), uCameraPosition); float w = 1.0 / (0.02 + abs(e - eye) / (eye + 0.1)); volume += textureLod(uVolume, uv, 0.0) * w; occlusion += textureLod(uOcclusion, uv, 0.0).rg * w; weight += w; }
   volume /= weight; occlusion /= weight; vec3 color = c.rgb;
@@ -124,7 +124,7 @@ void main() {
     vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * airScatter() * eye - far); color = mix(hazeColor(dir), color, extinction); }
   color = color * volume.a + volume.rgb; float curtain = 0.0;
   if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.26 * uWeather.y * uRainMotion.z); color = mix(color, sampleSky(normalize(vec3(d.x, 0.4, d.z)), 6.5).rgb * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
-  outColor = vec4(color, 1.0 - saturate(curtain * 1.6)); // alpha: how much of this pixel may keep its history
+  outColor = vec4(color, 1.0 - saturate(curtain * 1.6) + dissolved); // alpha: how much of this pixel may keep its history, and 2 more on what is being dissolved
 }`;
 
 const TEMPORAL = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
@@ -137,14 +137,17 @@ vec3 historyBicubic(vec2 uv) { vec2 size = 1.0 / uTexel, position = uv * size, c
   vec4 r = vec4(textureLod(uHistory, vec2(t12.x, t0.y), 0.0).rgb, 1.0) * (w12.x * w0.y) + vec4(textureLod(uHistory, vec2(t0.x, t12.y), 0.0).rgb, 1.0) * (w0.x * w12.y) + vec4(textureLod(uHistory, t12, 0.0).rgb, 1.0) * (w12.x * w12.y) + vec4(textureLod(uHistory, vec2(t3.x, t12.y), 0.0).rgb, 1.0) * (w3.x * w12.y) + vec4(textureLod(uHistory, vec2(t12.x, t3.y), 0.0).rgb, 1.0) * (w12.x * w3.y); return max(r.rgb / r.a, 0.0); }
 void main() {
   // Use the velocity of the nearest surface so silhouettes stay crisp.
-  vec2 best = vUv; float nearest = 1.0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 uv = vUv + vec2(x, y) * uTexel; float d = textureLod(uDepth, uv, 0.0).r; if (d < nearest) { nearest = d; best = uv; } }
-  vec2 velocity = textureLod(uNormalVelocity, best, 0.0).ba, previous = vUv - velocity; vec3 m1 = vec3(0.0), m2 = vec3(0.0), centre = vec3(0.0), low = vec3(1e9), high = vec3(-1e9);
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec3 s = toY(squash(textureLod(uColor, vUv + vec2(x, y) * uTexel, 0.0).rgb)); if (x == 0 && y == 0) centre = s; m1 += s; m2 += s * s; low = min(low, s); high = max(high, s); }
-  m1 /= 9.0; m2 = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)); float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);
+  vec2 best = vUv, behind = vUv; float nearest = 1.0, farthest = 0.0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 uv = vUv + vec2(x, y) * uTexel; float d = textureLod(uDepth, uv, 0.0).r; if (d < nearest) { nearest = d; best = uv; } if (d > farthest) { farthest = d; behind = uv; } }
+  vec3 m1 = vec3(0.0), m2 = vec3(0.0), centre = vec3(0.0), low = vec3(1e9), high = vec3(-1e9); float glass = 0.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec4 texel = textureLod(uColor, vUv + vec2(x, y) * uTexel, 0.0); glass += texel.a > 1.5 ? 1.0 : 0.0; vec3 s = toY(squash(texel.rgb)); if (x == 0 && y == 0) centre = s; m1 += s; m2 += s * s; low = min(low, s); high = max(high, s); }
+  m1 /= 9.0; m2 = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+  // Half dissolved: the dither is even over these nine pixels, so their mean is the true mixture. What shows through moves like what lies behind.
+  if (glass > 0.5) centre = m1; vec2 velocity = textureLod(uNormalVelocity, glass > 0.5 && glass < 5.5 ? behind : best, 0.0).ba, previous = vUv - velocity;
+  float speed = length(velocity / uTexel); float box = mix(1.35, 0.9, saturate(speed * 0.1)); vec3 lo = max(m1 - m2 * box, low), hi = min(m1 + m2 * box, high);
   if (uReset > 0.5 || any(lessThan(previous, vec2(0.0))) || any(greaterThan(previous, vec2(1.0)))) { outColor = vec4(expand(fromY(centre)), 1.0); return; }
   vec3 history = toY(squash(historyBicubic(previous))); vec3 middle = 0.5 * (lo + hi), extent = 0.5 * (hi - lo) + 1e-5, offset = history - middle; vec3 unit = abs(offset / extent); float outside = max(unit.x, max(unit.y, unit.z)); if (outside > 1.0) history = middle + offset / outside;
   // What crosses the picture faster than a frame has no history: it is shown as it is.
-  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), saturate(2.4 * (1.0 - textureLod(uColor, vUv, 0.0).a))); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
+  float blend = max(mix(0.055, 0.16, saturate(speed * 0.05)), saturate(2.4 * (1.0 - mod(textureLod(uColor, vUv, 0.0).a, 2.0)))); outColor = vec4(max(expand(fromY(mix(history, centre, blend))), 0.0), 1.0);
 }`;
 
 const BLOOM_DOWN = /* glsl */ `${HEADER}
