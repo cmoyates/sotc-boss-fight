@@ -1,0 +1,793 @@
+import { Euler, PerspectiveCamera, Vector3 } from 'three';
+import type { CameraRig, CreatureView, EventBus, InputFrame, PhysicsWorld, PlayerView } from '../contracts';
+import type { SettingsStore } from '../ui/settings';
+import { createSettings } from '../ui/settings';
+import { OcclusionSolver, type ProbeDebug } from './occlusion';
+import { PhotoCameraController, type PhotoAuxInput } from './photo';
+import { CameraShake } from './shake';
+import {
+  clamp,
+  CriticallyDampedSpring,
+  DEG2RAD,
+  expDamp,
+  lerp,
+  RAD2DEG,
+  shortestAngleDelta,
+  smoothstep,
+  wrapAngle,
+} from './spring';
+
+export interface CreateCameraRigOptions {
+  world: PhysicsWorld;
+  events: EventBus;
+  settings?: SettingsStore;
+  aspect?: number;
+  near?: number;
+  far?: number;
+}
+
+export interface CameraDebugState {
+  pivot: Vector3;
+  desiredPos: Vector3;
+  resolvedPos: Vector3;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  distance: number;
+  desiredDistance: number;
+  fov: number;
+  playerFade: number;
+  fadedCreatureParts: ReadonlyArray<string>;
+  autoHelpActive: boolean;
+  focusWeight: number;
+  underCreature: boolean;
+  predictiveWarning: boolean;
+  probes: ReadonlyArray<ProbeDebug>;
+}
+
+export interface TollCameraRig extends CameraRig {
+  readonly camera: PerspectiveCamera;
+  /** 1 = fully visible, 0 = fully faded out when camera is pushed inside minimum player clearance. */
+  readonly playerFade: number;
+  /** Moving creature bone/frame IDs currently sweeping between camera and player. */
+  readonly fadedCreatureParts: ReadonlyArray<string>;
+  readonly photoMode: boolean;
+  setPhotoMode(enabled: boolean): void;
+  updatePhoto(dt: number, input: InputFrame, aux?: PhotoAuxInput): void;
+  setAspect(aspect: number): void;
+  reset(player: PlayerView, creature?: CreatureView, initialYaw?: number, initialPitch?: number): void;
+  readonly debugState: CameraDebugState;
+  dispose(): void;
+}
+
+// Tuning constants (metres, seconds, radians)
+const AUTO_HELP_IDLE_DELAY = 1.6;
+const BASE_DIST_FOOT = 4.6;
+const BASE_DIST_CREATURE = 7.0;
+const BASE_FOV_CRUISE = 50;
+const BASE_FOV_VISTA = 44;
+const MAX_FOV_ACTION = 62;
+const MAX_ROLL_RAD = 2.8 * DEG2RAD; // Hard safety cap below 3 deg
+const MAX_AUTO_ANGULAR_RATE = 1.15; // rad/s (~1.1 deg/frame at 60 fps, always well under 2.5 deg)
+const MIN_PITCH_RAD = -64 * DEG2RAD;
+const MAX_PITCH_NORMAL_RAD = 72 * DEG2RAD;
+const MAX_PITCH_UNDER_RAD = 85 * DEG2RAD;
+const FIXED_SUBSTEP = 1 / 120;
+
+const LIMB_BONES = ['footL', 'footR', 'handL', 'handR'] as const;
+
+export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig {
+  const { world, events } = options;
+  const settings = options.settings ?? createSettings({ persist: false });
+
+  const camera = new PerspectiveCamera(
+    BASE_FOV_CRUISE,
+    options.aspect ?? 16 / 9,
+    options.near ?? 0.14,
+    options.far ?? 8000,
+  );
+
+  const occlusion = new OcclusionSolver();
+  const shake = new CameraShake();
+  const photo = new PhotoCameraController();
+
+  // Separate critically damped springs for horizontal, vertical, distance, FOV, shoulder, look-ahead
+  const pivotX = new CriticallyDampedSpring(0);
+  const pivotY = new CriticallyDampedSpring(1.35);
+  const pivotZ = new CriticallyDampedSpring(0);
+  const distSpring = new CriticallyDampedSpring(BASE_DIST_FOOT);
+  const occDistSpring = new CriticallyDampedSpring(BASE_DIST_FOOT);
+  const fovSpring = new CriticallyDampedSpring(BASE_FOV_CRUISE);
+  const shoulderSpring = new CriticallyDampedSpring(0.34);
+  const lookAheadX = new CriticallyDampedSpring(0);
+  const lookAheadZ = new CriticallyDampedSpring(0);
+  const focusSpring = new CriticallyDampedSpring(0);
+  const underSpring = new CriticallyDampedSpring(0);
+  const nudgeYawSpring = new CriticallyDampedSpring(0);
+  const nudgePitchSpring = new CriticallyDampedSpring(0);
+  const creatureFramingPitchSpring = new CriticallyDampedSpring(0);
+  const creatureFramingDistSpring = new CriticallyDampedSpring(0);
+  const creatureFramingFovSpring = new CriticallyDampedSpring(0);
+
+  // Primary orbit angles (world-space, NEVER inherit creature frame rotation)
+  let orbitYaw = 0;
+  let orbitPitch = -8 * DEG2RAD;
+  let renderYaw = 0;
+  let renderPitch = -8 * DEG2RAD;
+  let renderRoll = 0;
+
+  // Focus mode manual offset (allows player to tweak framing while holding focus)
+  let focusOffsetYaw = 0;
+  let focusOffsetPitch = 0;
+
+  // Idle timer & auto-help state
+  let timeSinceLookInput = 0;
+  let autoHelpBlend = 0;
+  let highAltitudeClock = 0;
+  let calmTime = 0;
+  let initialized = false;
+  let photoMode = false;
+
+  // Hop vs fall tracking for vertical spring laziness
+  let lastGroundY = 0;
+  let airTime = 0;
+
+  // Moving-collider fade hysteresis (frameId -> remaining fade seconds)
+  const fadedPartsMap = new Map<string, number>();
+  const fadedCreatureParts: string[] = [];
+  let playerFade = 1;
+
+  // Limb approach velocity tracking (pre-allocated)
+  const prevLimbPos: Record<string, Vector3> = {
+    footL: new Vector3(),
+    footR: new Vector3(),
+    handL: new Vector3(),
+    handR: new Vector3(),
+  };
+  let limbPosPrimed = false;
+
+  // Pre-allocated vectors & scratch objects (zero per-frame allocations)
+  const pivot = new Vector3();
+  const desiredPos = new Vector3();
+  const resolvedPos = new Vector3();
+  const prevResolvedPos = new Vector3();
+  const camVelocity = new Vector3();
+  const camForward = new Vector3();
+  const camBack = new Vector3();
+  const camRight = new Vector3();
+  const toCreature = new Vector3();
+  const toHead = new Vector3();
+  const limbPos = new Vector3();
+  const limbVel = new Vector3();
+  const toPlayer = new Vector3();
+  const euler = new Euler(0, 0, 0, 'YXZ');
+  const prevSupportFrameId: { current: string | null } = { current: null };
+  const climbWallNormal = new Vector3(0, 0, 1);
+
+  const debugState: CameraDebugState = {
+    pivot,
+    desiredPos,
+    resolvedPos,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    distance: BASE_DIST_FOOT,
+    desiredDistance: BASE_DIST_FOOT,
+    fov: BASE_FOV_CRUISE,
+    playerFade: 1,
+    fadedCreatureParts,
+    autoHelpActive: false,
+    focusWeight: 0,
+    underCreature: false,
+    predictiveWarning: false,
+    probes: occlusion.probes,
+  };
+
+  // Subscribe to world/creature impact events for physical camera shake
+  const unsubs: Array<() => void> = [];
+  unsubs.push(events.on('creature/footstep', (e) => shake.addImpulse(e.position, e.impact * 0.65, camera.position)));
+  unsubs.push(events.on('creature/handImpact', (e) => shake.addImpulse(e.position, e.impact * 0.85, camera.position)));
+  unsubs.push(events.on('creature/collapse', (e) => shake.addImpulse(e.position, 1.55, camera.position)));
+  unsubs.push(events.on('creature/plateBreak', (e) => shake.addImpulse(e.position, e.size * 0.45, camera.position)));
+  unsubs.push(events.on('world/structureBreak', (e) => shake.addImpulse(e.position, e.size * 0.55, camera.position)));
+  unsubs.push(events.on('creature/toll', (e) => shake.addImpulse(e.position, e.strength * 0.32, camera.position)));
+  unsubs.push(
+    events.on('player/land', (e) => {
+      const s = e.rolled ? e.impact * 0.14 : e.impact * 0.28;
+      if (s > 0.08) shake.addImpulse(e.position, s, camera.position);
+    }),
+  );
+
+  const reset = (player: PlayerView, _creature?: CreatureView, initialYaw?: number, initialPitch?: number) => {
+    const startYaw =
+      initialYaw !== undefined
+        ? wrapAngle(initialYaw)
+        : Math.atan2(-player.facing.x, -player.facing.z);
+    const startPitch = initialPitch !== undefined ? initialPitch : -8 * DEG2RAD;
+
+    orbitYaw = startYaw;
+    orbitPitch = startPitch;
+    renderYaw = startYaw;
+    renderPitch = startPitch;
+    renderRoll = 0;
+
+    const py = player.renderPosition.y + 1.38;
+    pivotX.reset(player.renderPosition.x);
+    pivotY.reset(py);
+    pivotZ.reset(player.renderPosition.z);
+    pivot.set(player.renderPosition.x, py, player.renderPosition.z);
+
+    distSpring.reset(BASE_DIST_FOOT);
+    occDistSpring.reset(BASE_DIST_FOOT);
+    fovSpring.reset(BASE_FOV_CRUISE + settings.get().fovOffset);
+    shoulderSpring.reset(0.34);
+    lookAheadX.reset(0);
+    lookAheadZ.reset(0);
+    focusSpring.reset(0);
+    underSpring.reset(0);
+    nudgeYawSpring.reset(0);
+    nudgePitchSpring.reset(0);
+    creatureFramingPitchSpring.reset(0);
+    creatureFramingDistSpring.reset(0);
+    creatureFramingFovSpring.reset(0);
+
+    focusOffsetYaw = 0;
+    focusOffsetPitch = 0;
+    timeSinceLookInput = 0;
+    autoHelpBlend = 0;
+    highAltitudeClock = 0;
+    calmTime = 0;
+    lastGroundY = player.renderPosition.y;
+    airTime = 0;
+    playerFade = 1;
+    fadedPartsMap.clear();
+    fadedCreatureParts.length = 0;
+    limbPosPrimed = false;
+    shake.reset();
+
+    // Place camera immediately at starting pose
+    const cp = Math.cos(renderPitch);
+    camBack.set(Math.sin(renderYaw) * cp, -Math.sin(renderPitch), Math.cos(renderYaw) * cp);
+    camRight.set(Math.cos(renderYaw), 0, -Math.sin(renderYaw));
+    resolvedPos.copy(pivot).addScaledVector(camBack, BASE_DIST_FOOT).addScaledVector(camRight, 0.34);
+    occlusion.resolvePenetration(world, resolvedPos, pivot);
+    prevResolvedPos.copy(resolvedPos);
+    camVelocity.set(0, 0, 0);
+
+    camera.position.copy(resolvedPos);
+    euler.set(renderPitch, renderYaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+    camera.fov = fovSpring.value;
+    camera.updateProjectionMatrix();
+    initialized = true;
+  };
+
+  /**
+   * Core single substep (<= 1/120 s) so 30, 60, and 120 fps produce equivalent trajectories.
+   */
+  const stepOnce = (
+    dt: number,
+    lookX: number,
+    lookY: number,
+    input: InputFrame,
+    player: PlayerView,
+    creature: CreatureView,
+  ) => {
+    const cfg = settings.get();
+    const onCreature =
+      player.mode === 'climb' ||
+      player.mode === 'hang' ||
+      player.mode === 'draw' ||
+      player.support?.frame !== null;
+    const isClimbing = player.mode === 'climb' || player.mode === 'hang' || player.mode === 'draw';
+    const isFalling =
+      (player.mode === 'air' || player.mode === 'tumble') &&
+      (player.velocity.y < -4.2 || player.heightAboveGround > 5.5);
+
+    const horizSpeed = Math.hypot(player.velocity.x, player.velocity.z);
+    const relSpeed = Math.hypot(player.relativeVelocity.x, player.relativeVelocity.z);
+
+    // Track whether the player is under the towering creature
+    const dxC = creature.centreOfMass.x - player.renderPosition.x;
+    const dzC = creature.centreOfMass.z - player.renderPosition.z;
+    const creatureHorizDist = Math.hypot(dxC, dzC);
+    const creatureHeightAbove = creature.headPosition.y - player.renderPosition.y;
+    const isUnderCreature = !onCreature && creatureHorizDist < 28 && creatureHeightAbove > 18;
+    const underFactor = underSpring.step(isUnderCreature ? 1 : 0, 0.35, dt);
+
+    // Track hop vs fall vertical laziness
+    if (player.mode === 'ground' || player.mode === 'slide' || player.mode === 'roll') {
+      lastGroundY = player.renderPosition.y;
+      airTime = 0;
+    } else if (player.mode === 'air' || player.mode === 'tumble') {
+      airTime += dt;
+    } else {
+      lastGroundY = player.renderPosition.y;
+      airTime = 0;
+    }
+
+    // --- 1. Manual Look Input (ALWAYS wins) ---
+    const manualLookMag = Math.hypot(lookX, lookY);
+    const hasManualLook = manualLookMag > 1e-6;
+    const maxPitch = lerp(MAX_PITCH_NORMAL_RAD, MAX_PITCH_UNDER_RAD, underFactor);
+
+    if (hasManualLook) {
+      timeSinceLookInput = 0;
+      autoHelpBlend = 0;
+      // If holding Focus, manual look adjusts the focus framing offset AND underlying orbit
+      if (input.focus) {
+        focusOffsetYaw = clamp(focusOffsetYaw - lookX, -42 * DEG2RAD, 42 * DEG2RAD);
+        focusOffsetPitch = clamp(focusOffsetPitch + lookY, -28 * DEG2RAD, 32 * DEG2RAD);
+      } else {
+        orbitYaw = wrapAngle(orbitYaw - lookX);
+        orbitPitch = clamp(orbitPitch + lookY, MIN_PITCH_RAD, maxPitch);
+      }
+      // Manual look also relaxes any active obstacle nudge smoothly so stick feels 1:1
+      nudgeYawSpring.reset(nudgeYawSpring.value * 0.85, 0);
+      nudgePitchSpring.reset(nudgePitchSpring.value * 0.85, 0);
+    } else {
+      timeSinceLookInput += dt;
+      if (!input.focus) {
+        focusOffsetYaw = expDamp(focusOffsetYaw, 0, 0.35, dt);
+        focusOffsetPitch = expDamp(focusOffsetPitch, 0, 0.35, dt);
+      }
+    }
+
+    // Clamp pitch softly if walking out from under the creature (rate-limited so no snap)
+    if (orbitPitch > maxPitch) {
+      const maxDrop = MAX_AUTO_ANGULAR_RATE * dt;
+      orbitPitch = Math.max(maxPitch, orbitPitch - maxDrop);
+    }
+
+    // --- 2. Smoothed Pivot (upper body; inherits creature translation only, NEVER rotation) ---
+    // Lower pivot slightly when pitching sharply up under the creature to emphasize towering scale.
+    const lowAngleDrop = underFactor * smoothstep(25 * DEG2RAD, 75 * DEG2RAD, orbitPitch) * 0.72;
+    const targetPivotX = player.renderPosition.x;
+    const targetPivotZ = player.renderPosition.z;
+    const targetPivotY = player.renderPosition.y + 1.38 - lowAngleDrop;
+
+    // Velocity look-ahead (gentle horizontal lead on foot; muted while climbing so player stays anchored)
+    const lookAheadScale = onCreature ? 0.035 : clamp(horizSpeed / 12, 0, 1) * 0.085;
+    const targetLeadX = clamp(player.relativeVelocity.x * lookAheadScale, -1.0, 1.0);
+    const targetLeadZ = clamp(player.relativeVelocity.z * lookAheadScale, -1.0, 1.0);
+    const leadX = lookAheadX.step(targetLeadX, 0.38, dt);
+    const leadZ = lookAheadZ.step(targetLeadZ, 0.38, dt);
+
+    // Horizontal spring: crisp on foot, slightly calmer on fast-moving creature limbs so rider feels steady
+    const horizSmooth = onCreature ? 0.14 : 0.095;
+    // Vertical spring: LAZY for small hops, TIGHT for falls!
+    let vertSmooth = 0.13;
+    if (isFalling) {
+      vertSmooth = 0.055; // Tight vertical follow in falls
+    } else if (player.mode === 'air' && airTime < 0.55 && player.renderPosition.y >= lastGroundY - 0.5 && player.renderPosition.y < lastGroundY + 3.0) {
+      vertSmooth = 0.42; // Lazy vertical follow on small hops
+    } else if (onCreature) {
+      vertSmooth = 0.14;
+    }
+
+    pivot.set(
+      pivotX.step(targetPivotX + leadX, horizSmooth, dt),
+      pivotY.step(targetPivotY, vertSmooth, dt),
+      pivotZ.step(targetPivotZ + leadZ, horizSmooth, dt),
+    );
+
+    // Remember climb wall normal (world space, filtered) for three-quarter auto-help framing
+    if (isClimbing && player.support) {
+      const n = player.support.normal;
+      if (Math.hypot(n.x, n.z) > 0.25) {
+        climbWallNormal.set(n.x, 0, n.z).normalize();
+      }
+      prevSupportFrameId.current = player.support.frame?.id ?? null;
+    } else {
+      prevSupportFrameId.current = null;
+    }
+
+    // --- 3. Auto-Help (strictly after 1.6 s idle, never when manual look or focus active) ---
+    const autoHelpAllowed = timeSinceLookInput >= AUTO_HELP_IDLE_DELAY && !input.focus && !hasManualLook;
+    autoHelpBlend = expDamp(autoHelpBlend, autoHelpAllowed ? 1 : 0, autoHelpAllowed ? 0.55 : 0.08, dt);
+
+    if (autoHelpAllowed && autoHelpBlend > 1e-3) {
+      let desiredAutoYaw = orbitYaw;
+      let desiredAutoPitch = orbitPitch;
+      let autoYawStrength = 0;
+      let autoPitchStrength = 0;
+
+      if (isClimbing) {
+        // Frame the climb wall at a ~38 deg three-quarter angle with the route above visible.
+        const wallYaw = Math.atan2(climbWallNormal.x, climbWallNormal.z);
+        // Pick whichever 3/4 side (+38 deg or -38 deg) is closer to the current orbitYaw.
+        const candA = wrapAngle(wallYaw + 38 * DEG2RAD);
+        const candB = wrapAngle(wallYaw - 38 * DEG2RAD);
+        desiredAutoYaw =
+          Math.abs(shortestAngleDelta(orbitYaw, candA)) <= Math.abs(shortestAngleDelta(orbitYaw, candB))
+            ? candA
+            : candB;
+        autoYawStrength = 0.65;
+
+        // Near the top (high altitude on the creature), periodically drift slightly downward to show the valley floor.
+        const highUp = player.renderPosition.y > 40 || player.heightAboveGround > 34;
+        if (highUp) {
+          highAltitudeClock += dt;
+          // Gentle slow wave: mostly looking slightly up the route (+12 deg), dipping to -22 deg now and then.
+          const glanceWave = smoothstep(0.35, 0.9, Math.sin(highAltitudeClock * 0.42 - 0.5));
+          desiredAutoPitch = lerp(12 * DEG2RAD, -22 * DEG2RAD, glanceWave);
+          autoPitchStrength = 0.55;
+        } else {
+          highAltitudeClock = 0;
+          desiredAutoPitch = 14 * DEG2RAD; // Route above visible
+          autoPitchStrength = 0.5;
+        }
+      } else if (isFalling) {
+        // Show the landing area below while falling
+        desiredAutoPitch = -28 * DEG2RAD;
+        autoPitchStrength = 0.85;
+      } else if (relSpeed > 1.2) {
+        // On foot & moving: gently drift behind movement direction
+        const moveYaw = Math.atan2(-player.velocity.x, -player.velocity.z);
+        desiredAutoYaw = moveYaw;
+        autoYawStrength = clamp((relSpeed - 1.0) / 5.0, 0.15, 0.75);
+        desiredAutoPitch = -7 * DEG2RAD;
+        autoPitchStrength = 0.35;
+      }
+
+      if (autoYawStrength > 0) {
+        const dYaw = shortestAngleDelta(orbitYaw, desiredAutoYaw);
+        const stepYaw = clamp(dYaw * autoYawStrength * autoHelpBlend * dt, -MAX_AUTO_ANGULAR_RATE * 0.65 * dt, MAX_AUTO_ANGULAR_RATE * 0.65 * dt);
+        orbitYaw = wrapAngle(orbitYaw + stepYaw);
+      }
+      if (autoPitchStrength > 0) {
+        const dPitch = desiredAutoPitch - orbitPitch;
+        const stepPitch = clamp(dPitch * autoPitchStrength * autoHelpBlend * dt, -MAX_AUTO_ANGULAR_RATE * 0.55 * dt, MAX_AUTO_ANGULAR_RATE * 0.55 * dt);
+        orbitPitch = clamp(orbitPitch + stepPitch, MIN_PITCH_RAD, maxPitch);
+      }
+    }
+
+    // --- 4. Focus Mode (frames creature head and player together, blends smoothly, allows offset) ---
+    const focusW = focusSpring.step(input.focus ? 1 : 0, 0.24, dt);
+    toHead.copy(creature.headPosition).sub(pivot);
+    const headHoriz = Math.hypot(toHead.x, toHead.z);
+    const headDist = toHead.length();
+    const focusTargetYaw = headHoriz > 0.2 ? Math.atan2(-toHead.x, -toHead.z) : orbitYaw;
+    // Slight upward bias so head sits in upper frame and player in lower third
+    const rawFocusPitch = headDist > 0.5 ? Math.atan2(toHead.y - 1.5, Math.max(2.0, headHoriz)) : 0;
+    const focusTargetPitch = clamp(rawFocusPitch, -38 * DEG2RAD, maxPitch);
+
+    // When focus is active, slowly bring base orbit toward focus angle so releasing focus doesn't jump back abruptly
+    if (focusW > 0.25 && input.focus) {
+      const syncYaw = clamp(shortestAngleDelta(orbitYaw, focusTargetYaw) * 1.4 * dt, -MAX_AUTO_ANGULAR_RATE * dt, MAX_AUTO_ANGULAR_RATE * dt);
+      const syncPitch = clamp((focusTargetPitch - orbitPitch) * 1.4 * dt, -MAX_AUTO_ANGULAR_RATE * dt, MAX_AUTO_ANGULAR_RATE * dt);
+      orbitYaw = wrapAngle(orbitYaw + syncYaw);
+      orbitPitch = clamp(orbitPitch + syncPitch, MIN_PITCH_RAD, maxPitch);
+    }
+
+    // --- 5. Contextual Framing (60-250 m vista framing, incoming limb widen, falls) ---
+    toCreature.copy(creature.centreOfMass).sub(pivot);
+    const creatureDist = toCreature.length();
+    camForward.set(
+      -Math.sin(orbitYaw) * Math.cos(orbitPitch),
+      Math.sin(orbitPitch),
+      -Math.cos(orbitYaw) * Math.cos(orbitPitch),
+    );
+    const lookAtCreatureDot = creatureDist > 1e-3 ? toCreature.dot(camForward) / creatureDist : 0;
+    const creatureInView = lookAtCreatureDot > 0.45;
+
+    let targetFramePitch = 0;
+    let targetFrameDist = 0;
+    let targetFrameFov = 0;
+
+    // Approaching creature in view from 60-250 m: keep whole 65 m silhouette in frame subtly
+    if (!onCreature && creatureDist >= 55 && creatureDist <= 260 && creatureInView) {
+      const rangeWeight = smoothstep(55, 78, creatureDist) * (1 - smoothstep(220, 260, creatureDist));
+      const viewWeight = smoothstep(0.45, 0.82, lookAtCreatureDot);
+      const w = rangeWeight * viewWeight * (1 - focusW);
+
+      // Creature midpoint is roughly +32 m above base; ideal pitch lifts gently to center the silhouette
+      const midY = creature.centreOfMass.y - pivot.y;
+      const idealPitch = clamp(Math.atan2(midY, Math.max(30, creatureHorizDist)) * 0.72, -10 * DEG2RAD, 32 * DEG2RAD);
+      // Angular height of 65 m body at creatureDist: ensure vertical FOV comfortably encompasses it
+      const neededFovDeg = 2 * Math.atan2(36, creatureDist) * RAD2DEG + 10;
+      const extraFov = clamp(neededFovDeg - BASE_FOV_CRUISE, 0, 8);
+
+      targetFramePitch = clamp((idealPitch - orbitPitch) * 0.35, -10 * DEG2RAD, 14 * DEG2RAD) * w;
+      targetFrameDist = 1.15 * w;
+      targetFrameFov = extraFov * w;
+    }
+
+    // Incoming foot or hand proximity widen
+    let limbThreat = 0;
+    for (let i = 0; i < LIMB_BONES.length; i++) {
+      const name = LIMB_BONES[i]!;
+      const mat = creature.boneRenderMatrix(name);
+      limbPos.setFromMatrixPosition(mat);
+      const prev = prevLimbPos[name]!;
+      if (limbPosPrimed && dt > 1e-5) {
+        limbVel.copy(limbPos).sub(prev).divideScalar(dt);
+        toPlayer.copy(pivot).sub(limbPos);
+        const d = toPlayer.length();
+        if (d < 20 && d > 0.5) {
+          const closingSpeed = limbVel.dot(toPlayer) / d;
+          if (closingSpeed > 1.5) {
+            const t = (1 - d / 20) * clamp((closingSpeed - 1.5) / 8, 0, 1);
+            if (t > limbThreat) limbThreat = t;
+          }
+        }
+      }
+      prev.copy(limbPos);
+    }
+    limbPosPrimed = true;
+
+    targetFrameDist += limbThreat * 1.45;
+    targetFrameFov += limbThreat * 4.0;
+
+    const framePitch = creatureFramingPitchSpring.step(targetFramePitch, 0.55, dt);
+    const frameDist = creatureFramingDistSpring.step(targetFrameDist, 0.45, dt);
+    const frameFov = creatureFramingFovSpring.step(targetFrameFov, 0.45, dt);
+
+    // --- 6. Distance, Shoulder Offset & FOV Targets ---
+    let targetDist = BASE_DIST_FOOT;
+    if (onCreature) {
+      // ~7 m on the creature, further when the creature fills the frame
+      targetDist = BASE_DIST_CREATURE + (creatureInView ? 2.1 : 0.6);
+    } else {
+      // Widen with speed on foot
+      const speedExtra = smoothstep(3.5, 14, horizSpeed) * 1.65;
+      targetDist = BASE_DIST_FOOT + speedExtra;
+    }
+    if (isFalling) {
+      targetDist += clamp(Math.abs(player.velocity.y) * 0.14, 0.8, 2.8);
+    }
+    if (focusW > 0.01) {
+      targetDist = lerp(targetDist, onCreature ? 8.2 : 5.4, focusW);
+    }
+    // Under creature looking up: pull slightly closer horizontally while dropping low near ground
+    targetDist = lerp(targetDist, Math.max(3.6, targetDist - 0.55), underFactor * smoothstep(35 * DEG2RAD, 80 * DEG2RAD, orbitPitch));
+    targetDist += frameDist;
+
+    const desiredDistance = distSpring.step(targetDist, 0.34, dt);
+
+    // Quiet vista detection -> calm 44 deg FOV; cruising 50 deg; high speed & falls up to 62 deg
+    const isCalm = !onCreature && !isFalling && relSpeed < 1.8 && !input.sprint && !input.focus;
+    calmTime = isCalm ? Math.min(3, calmTime + dt) : Math.max(0, calmTime - dt * 2.5);
+    const vistaBlend = smoothstep(0.9, 2.4, calmTime);
+
+    const speedFov = smoothstep(5.5, 16, horizSpeed) * 8.5;
+    const fallFov = isFalling ? smoothstep(5, 22, -player.velocity.y) * 11.5 : 0;
+    let targetFov = lerp(BASE_FOV_CRUISE, BASE_FOV_VISTA, vistaBlend) + Math.max(speedFov, fallFov) + frameFov;
+    if (onCreature) targetFov = Math.max(targetFov, 52 + frameFov);
+    targetFov = clamp(targetFov, BASE_FOV_VISTA, MAX_FOV_ACTION) + cfg.fovOffset;
+    targetFov = clamp(targetFov, 36, 78);
+    const currentFov = fovSpring.step(targetFov, 0.42, dt);
+
+    // Slight shoulder offset (reduces smoothly when looking straight up under creature or focusing)
+    const upPitchFade = 1 - smoothstep(45 * DEG2RAD, 80 * DEG2RAD, orbitPitch);
+    const targetShoulder = (onCreature ? 0.42 : 0.34) * upPitchFade * (1 - 0.55 * focusW);
+    const currentShoulder = shoulderSpring.step(targetShoulder, 0.3, dt);
+
+    // --- 7. Combine Target Angles (with strict rate cap on non-manual angle changes) ---
+    const focusYawWithOffset = wrapAngle(focusTargetYaw + focusOffsetYaw);
+    const focusPitchWithOffset = clamp(focusTargetPitch + focusOffsetPitch, MIN_PITCH_RAD, maxPitch);
+
+    const baseTargetYaw = wrapAngle(
+      orbitYaw + shortestAngleDelta(orbitYaw, focusYawWithOffset) * focusW + nudgeYawSpring.value,
+    );
+    const baseTargetPitch = clamp(
+      lerp(orbitPitch, focusPitchWithOffset, focusW) + framePitch + nudgePitchSpring.value,
+      MIN_PITCH_RAD,
+      maxPitch,
+    );
+
+    if (hasManualLook) {
+      // Manual input applies instantaneously (full manual control always wins)
+      renderYaw = wrapAngle(renderYaw - lookX);
+      renderPitch = clamp(renderPitch + lookY, MIN_PITCH_RAD, maxPitch);
+    }
+
+    // Any residual automatic angular change (focus blend, obstacle nudge, framing) is strictly rate-capped
+    // so frame-to-frame view angle change without look input stays well below 2.5 deg at 60 fps.
+    const maxAutoDelta = MAX_AUTO_ANGULAR_RATE * dt;
+    const remYaw = shortestAngleDelta(renderYaw, baseTargetYaw);
+    const remPitch = baseTargetPitch - renderPitch;
+    renderYaw = wrapAngle(renderYaw + clamp(remYaw, -maxAutoDelta, maxAutoDelta));
+    renderPitch = clamp(renderPitch + clamp(remPitch, -maxAutoDelta, maxAutoDelta), MIN_PITCH_RAD, maxPitch);
+
+    // --- 8. Desired Camera Position & Multi-Whisker Occlusion / Collision ---
+    const cosP = Math.cos(renderPitch);
+    const sinP = Math.sin(renderPitch);
+    const sinY = Math.sin(renderYaw);
+    const cosY = Math.cos(renderYaw);
+
+    camBack.set(sinY * cosP, -sinP, cosY * cosP);
+    camRight.set(cosY, 0, -sinY);
+
+    desiredPos
+      .copy(pivot)
+      .addScaledVector(camBack, desiredDistance)
+      .addScaledVector(camRight, currentShoulder);
+
+    const occ = occlusion.solveWhiskers(world, pivot, desiredPos, camVelocity);
+
+    // Update obstacle slide nudge springs (only when user isn't actively steering)
+    const targetNudgeYaw = hasManualLook ? 0 : occ.nudgeYaw;
+    const targetNudgePitch = hasManualLook ? 0 : occ.nudgePitch;
+    nudgeYawSpring.step(targetNudgeYaw, 0.55, dt);
+    nudgePitchSpring.step(targetNudgePitch, 0.55, dt);
+
+    // Update moving-creature-part fade list with smooth hysteresis (0.22 s linger to avoid flicker)
+    for (let i = 0; i < occ.occludingFrameIds.length; i++) {
+      fadedPartsMap.set(occ.occludingFrameIds[i]!, 0.22);
+    }
+    fadedCreatureParts.length = 0;
+    for (const [id, ttl] of fadedPartsMap) {
+      const nextTtl = ttl - dt;
+      if (nextTtl <= 0) {
+        fadedPartsMap.delete(id);
+      } else {
+        fadedPartsMap.set(id, nextTtl);
+        fadedCreatureParts.push(id);
+      }
+    }
+
+    // Asymmetric occlusion distance spring:
+    // - Static walls/terrain: pull in VERY fast, ease out slowly!
+    // - Moving creature limbs: rely primarily on fade list + gentle speed-capped pull-in (no 12 m/s snap!).
+    let targetSafeDist = occ.safeStaticDistance;
+    if (occ.safeMovingDistance < targetSafeDist) {
+      // Gently bias inward slightly for sustained moving occlusion, never snapping abruptly
+      targetSafeDist = Math.min(targetSafeDist, Math.max(occ.safeMovingDistance, occDistSpring.value - 6.5 * dt));
+    }
+
+    if (targetSafeDist < occDistSpring.value) {
+      // Fast pull-in for static obstacles (instant clamp against static ray hit so we never clip behind walls)
+      const pullTime = occ.safeStaticDistance < occDistSpring.value ? 0.03 : 0.16;
+      occDistSpring.step(targetSafeDist, pullTime, dt);
+      if (occDistSpring.value > occ.safeStaticDistance) {
+        occDistSpring.value = occ.safeStaticDistance;
+        occDistSpring.velocity = Math.min(0, occDistSpring.velocity);
+      }
+    } else {
+      // Slow ease-out so passing columns or swaying limbs never causes camera pumping
+      occDistSpring.step(targetSafeDist, 0.52, dt);
+    }
+
+    const actualDist = clamp(occDistSpring.value, occlusion.minDistance, desiredDistance);
+    const shoulderRatio = desiredDistance > 1e-3 ? clamp(actualDist / desiredDistance, 0, 1) : 1;
+
+    resolvedPos
+      .copy(pivot)
+      .addScaledVector(camBack, actualDist)
+      .addScaledVector(camRight, currentShoulder * shoulderRatio);
+
+    // Final penetration guarantee (terrain + static meshes + moving 12 m/s creature colliders)
+    occlusion.resolvePenetration(world, resolvedPos, pivot);
+
+    // Track camera velocity for next step's predictive whiskers
+    if (dt > 1e-5) {
+      camVelocity.copy(resolvedPos).sub(prevResolvedPos).divideScalar(dt);
+    }
+    prevResolvedPos.copy(resolvedPos);
+
+    // --- 9. Player Fade near minimum distance ---
+    const distToPivot = resolvedPos.distanceTo(pivot);
+    const targetFade = smoothstep(0.75, 1.55, distToPivot);
+    playerFade = expDamp(playerFade, targetFade, 0.06, dt);
+
+    // --- 10. Shake & Handheld Breathing (horizon stays readable, roll strictly < 3 deg) ---
+    const sh = shake.step(dt, cfg.shake);
+    renderRoll = clamp(sh.roll, -MAX_ROLL_RAD, MAX_ROLL_RAD);
+
+    // Apply small vertical bounce only if it won't violate terrain clearance
+    const finalY = resolvedPos.y + sh.offsetY;
+    const floorY = world.terrainHeight(resolvedPos.x, resolvedPos.z);
+    if (!Number.isFinite(floorY) || finalY >= floorY + occlusion.clearRadius + 0.04) {
+      resolvedPos.y = finalY;
+    }
+
+    // Re-verify penetration after tiny bounce offset (cheap early-out if clear)
+    occlusion.resolvePenetration(world, resolvedPos, pivot);
+
+    // Apply final camera transform
+    camera.position.copy(resolvedPos);
+    euler.set(
+      clamp(renderPitch + sh.pitch, -88 * DEG2RAD, 88 * DEG2RAD),
+      wrapAngle(renderYaw + sh.yaw),
+      renderRoll,
+      'YXZ',
+    );
+    camera.quaternion.setFromEuler(euler);
+
+    if (Math.abs(camera.fov - currentFov) > 0.01) {
+      camera.fov = currentFov;
+      camera.updateProjectionMatrix();
+    }
+
+    // Update debug telemetry
+    debugState.yaw = renderYaw;
+    debugState.pitch = renderPitch;
+    debugState.roll = renderRoll;
+    debugState.distance = distToPivot;
+    debugState.desiredDistance = desiredDistance;
+    debugState.fov = currentFov;
+    debugState.playerFade = playerFade;
+    debugState.autoHelpActive = autoHelpAllowed && autoHelpBlend > 0.05;
+    debugState.focusWeight = focusW;
+    debugState.underCreature = underFactor > 0.4;
+    debugState.predictiveWarning = occ.predictiveWarning;
+  };
+
+  return {
+    camera,
+
+    get yaw(): number {
+      return photoMode ? photo.yaw : renderYaw;
+    },
+
+    get playerFade(): number {
+      return photoMode ? 1 : playerFade;
+    },
+
+    get fadedCreatureParts(): ReadonlyArray<string> {
+      return fadedCreatureParts;
+    },
+
+    get photoMode(): boolean {
+      return photoMode;
+    },
+
+    get debugState(): CameraDebugState {
+      return debugState;
+    },
+
+    setPhotoMode(enabled: boolean): void {
+      if (enabled === photoMode) return;
+      photoMode = enabled;
+      if (enabled) {
+        photo.syncFromCamera(camera, renderYaw, renderPitch);
+      }
+    },
+
+    updatePhoto(dt: number, input: InputFrame, aux?: PhotoAuxInput): void {
+      if (!photoMode) return;
+      photo.update(dt, input, camera, aux);
+    },
+
+    setAspect(aspect: number): void {
+      if (aspect > 0 && Math.abs(camera.aspect - aspect) > 1e-4) {
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+      }
+    },
+
+    reset,
+
+    addImpulse(worldPosition: Vector3, strength: number): void {
+      shake.addImpulse(worldPosition, strength, camera.position);
+    },
+
+    update(dt: number, input: InputFrame, player: PlayerView, creature: CreatureView): void {
+      if (photoMode) {
+        photo.update(dt, input, camera);
+        return;
+      }
+      if (!initialized) {
+        reset(player, creature);
+      }
+      const clampedDt = clamp(dt, 0, 0.1);
+      if (clampedDt <= 0) return;
+
+      // Substep cleanly at <= 1/120 s so 30 fps, 60 fps, and 120 fps yield matching trajectories.
+      const steps = Math.max(1, Math.round(clampedDt / FIXED_SUBSTEP));
+      const subDt = clampedDt / steps;
+      const subLookX = input.lookX / steps;
+      const subLookY = input.lookY / steps;
+
+      for (let i = 0; i < steps; i++) {
+        stepOnce(subDt, subLookX, subLookY, input, player, creature);
+      }
+    },
+
+    dispose(): void {
+      for (const unsub of unsubs) unsub();
+      unsubs.length = 0;
+    },
+  };
+}
