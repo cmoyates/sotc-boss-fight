@@ -467,6 +467,7 @@ def add(
     share=1.0,
     ao_radius=4.0,
     collision_share=0.75,
+    single=False,
 ):
     def stone(p):
         d = field(p)
@@ -491,7 +492,7 @@ def add(
     )
     groups.setdefault(group, []).append(part)
     notes[name] = note
-    part_options[name] = dict(share=share, collision_share=collision_share)
+    part_options[name] = dict(share=share, collision_share=collision_share, single=single)
 
 
 def rootwork(p, paths):

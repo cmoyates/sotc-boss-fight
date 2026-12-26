@@ -29,15 +29,18 @@ cache_dir = pathlib.Path(".tmp/ruins")
 original_ao = kit.ambient_occlusion
 
 
-def drop_flecks(v, tris, full):
-    """Keep intentional islands (keys, drums, fallen stones), cull disconnected grit."""
+def drop_flecks(v, tris, full, single=False):
+    """Keep intentional islands (keys, drums, fallen stones), cull disconnected grit (or keep largest if single)."""
     graph = coo_matrix(
         (np.ones(tris.size, np.uint8), (tris.ravel(), np.roll(tris, 1, 1).ravel())),
         (len(v), len(v)),
     )
     _, labels = connected_components(graph, directed=False)
     sizes = np.bincount(labels)
-    keep = sizes[labels] >= min(sizes.max(), 96 if full else 32)
+    if single:
+        keep = labels == sizes.argmax()
+    else:
+        keep = sizes[labels] >= min(sizes.max(), 96 if full else 32)
     indices = np.cumsum(keep) - 1
     return v[keep], indices[tris[keep[tris[:, 0]]]]
 
@@ -80,6 +83,7 @@ def encode_part(part: Part, voxel: float, full: bool):
     """Mesh with Surface Nets, simplify via QEM to concentrate triangles on sharp arrises, then paint."""
     opts = part_options.get(part.name, {})
     share = 1.0 if draft else (opts.get("share", 1.0) if full else opts.get("collision_share", 0.75))
+    single = opts.get("single", False)
 
     v, quads = kit.surface_nets(part.field, part.lo, part.hi, voxel)
     chunks = lambda a: np.array_split(a, max(1, len(a) // 200000))
@@ -91,14 +95,14 @@ def encode_part(part: Part, voxel: float, full: bool):
     a, b, c, e = quads.T
     short = kit.length(v[a] - v[c]) <= kit.length(v[b] - v[e])
     tris = np.where(short[:, None], np.stack([a, b, c, a, c, e], 1), np.stack([a, b, e, b, c, e], 1)).reshape(-1, 3)
-    v, tris = drop_flecks(v, tris, full)
+    v, tris = drop_flecks(v, tris, full, single=single)
 
     if share < 0.99:
         v, tris = fast_simplification.simplify(v, tris.astype(np.int32), 1.0 - share, agg=4 if full else 5)
         v = v.astype(F)
         # Re-drop any tiny isolated fragments after simplification
         if len(tris) > 100:
-            v, tris = drop_flecks(v, tris, full)
+            v, tris = drop_flecks(v, tris, full, single=single)
 
     # Crisp normals from raw SDF gradient
     n = np.concatenate([kit.gradient(part.field, c, voxel * 0.45) for c in chunks(v)]).astype(F)
