@@ -72,7 +72,8 @@ def compose(core, far, circuit, road_x):
 
     for i in range(8):
         z = 203 - 4 * i
-        add("road", "giant_step", 18, z, y=ground(18, z) - 0.8)
+        # The flight for people and the carved front face the lake, where visitors come from.
+        add("road", "giant_step", 18, z, pi, y=ground(18, z) - (0.8 if i else 1.05))
         for side in [-1, 1]:
             if i in (0, 1, 3, 6):
                 add("road", "balustrade_a" if i < 2 else "balustrade_broken", 18 + 7 * side, z)

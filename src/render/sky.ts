@@ -213,7 +213,7 @@ void main() {
   float mu = dot(d, uMoonDirection), radius = 6.5 * PI / 180.0;
   if (mu > cos(radius * 1.6)) { vec3 right = normalize(cross(vec3(0, 1, 0), uMoonDirection)) * -1.0, up = cross(uMoonDirection, right) * 1.0; vec3 o = d / mu; vec2 q = vec2(dot(o, right), dot(o, up)) / tan(radius); q.y = abs(up.y) > 0.0 ? q.y * sign(up.y) : q.y; float r = length(q);
     float cover; vec3 m = moonShading(q, r, cover); float presence = mix(0.50, 1.0, uDread) * smoothstep(0.0, 0.10, d.y + 0.03);
-    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 2.1, uDread), cover * presence * sky.a);
+    vec3 air = airColor(d, 2.0); c = mix(c, air * mix(0.78, 0.35, uDread) + m * mix(1.05, 2.1, uDread), cover * presence * mix(sky.a, 1.0, 0.72 * smoothstep(0.05, 0.7, uMoonOpen))); // cloud thins before what looks through it
     c += vec3(0.9, 0.86, 0.78) * exp(-max(r - 1.0, 0.0) * 5.5) * 0.05 * (1.0 - cover) * sky.a; }
   float s = dot(d, uSkySun); c += uSkySunColor * uSkyTint * (smoothstep(0.99994, 0.99997, s) * 60.0 + 0.10 * pow(saturate(s), 900.0) + 0.02 * pow(saturate(s), 60.0)) * sky.a * smoothstep(0.0, 0.5, sky.a);
   outColor = vec4(c, uSkyMirror); vec4 previous = uPreviousViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0), current = uViewProjection * vec4(d * 9000.0 + uCameraPosition, 1.0);
