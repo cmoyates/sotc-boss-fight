@@ -63,3 +63,11 @@ test('knees swing through, they never flip', () => {
     expect(worst).toBeLessThan(0.14);
   }
 });
+
+test('a first frame of no time, or of less than none, does not make the Ringer vanish', () => {
+  for (const odd of [0, -0.012]) {
+    const player = start(); for (let i = 0; i < 4; i++) { player.step(DT, press({}), 0); player.render(1, DT * 2); }
+    player.render(1, odd); player.step(DT, press({}), 0); player.render(1, DT * 2);
+    for (const joint of player.animator.rig.position) expect(joint.toArray().every(Number.isFinite)).toBe(true);
+  }
+});

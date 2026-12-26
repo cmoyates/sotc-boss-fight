@@ -147,6 +147,7 @@ export class Game {
   }
 
   frame(realDelta: number): void {
+    realDelta = Math.max(0, realDelta); // the time a browser gives a frame can lie before the clock that was read just now
     const dt = this.paused ? 0 : Math.min(0.1, realDelta) * this.timeScale;
     if (this.paused) for (const action of this.input.pollMenuNav(realDelta)) this.menu.handleNav(action);
     if (!this.options.capture && this.resolution.update(realDelta)) this.applySettings();

@@ -150,6 +150,7 @@ export class PlayerAnimator {
   // ================================================================ frame
 
   update(alpha: number, dt: number): void {
+    dt = Math.max(0, dt); // time never runs backwards: one such frame would leave a pose of NaN for good
     const c = this.body;
     this.alpha = alpha; this.time += dt; this.matrixCount = 0;
     const fade = Math.exp(-13 * dt); c.smoothing.multiplyScalar(fade); c.previousSmoothing.multiplyScalar(fade);
