@@ -175,7 +175,7 @@ export class Pipeline {
     this.bloomDown.forEach((target, i) => { p.down.uniforms.uSource!.value = source.texture; p.down.uniforms.uTexel!.value = [1 / source.width, 1 / source.height]; p.down.uniforms.uFirst!.value = i === 0 ? 1 : 0; p.down.render(r, target); source = target; });
     for (let i = this.bloomUp.length - 1; i >= 0; i--) { const target = this.bloomUp[i]!; p.up.uniforms.uSource!.value = source.texture; p.up.uniforms.uBase!.value = this.bloomDown[i]!.texture; p.up.uniforms.uTexel!.value = [1 / source.width, 1 / source.height]; p.up.render(r, target); source = target; }
     const exposureNow = this.exposure[this.frame & 1]!, exposureBefore = this.exposure[(this.frame + 1) & 1]!;
-    p.exposure.uniforms.uSource!.value = this.bloomDown[4]!.texture; p.exposure.uniforms.uPrevious!.value = exposureBefore.texture; p.exposure.uniforms.uRate!.value = this.reset ? 1 : 1 - Math.exp(-dt * 1.1);
+    p.exposure.uniforms.uSource!.value = this.bloomDown[4]!.texture; p.exposure.uniforms.uPrevious!.value = exposureBefore.texture; p.exposure.uniforms.uRate!.value = this.reset ? 1 : Math.min(0.1, Math.max(0, dt));
     p.exposure.render(r, exposureNow);
 
     u.uColor.value = current.texture;

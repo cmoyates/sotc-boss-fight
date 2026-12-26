@@ -3,16 +3,48 @@ import { MOTION } from './motion';
 
 export const BLOOM_DOWN = /* glsl */ `${HEADER}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst;
-vec3 tap(vec2 o) { vec3 c = textureLod(uSource, vUv + o * uTexel, 0.0).rgb; if (uFirst > 0.5) c /= 1.0 + dot(c, vec3(0.3)) * 0.12; return c; }
-void main() { vec3 c = tap(vec2(0.0)) * 0.125; c += (tap(vec2(-2, -2)) + tap(vec2(2, -2)) + tap(vec2(-2, 2)) + tap(vec2(2, 2))) * 0.03125; c += (tap(vec2(0, -2)) + tap(vec2(0, 2)) + tap(vec2(-2, 0)) + tap(vec2(2, 0))) * 0.0625; c += (tap(vec2(-1, -1)) + tap(vec2(1, -1)) + tap(vec2(-1, 1)) + tap(vec2(1, 1))) * 0.125; outColor = vec4(c, 1.0); }`;
+// Five bilinear taps preserve a field of uniform light at every level.
+vec3 tap(vec2 offset) {
+  vec3 light = textureLod(uSource, vUv + offset * uTexel, 0.0).rgb;
+  if (uFirst > 0.5) light /= 1.0 + 0.1 * max(dot(light, vec3(0.2126, 0.7152, 0.0722)) - 2.0, 0.0);
+  return light;
+}
+void main() {
+  vec3 corners = tap(vec2(-1, -1)) + tap(vec2(1, -1)) + tap(vec2(-1, 1)) + tap(vec2(1, 1));
+  outColor = vec4(0.5 * tap(vec2(0)) + 0.125 * corners, 1.0);
+}`;
 export const BLOOM_UP = /* glsl */ `${HEADER}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uSource; uniform sampler2D uBase; uniform vec2 uTexel; uniform float uMix;
-void main() { vec3 c = vec3(0.0); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += textureLod(uSource, vUv + vec2(x, y) * uTexel, 0.0).rgb * float((2 - abs(x)) * (2 - abs(y))) / 16.0; outColor = vec4(mix(textureLod(uBase, vUv, 0.0).rgb, c, uMix), 1.0); }`;
+void main() {
+  vec2 offset = 0.5 * uTexel;
+  vec3 spread = textureLod(uSource, vUv + offset, 0.0).rgb + textureLod(uSource, vUv - offset, 0.0).rgb;
+  offset.y = -offset.y;
+  spread += textureLod(uSource, vUv + offset, 0.0).rgb + textureLod(uSource, vUv - offset, 0.0).rgb;
+  outColor = vec4(mix(textureLod(uBase, vUv, 0.0).rgb, spread * 0.25, uMix), 1.0);
+}`;
 
 export const EXPOSURE = /* glsl */ `${HEADER}
-in vec2 vUv; out vec4 outColor; uniform sampler2D uSource; uniform sampler2D uPrevious; uniform float uRate;
-void main() { float sum = 0.0, weight = 0.0; for (int x = 0; x < 8; x++) for (int y = 0; y < 6; y++) { vec2 uv = (vec2(x, y) + 0.5) / vec2(8.0, 6.0); float w = exp(-dot(uv - vec2(0.5, 0.45), uv - vec2(0.5, 0.45)) * 3.0); sum += log2(max(dot(textureLod(uSource, uv, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3)) * w; weight += w; }
-  float target = sum / weight, previous = textureLod(uPrevious, vec2(0.5), 0.0).r; outColor = vec4(uRate >= 1.0 ? target : mix(previous, target, uRate)); }`;
+out vec4 outColor; uniform sampler2D uSource; uniform sampler2D uPrevious; uniform float uRate;
+void main() {
+  float sum = 0.0, weight = 0.0;
+  for (int x = 0; x < 8; x++) for (int y = 0; y < 6; y++) {
+    vec2 uv = (vec2(x, y) + 0.5) / vec2(8.0, 6.0);
+    vec2 offset = uv - vec2(0.5, 0.45);
+    float w = exp(-dot(offset, offset) * 3.0);
+    float light = dot(textureLod(uSource, uv, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+    sum += log2(clamp(light, 0.025, 3.0)) * w;
+    weight += w;
+  }
+  // Let the eye close faster than it opens. A passing ledge cannot lift the whole valley.
+  float target = sum / weight;
+  vec2 stored = texelFetch(uPrevious, ivec2(0), 0).rg;
+  float previous = stored.x + stored.y;
+  float change = clamp(target - previous, -1.0, 2.0);
+  float adapted = uRate >= 1.0 ? target : previous + change * (1.0 - exp(-uRate * (change > 0.0 ? 1.65 : 0.62)));
+  // Store the remainder too so adaptation survives small time steps in half precision.
+  float coarse = floor(adapted * 64.0) / 64.0;
+  outColor = vec4(coarse, adapted - coarse, 0.0, 1.0);
+}`;
 
 export const FINAL = /* glsl */ `${HEADER}${COMMON}
 uniform sampler2D uColor;
@@ -26,9 +58,12 @@ void main() {
   vec3 c = resolved.rgb;
   // Contrast-adaptive sharpening counters temporal softness.
   vec3 a = textureLod(uColor, vUv + vec2(uTexel.x, 0), 0.0).rgb, b = textureLod(uColor, vUv - vec2(uTexel.x, 0), 0.0).rgb, d = textureLod(uColor, vUv + vec2(0, uTexel.y), 0.0).rgb, e = textureLod(uColor, vUv - vec2(0, uTexel.y), 0.0).rgb;
-  vec3 low = min(c, min(min(a, b), min(d, e))), high = max(c, max(max(a, b), max(d, e))); vec3 amount = sqrt(clamp(min(low, 8.0 - high) / max(high, 1e-3), 0.0, 1.0)) * -0.13; c = max((c + (a + b + d + e) * amount) / (1.0 + 4.0 * amount), 0.0);
-  c = mix(resolved.a < 0.0 ? c : motion(vUv, c), textureLod(uBloom, vUv, 0.0).rgb, 0.055);
-  float average = textureLod(uExposure, vec2(0.5), 0.0).r; float exposure = exp2(clamp(-2.35 - average, -2.6, 1.4) * 0.55 + uExposureBias); c *= exposure;
+  vec3 low = min(c, min(min(a, b), min(d, e))), high = max(c, max(max(a, b), max(d, e)));
+  vec3 amount = sqrt(clamp(min(low, 8.0 - high) / max(high, 1e-3), 0.0, 1.0)) * -0.13;
+  c = clamp((c + (a + b + d + e) * amount) / (1.0 + 4.0 * amount), low * 0.9, high * 1.1);
+  c = mix(resolved.a < 0.0 ? c : motion(vUv, c), textureLod(uBloom, vUv, 0.0).rgb, 0.046);
+  vec2 meter = texelFetch(uExposure, ivec2(0), 0).rg;
+  float average = meter.x + meter.y; float exposure = exp2(clamp(-2.28 - average, -2.6, 1.45) * 0.53 + uExposureBias); c *= exposure;
   vec2 v = (vUv - 0.5) * vec2(1.05, 0.95); c *= 1.0 - 0.42 * smoothstep(0.12, 0.62, dot(v, v));
   // Select the reserved red in linear light, before the shoulder compresses the channels.
   float vermilion = smoothstep(1.75, 3.5, c.r / (max(c.g, c.b) + 0.01));
@@ -40,8 +75,13 @@ void main() {
   vec3 highlights = mix(vec3(-0.012, 0.0, 0.012), vec3(0.030, 0.0, -0.052), uGrade.z);
   vec3 shift = highlights * smoothstep(0.35, 0.9, l) + vec3(-0.070, 0.008, 0.020) * uGrade.w;
   c += mix(shadows + c * shift, vec3(0.033, 0.018, -0.014) * (1.0 - uGrade.z), vermilion);
-  c = clamp(agxInverse(max(c, 0.0)), 0.0, 1.0);
-  c += (hash12(gl_FragCoord.xy + fract(uTime) * 431.0) - 0.5) * (0.022 * uGrain * (1.0 - 0.6 * l) + 0.004); 
+  c = max(agxInverse(max(c, 0.0)), 0.0);
+  // Roll the brightest channel off gently, preserving the hue of lit cloth.
+  float peak = max(c.r, max(c.g, c.b)), excess = max(peak - 0.9, 0.0);
+  c *= 1.0 - (excess * excess) / ((excess + 0.1) * max(peak, 0.001));
+  float phase = uGrain > 0.0 ? fract(uTime) * 431.0 : 0.0;
+  c += (hash12(gl_FragCoord.xy + phase) - 0.5) * 0.022 * abs(uGrain) * (1.0 - 0.6 * l);
+  c += (fract(52.982919 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   // Two lids over the picture: the upper one does most of the work, as it does in an eye.
   if (uLids > 0.0) { float open = 1.0 - uLids, across = (vUv.x - 0.5) * 2.0, almond = open * (1.0 - 0.52 * across * across), soft = 0.015 + 0.10 * open; c *= smoothstep(-soft, soft, 0.34 + 1.75 * almond - soft * 2.0 * uLids - vUv.y) * smoothstep(-soft, soft, vUv.y - 0.34 + 1.05 * almond - soft * 2.0 * uLids); }
   outColor = vec4(clamp(c, 0.0, 1.0) * uFade, 1.0);
