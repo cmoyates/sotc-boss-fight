@@ -6,7 +6,7 @@
 import { Vector3 } from 'three';
 import type { MovingFrame, PhysicsWorld, SurfaceHit } from '../contracts';
 import { copyHit, makeHit } from '../physics/world';
-import { clamp } from './math';
+import { WORLD_UP, clamp } from './math';
 
 /** Radius of the ball: a hand simply reaches past any relief smaller than this. */
 export const BALL = 0.4;
@@ -14,7 +14,8 @@ const LOOK_STEP = 0.07;
 
 const binormal = new Vector3(), heading = new Vector3(), probe = new Vector3(), contactNormal = new Vector3();
 const lookCentre = new Vector3(), lookNormal = new Vector3(), lookStart = new Vector3(), lookDirection = new Vector3();
-const near = makeHit(), sight = makeHit();
+const aside = new Vector3(), along = new Vector3(), slickNormal = new Vector3(), reachPoint = new Vector3(), AXIS_X = new Vector3(1, 0, 0);
+const near = makeHit(), lookHold = makeHit(), sight = makeHit();
 
 export class Crawler {
   /** The hold found by the last successful query. */
@@ -43,18 +44,21 @@ export class Crawler {
     return true;
   }
 
-  /** Something to hold on to within arm's reach of the ball, preferring the closest. */
+  /** Something to hold on to within arm's reach of the ball, preferring the closest. Hands reach past slick bands of bronze. */
   findHold(centre: Vector3, out: SurfaceHit): boolean {
-    const contacts = this.world.sphereContacts(centre, 0, BALL + 0.3);
-    let best: SurfaceHit | null = null, least = Infinity;
-    for (let i = 0; i < contacts.count; i++) {
-      const hit = contacts.hits[i]!, distance = Math.abs(hit.distance);
-      if (hit.grip > this.minimumGrip && distance < least) { least = distance; best = hit; }
+    if (this.nearest(centre, BALL + 0.3, near, true) && near.grip > this.minimumGrip) { copyHit(near, out); return true; }
+    if (near.distance > BALL + 0.3) return false;
+    aside.copy(Math.abs(near.normal.y) < 0.8 ? WORLD_UP : AXIS_X); aside.addScaledVector(near.normal, -aside.dot(near.normal)).normalize();
+    along.crossVectors(aside, near.normal); slickNormal.copy(near.normal);
+    let least = 0.95, found = false;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      reachPoint.copy(centre).addScaledVector(slickNormal, -0.15).addScaledVector(aside, Math.cos(angle) * 0.48).addScaledVector(along, Math.sin(angle) * 0.48);
+      if (!this.nearest(reachPoint, 0.6, near, false) || near.grip <= this.minimumGrip) continue;
+      const distance = near.point.distanceTo(centre);
+      if (distance < least) { least = distance; found = true; copyHit(near, out); }
     }
-    if (!best) return false;
-    if (best.distance < 0 && best.frame !== null) { best.distance = -best.distance; best.normal.negate(); }
-    copyHit(best, out);
-    return true;
+    return found;
   }
 
   /** Moves a ball that may start inside something out to a free place touching the surface. */
@@ -102,23 +106,28 @@ export class Crawler {
 
   /**
    * Rolls an imaginary ball ahead and returns how far it gets along `goal`. With `goal` = up this answers "does this way lead
-   * anywhere?". The place it reached is left in `reached`.
+   * anywhere?". With a shorter `leg` it turns towards the goal after that distance. The place it reached is left in `reached`.
    */
-  lookAhead(centre: Vector3, smooth: Vector3, direction: Vector3, goal: Vector3, metres: number): number {
+  lookAhead(centre: Vector3, smooth: Vector3, direction: Vector3, goal: Vector3, metres: number, leg = metres): number {
     lookCentre.copy(centre); lookNormal.copy(smooth); lookDirection.copy(direction); lookStart.copy(centre);
-    let best = 0;
+    let best = 0; this.travelled = 0;
+    const turnAt = leg < metres ? Math.ceil((metres - leg) / LOOK_STEP) : -1;
     this.reached.copy(centre); this.reachedNormal.copy(smooth);
     for (let i = Math.ceil(metres / LOOK_STEP); i > 0; i--) {
-      if (!this.roll(lookCentre, lookNormal, lookDirection, LOOK_STEP) || this.hold.grip <= this.minimumGrip) break;
+      if (!this.roll(lookCentre, lookNormal, lookDirection, LOOK_STEP) || (this.hold.grip <= this.minimumGrip && !this.findHold(lookCentre, lookHold))) break;
       const gain = probe.copy(lookCentre).sub(lookStart).dot(goal);
+      this.travelled = Math.max(this.travelled, lookCentre.distanceTo(lookStart));
       if (gain > best) { best = gain; this.reached.copy(lookCentre); this.reachedNormal.copy(this.normal); }
       // The body turns with the surface, and the wanted direction with the body.
       lookNormal.lerp(this.normal, 0.22).normalize();
+      if (i === turnAt) { lookDirection.copy(goal); if (Math.abs(goal.dot(lookNormal)) > 0.97) lookDirection.copy(this.heading); }
       lookDirection.addScaledVector(lookNormal, -lookDirection.dot(lookNormal));
       if (lookDirection.lengthSq() < 0.01) lookDirection.copy(this.heading); lookDirection.normalize();
     }
     return best;
   }
+  /** Furthest the last look ahead got from where it began, in any direction. */
+  travelled = 0;
   readonly reached = new Vector3(); readonly reachedNormal = new Vector3();
 
   /** A free ball position with a hold within `reach`, as far as possible along `goal`, that can be got to in one long stretch. */
