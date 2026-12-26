@@ -4,7 +4,7 @@
  * Drag to orbit, wheel to zoom. `__toll.look(view, pose, light)` drives it from tools/capture.ts (see shots.ts).
  */
 import {
-  ACESFilmicToneMapping, CapsuleGeometry, Color, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Mesh, MeshStandardMaterial,
+  ACESFilmicToneMapping, CapsuleGeometry, Color, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type BufferGeometry,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -53,6 +53,7 @@ surface.onBeforeCompile = (shader) => {
     if (id==8) { tint = mix(vec3(.13,.24,.21), vec3(.27,.41,.35), mid*.6+fine*.4); tint = mix(tint, vec3(.20,.13,.065), smoothstep(.45,.75,large*.5+fine*.3+vnoise(vRest*vec3(2.,.4,2.))*.35)*.8); tint = mix(tint, vec3(.42,.29,.13), smoothstep(.72,.98,cavity)*.45); }
     if (id==9) tint = mix(vec3(.055,.045,.04), vec3(.15,.12,.09), fine);
     if (id==10) tint = mix(vec3(.17,.13,.10), vec3(.33,.27,.21), fine);
+    if (id==11) tint = mix(vec3(.80,.74,.62), vec3(.90,.86,.76), fine);
     tint *= mix(.45,1.12,smoothstep(.1,.75,cavity));
     vec3 green = mix(vec3(.13,.16,.045), vec3(.30,.30,.10), fine*.7+mid*.3); tint = mix(tint, green, smoothstep(.3,.7,moss+(fine-.5)*.5));
     diffuseColor.rgb = tint;`)
@@ -83,7 +84,7 @@ const partBone = (name: string) => {
   if (name.startsWith('plate_back')) return Number(name.at(-1)) < 3 ? 'chest' : 'spine2';
   return name.startsWith('plate_') ? name.slice(6, -1) : name;
 };
-const plates: Mesh[] = [];
+const plates: Mesh[] = [], stays: Mesh[] = [];
 const addPart = (name: string, geometry: BufferGeometry, origin: number[]) => {
   const mesh = new Mesh(geometry, surface);
   mesh.name = name;
@@ -94,6 +95,7 @@ const addPart = (name: string, geometry: BufferGeometry, origin: number[]) => {
       copy.position.fromArray(stay.pos).sub(bone.rest);
       copy.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3().fromArray(stay.dir).normalize());
       bone.node.add(copy);
+      stays.push(copy);
     }
     return;
   }
@@ -125,12 +127,18 @@ const fit = () => {
 addEventListener('resize', fit);
 fit();
 const LIGHTS: Record<string, [number, number, number]> = { key: [-0.55, 0.42, 0.72], back: [-0.5, 0.36, -0.78], side: [0.85, 0.35, 0.3], low: [-0.9, 0.22, 0.45] };
-const look = (view: string, pose = 'rest', light = 'key', showPlates = true) => {
+const ink = new MeshBasicMaterial({ color: 0x000000 });
+const look = (view: string, pose = 'rest', light = 'key', showPlates = true, showStays = true) => {
+  const outline = light === 'ink';
+  scene.overrideMaterial = outline ? ink : null;
+  scene.background = outline ? new Color(1, 1, 1) : haze;
+  ground.visible = !outline;
+  for (const stay of stays) stay.visible = showStays;
   for (const { node } of bones.values()) node.rotation.set(0, 0, 0);
   const stance = POSES[pose]!;
   for (const [name, r] of Object.entries(stance.bones)) bones.get(name)!.node.rotation.set(r[0]!, r[1]!, r[2]!, 'YXZ');
   root.position.set(0, stance.lift ?? 0, 0);
-  people.visible = pose === 'rest';
+  people.visible = pose === 'rest' && !outline;
   for (const plate of plates) plate.visible = showPlates;
   const v = VIEWS[view]!;
   camera.fov = v.fov ?? 38;
@@ -138,7 +146,7 @@ const look = (view: string, pose = 'rest', light = 'key', showPlates = true) => 
   controls.target.fromArray(v.at);
   camera.updateProjectionMatrix();
   controls.update();
-  const direction = new Vector3().fromArray(LIGHTS[light]!).normalize(), distance = camera.position.distanceTo(controls.target);
+  const direction = new Vector3().fromArray(LIGHTS[light] ?? LIGHTS.key!).normalize(), distance = camera.position.distanceTo(controls.target);
   const extent = Math.min(46, Math.max(7, distance * 0.8)), focus = distance > 45 ? new Vector3(0, 32, 0) : controls.target;
   sun.target.position.copy(focus);
   sun.position.copy(focus).addScaledVector(direction, 120);
