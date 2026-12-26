@@ -8,10 +8,11 @@ import type { CreatureView, EventBus, MovingFrame, PhysicsWorld, PlayerMode, Sur
 import { makeHit } from '../physics/world';
 import { CENTRE, type PlayerController } from './controller';
 import { DEGREES, Spring, SpringVector, WORLD_UP, approach, clamp, drift, flatten, interpolateRigid, lerp, orient, saturate, smoothstep, wrapAngle } from './math';
-import { Hold, HoldPlanner, type LimbIndex } from './holds';
+import { RotationCarry } from './continuity';
+import { Hold, HoldPlanner, type LimbIndex, type Wish } from './holds';
 import * as P from './poses';
 import {
-  BALL_OFFSET, BONE_INDEX, FOREARM, HEEL_OFFSET, POSE_SIZE, ROOT_OFFSET, Rig, SHIN, THIGH, UPPER_ARM, createPose, limitPose, solveTwoBone,
+  BALL_OFFSET, BONE_INDEX, DESCENDANTS, FOREARM, HEEL_OFFSET, POSE_SIZE, ROOT_OFFSET, Rig, SHIN, THIGH, UPPER_ARM, createPose, limitPose, solveTwoBone,
   type BoneName, type Pose,
 } from './skeleton';
 
@@ -25,7 +26,11 @@ const LEG = SIDES.map((s) => ({ thigh: B[`thigh${s}`], shin: B[`shin${s}`], foot
 const ARM = SIDES.map((s) => ({ clavicle: B[`clavicle${s}`], upper: B[`upperArm${s}`], fore: B[`forearm${s}`], hand: B[`hand${s}`], fingers: B[`fingers${s}`], tips: B[`fingerTips${s}`] }));
 
 const a0 = new Vector3(), a1 = new Vector3(), a2 = new Vector3(), a3 = new Vector3(), a4 = new Vector3(), a5 = new Vector3(), a6 = new Vector3();
-const q0 = new Quaternion(), q1 = new Quaternion(), identity = new Quaternion();
+const q0 = new Quaternion(), q1 = new Quaternion(), q2b = new Quaternion();
+/** Fastest turn of the whole body while it holds on, radians per second. */
+const TURN_RATE = 7;
+/** Seconds after a change of mode within which the simulated body may still snap to where the new mode wants it. */
+const CHANGING = 0.12;
 const toSimulation = new Matrix4(), toRender = new Matrix4();
 const hit = makeHit();
 const DOWN = new Vector3(0, -1, 0);
@@ -101,7 +106,8 @@ export class PlayerAnimator {
   private readonly offset: Pose = createPose(); private readonly offsetVelocity: Pose = createPose();
   private readonly lastPose: Pose = createPose(); private readonly lastVelocity: Pose = createPose();
   private readonly trail: Pose = createPose(); private readonly trailVelocity: Pose = createPose();
-  private readonly rotationOffset = new Quaternion();
+  private frameTime = 0;
+  private readonly rotationCarry = new RotationCarry(); private readonly rotationLast = new Quaternion(); private rotationFrame: MovingFrame | null = null;
   private lastMode: PlayerMode = 'air'; private lastAirKind = ''; private transitionRate = 4;
   private readonly lean = new SpringVector(); private readonly lastVelocityWorld = new Vector3();
   private readonly squash = new Spring(); private readonly pelvisDrop = new Spring(); private readonly pelvisHeight = new Spring(CENTRE);
@@ -144,7 +150,7 @@ export class PlayerAnimator {
     if (this.bodyTurn !== 0) this.renderFacing.applyAxisAngle(this.renderUp, this.bodyTurn);
     if (!this.started) { this.snap(); }
 
-    const changed = c.mode !== this.lastMode || (c.mode === 'air' && c.airKind !== this.lastAirKind);
+    this.frameTime = dt; const changed = c.mode !== this.lastMode || (c.mode === 'air' && c.airKind !== this.lastAirKind);
     this.measure(dt);
     this.reactToEvents();
     if (changed) this.enterMode(c.mode);
@@ -167,9 +173,9 @@ export class PlayerAnimator {
     this.lastVelocityWorld.copy(this.velocity); this.lastMode = this.body.mode; this.lastAirKind = this.body.airKind;
     this.landings = this.body.landings; this.grabs = this.body.grabs; this.jumps = this.body.jumps; this.hits = this.body.hits;
     this.lastYaw = Math.atan2(this.renderFacing.x, this.renderFacing.z);
-    orient(this.renderUp, this.renderFacing, this.bodyRotation); this.rotationOffset.identity();
+    orient(this.renderUp, this.renderFacing, this.bodyRotation); this.rotationCarry.reset(); for (const drawn of this.planner.drawn) drawn.forget();
     for (const limb of [...this.feet, ...this.hands]) { limb.planted = false; limb.seen = false; limb.error.set(0, 0, 0); limb.stepping = false; limb.weight = 0; }
-    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0);
+    this.planner.drop(); this.rootKnown = false; this.rootOffset.set(0, 0, 0); this.rootCarry.reset(this.rootOffset);
     this.squash.reset(0); this.crouchSpring.reset(this.body.crouch); this.weightShift.reset(0); this.pelvisDrop.reset(0); this.pelvisHeight.reset(CENTRE); this.offset.fill(0); this.offsetVelocity.fill(0); this.trailVelocity.fill(0);
   }
   /** Forget all history, for teleports. */
@@ -677,12 +683,13 @@ export class PlayerAnimator {
       a1.set(1, 0.16 * Math.sin(Math.PI * t), 0.3 * Math.sin(Math.PI * t)).normalize();
       q0.multiply(q1.setFromAxisAngle(a1, rollAngle));
     } else if (mode === 'tumble') q0.premultiply(q1.copy(c.tumbleRotation));
-    if (changed) {
-      this.rotationOffset.copy(this.bodyRotation).multiply(q1.copy(q0).invert());
-      if (this.rotationOffset.w < 0) this.rotationOffset.set(-this.rotationOffset.x, -this.rotationOffset.y, -this.rotationOffset.z, -this.rotationOffset.w);
-    }
-    this.rotationOffset.slerp(identity, approach(mode === 'air' || mode === 'vault' ? 12 : 10, dt));
-    this.bodyRotation.copy(this.rotationOffset).multiply(q0);
+    // Another mode has other ideas about which way is up: the body turns there, it is not put there. On the rock that goes for every frame.
+    if (this.rootKnown && (changed || HOLDING.has(mode) || c.modeTime < CHANGING)) {
+      q2b.copy(this.rotationLast); if (this.rotationFrame) q2b.premultiply(q1.setFromRotationMatrix(this.matrixOf(this.rotationFrame)));
+      if (changed && this.lastMode === 'climb') q2b.multiply(q1.setFromAxisAngle(AXIS_X, this.rockTilt.value));
+      this.rotationCarry.apply(q0, q2b, changed ? 0 : (mode === 'roll' || mode === 'tumble' ? 30 : TURN_RATE) * dt, mode === 'air' || mode === 'vault' ? 2.4 : 2, dt);
+    } else this.rotationCarry.apply(q0, null, 0, 2.2, dt);
+    this.bodyRotation.copy(q0); this.keepRotation();
 
     // --- height of the pelvis above the feet
     const height = mode === 'roll' ? lerp(0.42, 0.7, smoothstep(0.75, 1, c.rollProgress)) : mode === 'tumble' ? 0.42 : CENTRE;
@@ -742,15 +749,25 @@ export class PlayerAnimator {
    * would jump by in one frame is carried as an offset that dies away, so hands that hold on are never torn off by a change of mode.
    */
   private keepRootContinuous(dt: number, changed: boolean): void {
-    const c = this.body, holding = HOLDING.has(c.mode), offset = this.rootOffset; offset.multiplyScalar(Math.exp(-(holding ? 7 : 11) * dt));
+    const c = this.body, holding = HOLDING.has(c.mode), offset = this.rootOffset; offset.copy(this.rootCarry.step(a1.set(0, 0, 0), holding ? 1.8 : 2.5, 1, dt));
     a1.copy(this.rootLast); if (this.rootFrame) a1.applyMatrix4(this.matrixOf(this.rootFrame)).addScaledVector(c.climbVelocity, dt); else a1.addScaledVector(c.velocity, dt);
+    a3.copy(this.centre); if (c.frame) a3.applyMatrix4(a7.copy(this.matrixOf(c.frame)).invert());
+    if (c.mode === 'vault' && !changed) { a4.copy(a3).sub(this.rawLast); if (c.frame) a4.transformDirection(this.matrixOf(c.frame)).multiplyScalar(a3.distanceTo(this.rawLast)); if (a4.length() < 9 * dt) a1.add(a4); } // a vault moves the body itself
+    this.rawLast.copy(a3);
     a2.copy(this.centre).add(offset).sub(a1); // how far from where it should have got to
     const jump = a2.length(), allowed = (holding ? 2.5 : 5) * dt + 0.004;
-    if (this.rootKnown && jump > allowed && jump < 2.5 && (changed || holding)) offset.addScaledVector(a2, allowed / jump - 1);
+    if (this.rootKnown && jump > allowed && jump < 2.5 && (changed || holding || c.modeTime < CHANGING)) offset.addScaledVector(a2, allowed / jump - 1);
     if (offset.length() > 1.2) offset.setLength(1.2);
+    { const { x, y, z } = this.rootCarry; x.value = offset.x; y.value = offset.y; z.value = offset.z; }
     this.centre.add(offset);
     this.rootFrame = c.frame; this.rootLast.copy(this.centre); if (c.frame) this.rootLast.applyMatrix4(a7.copy(this.matrixOf(c.frame)).invert()); this.rootKnown = true;
   }
+  /** What the next frame's rotation is compared with, in the space of the rock. The lean towards the rock is a spring of its own. */
+  private keepRotation(): void {
+    this.rotationFrame = this.body.frame; this.rotationLast.copy(this.bodyRotation);
+    if (this.rotationFrame) this.rotationLast.premultiply(q1.setFromRotationMatrix(this.matrixOf(this.rotationFrame)).invert());
+  }
+  private readonly rootCarry = new SpringVector(); private readonly rawLast = new Vector3();
   private readonly rootOffset = new Vector3(); private readonly rootLast = new Vector3(); private rootFrame: MovingFrame | null = null; private rootKnown = false;
   private readonly rockTilt = new Spring(); private readonly rockShift = new Spring();
 
@@ -807,6 +824,26 @@ export class PlayerAnimator {
     else if (mode === 'draw') this.drawLimbs(dt);
     else { this.feetFree(dt, mode); this.handsFree(dt); }
     if (!HOLDING.has(mode)) this.body.heldBack = 0;
+    this.carryLimbs(dt);
+    if (mode === 'hang') { let standing = 0; for (const i of [2, 3] as const) if (this.planner.limbs[i].state !== Hold.Free) standing += 0.5; this.body.footing = lerp(this.body.footing, standing, approach(14, dt)); } else this.body.footing = 0;
+  }
+
+  /** A limb that has just been taken over by another way of moving it goes there from where it was drawn. */
+  private carryLimbs(dt: number): void {
+    const { rig, planner } = this, fresh = this.lastMode !== this.body.mode || this.lastAirKind !== this.body.airKind && this.body.mode === 'air';
+    for (let i = 0; i < 4; i++) {
+      const drawn = planner.drawn[i]!, owned = planner.limbs[i]!.weight > 0;
+      if (owned) drawn.carry.reset(a1.set(0, 0, 0));
+      else {
+        const { root, middle, end } = drawn.bones, offset = drawn.smooth(rig, fresh || drawn.owned ? 0 : this.body.modeTime < CHANGING ? 0.03 : 0.16, dt);
+        if (offset.lengthSq() > 1e-6) {
+          const joint = rig.position[end]!; a5.copy(joint); a6.copy(joint).add(offset); q2b.copy(rig.rotation[end]!); a4.copy(rig.position[middle]!).sub(rig.position[root]!);
+          drawn.steer(rig, a6, a4, dt); solveTwoBone(rig, root, middle, end, i < 2 ? UPPER_ARM : THIGH, i < 2 ? FOREARM : SHIN, a6, a4, i < 2, 0.99);
+          rig.rotation[end]!.copy(q2b); a5.sub(joint).negate(); for (const below of DESCENDANTS[end]!) rig.position[below]!.add(a5);
+        }
+      }
+      drawn.owned = owned; drawn.remember(rig, dt);
+    }
   }
 
   // ---------------------------------------------------------------- feet
@@ -1102,7 +1139,7 @@ export class PlayerAnimator {
     // The shoulder gives before the elbow locks.
     const shoulder = rig.position[arm.upper]!, missing = a4.distanceTo(shoulder) - ARM_REACH * 0.97;
     if (missing > 0) shoulder.addScaledVector(a2.copy(a4).sub(shoulder).normalize(), Math.min(missing, 0.075) * weight);
-    solveTwoBone(rig, arm.upper, arm.fore, arm.hand, UPPER_ARM, FOREARM, a4, pole, true);
+    this.planner.drawn[s]!.steer(rig, a4, a2.copy(pole), this.frameTime); solveTwoBone(rig, arm.upper, arm.fore, arm.hand, UPPER_ARM, FOREARM, a4, a2, true);
     // Share the wrist's twist with the forearm.
     rig.rotation[arm.hand]!.copy(q2);
     rig.solveBelow(this.pose, arm.hand);
@@ -1212,6 +1249,18 @@ export class PlayerAnimator {
     this.rig.solveBone(pose, i.upper); this.rig.solveBelow(pose, i.upper);
   }
 
+  /** The rock nearest to where a bent leg would put its toes. Looks again only for a foot that has to move. */
+  private footingInHang(s: Side, wish: Wish): boolean {
+    const c = this.body, frame = c.frame, holding = this.planner.limbs[(2 + s) as LimbIndex].state !== Hold.Free;
+    if (a0.copy(c.legsVelocity).sub(c.frameVelocityNow).length() > (holding ? 5 : 3)) return false;
+    toSimulation.identity(); if (frame) toSimulation.copy(this.matrixOf(frame)).invert().premultiply(frame.matrix);
+    a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, s ? -0.56 : -0.46).addScaledVector(this.renderFacing, 0.12).addScaledVector(across, s ? -0.05 : 0.05);
+    a2.copy(a1).applyMatrix4(toSimulation);
+    if (!this.world.closestSurface(a2, holding ? 0.7 : 0.55, hit) || hit.distance < 0 || hit.normal.y < -0.6) return false;
+    toRender.copy(toSimulation).invert(); wish.home.copy(hit.point).applyMatrix4(toRender); wish.normal.copy(hit.normal).transformDirection(toRender);
+    return true;
+  }
+
   private hangLimbs(dt: number): void {
     const c = this.body, rig = this.rig; this.beginWishes();
     const anchor = this.anchor(holdPoint), normal = surface.copy(c.normalLocal); if (c.frame) normal.transformDirection(this.matrixOf(c.frame));
@@ -1229,10 +1278,12 @@ export class PlayerAnimator {
         hand.ahead.copy(this.renderFacing).addScaledVector(across, -sign * 0.2);
         hand.pole.copy(this.renderFacing).multiplyScalar(-0.5).addScaledVector(across, sign * 0.8).addScaledVector(this.renderUp, -0.4);
       }
-      // Under a lip the feet find the wall if there is one; under a ceiling they swing.
-      foot.active = c.ledge; if (!c.ledge) continue;
+      foot.outward.copy(across).multiplyScalar(sign); foot.ahead.copy(WORLD_UP).addScaledVector(across, sign * 0.25);
+      // Under a lip the feet find the wall. Elsewhere they look for whatever rock is near, and swing only when there is none or when they are thrown.
+      if (!c.ledge) { foot.active = this.footingInHang(s, foot); continue; }
+      foot.active = true;
       foot.home.copy(rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, s ? -0.62 : -0.5).addScaledVector(across, sign * 0.06); foot.lead.copy(direction).multiplyScalar(0.12);
-      foot.normal.copy(normal); foot.outward.copy(across).multiplyScalar(sign); foot.ahead.copy(WORLD_UP).addScaledVector(across, sign * 0.25);
+      foot.normal.copy(normal);
     }
     this.hold(dt, c.climbVelocity, 0.3, this.beat(), this.flung());
   }

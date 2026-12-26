@@ -12,6 +12,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { MovingFrame, PhysicsWorld, SurfaceMaterial } from '../contracts';
 import { makeHit } from '../physics/world';
 import { approach, clamp, flatten, lerp, orient, saturate, smoothstep } from './math';
+import { LimbMemory } from './continuity';
 import { BALL_OFFSET, BONE_INDEX, FOREARM, SHIN, THIGH, UPPER_ARM, solveTwoBone, type Pose, type Rig } from './skeleton';
 
 const B = BONE_INDEX;
@@ -27,6 +28,16 @@ const CHAINS = [
 const HELD_BONE = [B.handL, B.handR, B.toeL, B.toeR] as const;
 
 const ARM = UPPER_ARM + FOREARM, LEG = THIGH + SHIN;
+/** How far the body may be held back by one hand alone. */
+const LAST_HAND = 0.6;
+/** A new hold nearer than this to the old one is no step, only a shuffle that looks like slipping. */
+const SHORTEST_STEP = 0.1;
+/** Metres per second by which the limbs may move the body on their own. */
+const BODY_GIVE = 2.2;
+/** Seconds an arm or a leg needs for each metre: nobody's hand is a bullet. */
+const QUICKEST = 0.24;
+/** On flat stone the hand is cupped: heel of the palm and fingertips touch, the knuckles stand off. */
+const CUPPED = 0.3;
 /** Room a knee keeps from the rock: its own thickness and a little. */
 const KNEE_ROOM = 0.085;
 /** The shoulder follows the hand by this much before the arm is straight. */
@@ -81,7 +92,7 @@ export class HeldLimb {
 }
 
 const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3();
-const homeS = new Vector3(), normalS = new Vector3(), aheadS = new Vector3(), outwardS = new Vector3(), rootS = new Vector3(), otherS = new Vector3(), acrossS = new Vector3(), leadS = new Vector3();
+const homeS = new Vector3(), normalS = new Vector3(), aheadS = new Vector3(), outwardS = new Vector3(), rootS = new Vector3(), otherS = new Vector3(), acrossS = new Vector3(), leadS = new Vector3(), hereS = new Vector3(), currentS = new Vector3();
 const point = new Vector3(), surface = new Vector3(), forward = new Vector3(), wrist = new Vector3(), correction = new Vector3(), side = new Vector3();
 const xAxis = new Vector3(), yAxis = new Vector3(), zAxis = new Vector3(), AXIS_X = new Vector3(1, 0, 0), AXIS_Z = new Vector3(0, 0, 1);
 const q0 = new Quaternion(), q1 = new Quaternion(), q2 = new Quaternion(), handS = new Quaternion();
@@ -95,11 +106,13 @@ const FOOT_SEARCH = [[0, 0], [0.09, 0], [-0.08, 0], [0, 0.08], [0, -0.06], [0.18
 /** Farther out, for when nothing near will do. */
 const WIDE = 1.75;
 
-interface Candidate { score: number; readonly point: Vector3; readonly normal: Vector3; frame: MovingFrame | null; material: SurfaceMaterial }
+interface Candidate { score: number; /** The rock falls away under the fingers. */ edge: boolean; readonly point: Vector3; readonly normal: Vector3; frame: MovingFrame | null; material: SurfaceMaterial }
 
 export class HoldPlanner {
   readonly limbs = [new HeldLimb(), new HeldLimb(), new HeldLimb(), new HeldLimb()] as const;
   readonly wishes = [new Wish(), new Wish(), new Wish(), new Wish()] as const;
+  /** How the limbs were drawn last, by this planner or by anything else. */
+  readonly drawn = CHAINS.map((chain, i) => new LimbMemory({ root: chain.root, middle: chain.middle, end: chain.end, held: HELD_BONE[i]! }));
   /** How far the drawn body stands away from the simulated one because its limbs hold it there. */
   readonly lag = new Vector3();
   /** Metres by which the hips are too close to the rock for the knees to fit in between. */
@@ -108,7 +121,7 @@ export class HoldPlanner {
   strain = 0;
   /** Gravity's opposite as the climber feels it; footholds that face it are better. */
   readonly up = new Vector3(0, 1, 0);
-  private readonly candidates: Candidate[] = Array.from({ length: 14 }, () => ({ score: 0, point: new Vector3(), normal: new Vector3(), frame: null, material: 'stone' as SurfaceMaterial }));
+  private readonly candidates: Candidate[] = Array.from({ length: 14 }, () => ({ score: 0, edge: false, point: new Vector3(), normal: new Vector3(), frame: null, material: 'stone' as SurfaceMaterial }));
   /** What is left of an offset that is dying away: the body will drift by about this much on its own. */
   readonly drift = new Vector3();
   private readonly velocity = new Vector3(); private elapsed = 0;
@@ -174,7 +187,11 @@ export class HoldPlanner {
       }
       if (moved < 1e-3) break;
     }
-    const size = lag.length(); if (size > limit) lag.multiplyScalar(limit / size);
+    // The last hand on the rock holds, whatever the body wants: one arm's give more before it is torn off.
+    if (limit > 0.2 && (this.limbs[0].state === Hold.Planted) !== (this.limbs[1].state === Hold.Planted)) limit = Math.max(limit, LAST_HAND);
+    let size = lag.length(); if (size > limit) { lag.multiplyScalar(limit / size); size = limit; }
+    // A hold that is swapped for another must not yank the body: it gives way as fast as it moves, and a little more.
+    v0.copy(lag).sub(before); const change = v0.length(), most = (this.velocity.length() + BODY_GIVE) * dt; if (change > most) { lag.copy(before).addScaledVector(v0, most / change); size = lag.length(); }
     this.strain = smoothstep(0.35, 1, size / Math.max(limit, 1e-3));
     rig.translate(lag);
   }
@@ -254,7 +271,7 @@ export class HoldPlanner {
   }
 
   private letGo(limb: HeldLimb): void {
-    this.remember(limb); limb.state = Hold.Free; limb.progress = 0; limb.duration = 0.2; limb.retargets = 0; limb.wait = 0;
+    this.remember(limb); limb.state = Hold.Free; limb.progress = 0; limb.duration = clamp(QUICKEST * limb.worldPosition.distanceTo(this.rig.position[HELD_BONE[this.limbs.indexOf(limb)]!]!), 0.2, 0.36); limb.retargets = 0; limb.wait = 0;
   }
   /** Movement begins where the limb is drawn now, and that place travels with the rock it leaves. */
   private remember(limb: HeldLimb): void {
@@ -265,13 +282,17 @@ export class HoldPlanner {
   private start(i: LimbIndex, duration: number): boolean {
     const limb = this.limbs[i], wasFree = limb.state === Hold.Free;
     if (wasFree && limb.weight <= 0) { // taken from the pose as it is drawn
-      const bone = HELD_BONE[i]; limb.worldPosition.copy(this.rig.position[bone]!); limb.worldRotation.copy(this.rig.rotation[bone]!); limb.worldNormal.copy(this.wishes[i].normal);
+      const bone = HELD_BONE[i], drawn = this.drawn[i]!; limb.worldNormal.copy(this.wishes[i].normal);
+      if (drawn.known) { limb.worldPosition.copy(drawn.held).add(this.rig.position[B.hips]!); limb.worldRotation.copy(drawn.heldRotation); }
+      else { limb.worldPosition.copy(this.rig.position[bone]!); limb.worldRotation.copy(this.rig.rotation[bone]!); }
     }
     const frameBefore = limb.frame; let found = this.search(i, duration, 1); if (!found) found = this.search(i, duration, WIDE) || this.search(i, duration, 1.3, true);
     if (!found) { limb.wait = wasFree ? 0.09 : 0.14; return false; }
     // `search` has already written the new hold; the start still belongs to the old rock.
     const frameAfter = limb.frame; limb.frame = wasFree ? frameAfter : frameBefore; this.remember(limb); limb.frame = frameAfter;
-    limb.state = Hold.Moving; limb.progress = 0; limb.duration = duration; limb.retargets = 0; limb.weight = 1;
+    // A short way takes a short time: a hand that covers five centimetres in a quarter of a second seems to slide.
+    v0.copy(limb.position); if (frameAfter) v0.applyMatrix4(this.matrixOf(frameAfter));
+    limb.state = Hold.Moving; limb.progress = 0; const way = v0.distanceTo(limb.worldPosition); limb.duration = Math.max(Math.min(duration, 0.09 + 0.42 * way), QUICKEST * way); limb.retargets = 0; limb.weight = 1;
     return true;
   }
 
@@ -291,6 +312,7 @@ export class HoldPlanner {
     }
     const siblingHolds = sibling.state !== Hold.Free; if (siblingHolds) { otherS.copy(sibling.point); if (sibling.frame) otherS.applyMatrix4(sibling.frame.matrix); }
     const longest = isHand ? ARM * 0.95 + 0.02 : LEG * 0.93, shortest = isHand ? 0.24 : 0.36;
+    const standing = limb.state === Hold.Planted; if (standing) { hereS.copy(limb.point); if (limb.frame) hereS.applyMatrix4(limb.frame.matrix); }
     let count = 0, edge = wish.edge;
     if (!Number.isNaN(edge)) { // the lip is where this hand is, not where the body hangs
       v1.copy(homeS).add(leadS).addScaledVector(normalS, -0.09); v1.y = edge + 0.32; v2.set(0, -1, 0);
@@ -306,6 +328,7 @@ export class HoldPlanner {
         if (hit.distance < 0) continue;
       }
       if (hit.grip <= this.minimumGrip || hit.normal.dot(normalS) < -0.2) { continue; }
+      if (standing && hit.point.distanceTo(hereS) < SHORTEST_STEP) continue;
       // The joint, not the palm, has to be in reach.
       v3.copy(hit.point).addScaledVector(hit.normal, isHand ? PALM_THICK : 0.1);
       this.pointing(aheadS, normalS, hit.normal, forward); v3.addScaledVector(forward, isHand ? -PALM_ALONG : -0.09);
@@ -318,7 +341,13 @@ export class HoldPlanner {
         if (apart < 0.13) { continue; }
         score += Math.max(0, 0.2 - apart) * 2 + Math.max(0, 0.12 - outside) * 1.6; // no crossed limbs, no shared hold
       }
-      const candidate = this.candidates[count++]!; candidate.score = score; candidate.point.copy(hit.point); candidate.normal.copy(hit.normal); candidate.frame = hit.frame; candidate.material = hit.material;
+      const candidate = this.candidates[count++]!; candidate.point.copy(hit.point); candidate.normal.copy(hit.normal); candidate.frame = hit.frame; candidate.material = hit.material;
+      candidate.edge = false;
+      if (isHand && Number.isNaN(edge)) { // an edge or a crack for the fingers is worth reaching a little farther for
+        v1.copy(candidate.point).addScaledVector(forward, 0.1).addScaledVector(candidate.normal, 0.05);
+        candidate.edge = !this.world.raycast(v1, v2.copy(candidate.normal).negate(), 0.085, probe); if (candidate.edge) score -= 0.13;
+      }
+      candidate.score = score;
     }
     for (let tries = 0; tries < Math.min(count, 5); tries++) {
       let best = tries; for (let k = tries + 1; k < count; k++) if (this.candidates[k]!.score < this.candidates[best]!.score) best = k;
@@ -360,7 +389,10 @@ export class HoldPlanner {
     if (isHand) {
       xAxis.copy(surface).multiplyScalar(i ? -1 : 1); yAxis.copy(forward).negate(); zAxis.crossVectors(xAxis, yAxis); handS.setFromRotationMatrix(basis.makeBasis(xAxis, yAxis, zAxis));
       wrist.copy(point).addScaledVector(forward, -PALM_ALONG).addScaledVector(surface, PALM_THICK);
-      this.curlFingers(limb, i ? 1 : -1);
+      if (!candidate.edge) { // turn about the heel of the hand, so the knuckles rise and the fingers have to bend
+        q0.setFromAxisAngle(zAxis, (i ? 1 : -1) * CUPPED); v0.copy(point).addScaledVector(forward, -PALM_ALONG * 0.6); wrist.sub(v0).applyQuaternion(q0).add(v0); handS.premultiply(q0);
+      }
+      this.curlFingers(limb, i ? 1 : -1, candidate.edge);
     } else {
       orient(surface, forward, handS); wrist.copy(point).addScaledVector(surface, SOLE_THICK).addScaledVector(forward, -TOE_MIDDLE + 0.015);
     }
@@ -370,9 +402,9 @@ export class HoldPlanner {
   }
 
   /** Bends the fingers until they meet the rock, joint by joint: flat on a face, hooked over an edge, tight in a crack. */
-  private curlFingers(limb: HeldLimb, palm: number): void {
+  private curlFingers(limb: HeldLimb, palm: number, edge: boolean): void {
     v3.set(0, -FINGER_ROOT, 0.004).applyQuaternion(handS).add(wrist);
-    limb.curl = this.bend(v3, 0, palm, 0.3, -1.45); q2.copy(handS).multiply(q0.setFromAxisAngle(AXIS_Z, -palm * limb.curl));
+    limb.curl = this.bend(v3, 0, palm, 0.3, -1.45); if (!edge) limb.curl *= 0.6; q2.copy(handS).multiply(q0.setFromAxisAngle(AXIS_Z, -palm * limb.curl));
     v3.addScaledVector(v0.set(0, -1, 0).applyQuaternion(q2), FINGER);
     limb.tipCurl = this.bend(v3, limb.curl, palm, 0.05, -1.3);
   }
@@ -425,10 +457,10 @@ export class HoldPlanner {
     if (i >= 2) { this.ankle(v0, handS, limb.heel, v2); v0.copy(v2); }
     const distance = v0.distanceTo(root), limit = i < 2 ? ARM * 0.985 + SHOULDER_GIVE * 0.8 : LEG * 0.98;
     if (distance <= limit) return;
-    const keptFrame = limb.frame, fromCurl = limb.fromCurl, fromTipCurl = limb.fromTipCurl, current = v3.copy(limb.worldPosition), progress = limb.progress;
+    const keptFrame = limb.frame, fromCurl = limb.fromCurl, fromTipCurl = limb.fromTipCurl, current = currentS.copy(limb.worldPosition), progress = limb.progress;
     if (limb.retargets < 3 && this.search(i, Math.max(left, 0.09), 1)) {
       const next = limb.frame; limb.worldPosition.copy(current); limb.frame = next; this.remember(limb); limb.fromCurl = fromCurl; limb.fromTipCurl = fromTipCurl;
-      limb.retargets++; limb.progress = 0; limb.duration = Math.max(left, 0.1);
+      limb.retargets++; limb.progress = 0; limb.duration = Math.max(left, 0.1, QUICKEST * v0.copy(limb.position).applyMatrix4(next ? this.matrixOf(next) : basis.identity()).distanceTo(current));
     } else if (progress >= 0.99) { limb.frame = keptFrame; limb.progress = 0.99; this.letGo(limb); limb.wait = 0.05; }
   }
 
@@ -456,12 +488,20 @@ export class HoldPlanner {
   }
   private kneePole(pelvis: Quaternion, sign: number, aside: number, pole: Vector3): void { pole.set(sign * lerp(0.5, 1, aside), lerp(0.3, 0.45, aside), lerp(0.85, 0.06, aside)).applyQuaternion(pelvis); }
 
+  /** A limb that goes back into the pose takes the pose's elbow or knee with it, and none of them flips over. */
+  private bendTowards(i: LimbIndex, limb: HeldLimb, target: Vector3, pole: Vector3): void {
+    const { root, middle } = CHAINS[i], drawn = this.drawn[i]!;
+    if (limb.weight < 1) { v1.copy(target).sub(this.rig.position[root]!).normalize(); v2.copy(this.rig.position[middle]!).sub(this.rig.position[root]!); flatten(v2, v1); if (v2.lengthSq() > 1e-4) { flatten(pole, v1); pole.normalize().lerp(v2.normalize(), 1 - limb.weight); } }
+    drawn.steer(this.rig, target, pole, this.elapsed);
+  }
+
   /** Two-bone IK to the exact transform of the hold. Call after free limbs have been posed. */
   solve(i: LimbIndex, pose: Pose): void {
     const limb = this.limbs[i], rig = this.rig, chain = CHAINS[i], { pole } = this.wishes[i]; if (limb.weight <= 0) { limb.aside = 0; return; }
     if (i < 2) {
       const shoulder = rig.position[chain.root]!, target = limb.worldPosition, distance = target.distanceTo(shoulder), missing = distance - ARM * 0.93;
       if (missing > 0) shoulder.addScaledVector(v0.copy(target).sub(shoulder).divideScalar(distance), Math.min(SHOULDER_GIVE + 0.004, missing * 0.75 + Math.max(0, missing * 0.25 - ARM * 0.0165)));
+      this.bendTowards(i, limb, target, pole);
       solveTwoBone(rig, chain.root, chain.middle, chain.end, UPPER_ARM, FOREARM, target, pole, true, 0.99);
       if (limb.state === Hold.Planted) rig.position[chain.end]!.copy(target);
       rig.rotation[chain.end]!.copy(limb.worldRotation);
@@ -473,7 +513,7 @@ export class HoldPlanner {
       return;
     }
     const heel = limb.heel; this.ankle(limb.worldPosition, limb.worldRotation, heel, v0); q2.copy(q1); this.aimKnee(limb, rig.position[chain.root]!, v0, i === FOOT_L ? 1 : -1, pole);
-    solveTwoBone(rig, chain.root, chain.middle, chain.end, THIGH, SHIN, v0, pole, false, 0.99);
+    this.bendTowards(i, limb, v0, pole); solveTwoBone(rig, chain.root, chain.middle, chain.end, THIGH, SHIN, v0, pole, false, 0.99);
     if (limb.state === Hold.Planted) rig.position[chain.end]!.copy(v0);
     rig.rotation[chain.end]!.copy(q2); rig.position[chain.fingers]!.copy(BALL_OFFSET).applyQuaternion(q2).add(rig.position[chain.end]!); rig.rotation[chain.fingers]!.copy(limb.worldRotation);
   }

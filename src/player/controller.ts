@@ -43,6 +43,9 @@ const headScratch = new Vector3(), oldNormal = new Vector3();
 const carry = new Matrix4(), inversePrevious = new Matrix4();
 const turn = new Quaternion();
 const rayHit = makeHit(), rayHit2 = makeHit(), nearHit = makeHit(), probeHit = makeHit();
+const hangingWay = new Vector3();
+/** Metres by which rock pushes a hanging body per solver round, and metres per second it may gain by it in one step. */
+const SQUEEZE = 0.012, SQUEEZED_SPEED = 0.6;
 const DOWN = new Vector3(0, -1, 0);
 const ball = new Vector3(), goal = new Vector3(), way = new Vector3(), wantedWay = new Vector3(), bestWay = new Vector3();
 const launch = new Vector3(), exit = new Vector3(), lip = new Vector3(), beyond = new Vector3();
@@ -146,7 +149,7 @@ export class PlayerController {
   private readonly headway = new Vector3();
   private fruitless = 0; private pushing = 0; private wandered = 0; private readonly wanderMark = new Vector3(); private wanderFrame: MovingFrame | null = null;
   /** A way round an obstacle, kept to for a while once found. Local to `frame`. */
-  private readonly detour = new Vector3(); private detourTime = 0; private overhangTime = 0; private overhangLeads = false;
+  private readonly detour = new Vector3(); private detourTime = 0; private overhangTime = 0; private overhangLeads = false; private overhangRoom = true;
   private readonly ledgeWallLocal = new Vector3();
 
   // ---- tumble
@@ -1136,7 +1139,7 @@ export class PlayerController {
     if (v5.lengthSq() < 0.01) { v5.copy(this.cameraRight); flatten(v5, v4); }
     v5.normalize();
     this.surfaceNormal(v2.copy(contactPoint).addScaledVector(v4, 0.3), v5, v4, frame, contactNormal);
-    if (contactNormal.y < p.hangEnter) {
+    if (contactNormal.y < p.hangEnter && this.roomToHang(contactPoint)) {
       // Overhead: take it with the hands.
       v2.copy(this.position).addScaledVector(this.up, 1.75);
       if (this.world.closestSurface(v2, 0.9, nearHit) && nearHit.grip > p.minimumGrip && nearHit.normal.y < -0.2) contactPoint.copy(nearHit.point);
@@ -1270,10 +1273,10 @@ export class PlayerController {
       if (this.overhangTime <= 0) {
         this.ballWorld(ball);
         this.overhangLeads = speed > 0.1 && this.crawler.lookAhead(ball, normal, way.copy(this.climbVelocity).normalize(), WORLD_UP, 1.3) > 0.2 && this.crawler.reachedNormal.y > -0.25;
-        this.overhangTime = 0.15;
+        this.overhangRoom = this.overhangLeads || this.roomToHang(this.anchorWorld(contactPoint)); this.overhangTime = 0.15;
       }
       this.overhangTime -= dt;
-      if (!this.overhangLeads && this.modeTime > SETTLE) { this.anchorWorld(contactPoint); this.enterHangAt(contactPoint, normal, this.frame, false, false); }
+      if (!this.overhangLeads && this.overhangRoom && this.modeTime > SETTLE) { this.anchorWorld(contactPoint); this.enterHangAt(contactPoint, normal, this.frame, false, false); }
     } else this.overhangTime = 0;
   }
 
@@ -1511,6 +1514,17 @@ export class PlayerController {
 
   // ================================================================ hanging
 
+  /** Is there space for a body below this hold, straight down or leaning to one side? In a crack one goes on climbing. Leaves the way down in `hangingWay`. */
+  private roomToHang(point: Vector3): boolean {
+    for (let i = 0; i < 9; i++) {
+      const lean = i === 0 ? 0 : i < 5 ? 0.45 : 0.8, turn = (i * Math.PI) / 2 + (i < 5 ? 0 : Math.PI / 4);
+      hangingWay.set(Math.sin(lean) * Math.cos(turn), -Math.cos(lean), Math.sin(lean) * Math.sin(turn));
+      if (this.world.closestSurface(v0.copy(point).addScaledVector(hangingWay, UPPER_LINK), 0.2, probeHit) && probeHit.distance < 0.16) continue;
+      if (!this.world.closestSurface(v0.addScaledVector(hangingWay, LOWER_LINK), 0.16, probeHit) || probeHit.distance > 0.12) return true;
+    }
+    return false;
+  }
+
   private enterHangAt(point: Vector3, normal: Vector3, frame: MovingFrame | null, ledge: boolean, oneHanded: boolean): void {
     contactPoint.copy(point); contactNormal.copy(normal);
     this.centreOf(centreScratch);
@@ -1520,6 +1534,10 @@ export class PlayerController {
     this.legs.copy(centreScratch).addScaledVector(this.up, CHEST_ABOVE_CENTRE - LOWER_LINK);
     if (this.mode === 'climb') this.chestVelocity.copy(frameVelocity).add(this.climbVelocity); else this.chestVelocity.copy(this.velocity);
     this.legsVelocity.copy(this.chestVelocity);
+    // A body hangs below its hands. Where it came from above them it is swung under, instead of tumbling over the hold.
+    v0.copy(point).sub(this.chest).normalize(); if (v0.y < 0.35) { v0.y = 0; if (v0.lengthSq() < 1e-4) v0.copy(this.facing).setY(0); v0.normalize().multiplyScalar(0.94).setY(0.35); }
+    v1.copy(this.up); if (v1.y < 0.2) { v1.y = 0; if (v1.lengthSq() < 1e-4) v1.copy(this.facing).negate().setY(0); v1.normalize().multiplyScalar(0.98).setY(0.2); }
+    this.chest.copy(point).addScaledVector(v0, -UPPER_LINK); this.legs.copy(this.chest).addScaledVector(v1, -LOWER_LINK);
     this.resetProgress(); this.setMode('hang'); this.frame = frame; this.hasSupport = false; this.ledge = ledge; this.crouch = 0;
     if (ledge) {
       this.ledgeWall.copy(contactNormal).setY(0).normalize(); this.facing.copy(this.ledgeWall).multiplyScalar(-1);
@@ -1541,12 +1559,13 @@ export class PlayerController {
   }
 
   private solvePendulum(dt: number, hold: Vector3): void {
-    const chestBefore = v1.copy(this.chest), legsBefore = v2.copy(this.legs);
-    const damping = approach(this.ledge ? 2.6 : 0.75, dt);
+    const chestBefore = v1.copy(this.chest), legsBefore = v2.copy(this.legs), quickest = Math.max(v3.copy(this.chestVelocity).sub(this.frameVelocityNow).length(), v3.copy(this.legsVelocity).sub(this.frameVelocityNow).length()) + SQUEEZED_SPEED;
+    // Toes on the rock steady the swing: a foot that stands takes the motion out of the legs.
+    const damping = approach((this.ledge ? 2.6 : 0.75) + 3 * this.footing, dt), legDamping = approach((this.ledge ? 2.6 : 0.75) + 9 * this.footing, dt);
     this.chestVelocity.y -= this.params.gravity * dt; this.legsVelocity.y -= this.params.gravity * dt;
     // Muscles and air resist motion relative to the hold, not to the world.
     this.chestVelocity.addScaledVector(v3.copy(this.chestVelocity).sub(this.frameVelocityNow), -damping);
-    this.legsVelocity.addScaledVector(v3.copy(this.legsVelocity).sub(this.frameVelocityNow), -damping);
+    this.legsVelocity.addScaledVector(v3.copy(this.legsVelocity).sub(this.frameVelocityNow), -legDamping);
     if (!this.ledge && this.wish.lengthSq() > 0.02) this.legsVelocity.addScaledVector(this.wish, 5.5 * dt); // pump the swing
     this.chest.addScaledVector(this.chestVelocity, dt); this.legs.addScaledVector(this.legsVelocity, dt);
     for (let i = 0; i < 4; i++) {
@@ -1562,18 +1581,25 @@ export class PlayerController {
       const bend = v3.dot(v4);
       if (bend < 0.5) this.legs.copy(this.chest).addScaledVector(v4.lerp(v3, (0.5 - bend) * 0.7).normalize(), -LOWER_LINK);
       this.pushOut(this.chest, 0.24); this.pushOut(this.legs, this.ledge ? 0.17 : 0.2);
+      // Nor does a hanging body turn over, however tight the place: the chest stays below the hands and the legs below the chest.
+      this.keepBelow(this.chest, hold, UPPER_LINK, 0.3); this.keepBelow(this.legs, this.chest, LOWER_LINK, 0.15);
     }
     this.chestVelocity.copy(this.chest).sub(chestBefore).divideScalar(dt); this.legsVelocity.copy(this.legs).sub(legsBefore).divideScalar(dt);
-    if (this.chestVelocity.length() > 45) this.chestVelocity.setLength(45);
-    if (this.legsVelocity.length() > 45) this.legsVelocity.setLength(45);
+    // Being squeezed out of a narrow place is no swing: what the rock pushes is not kept as speed.
+    for (const velocity of [this.chestVelocity, this.legsVelocity]) { velocity.sub(this.frameVelocityNow); if (velocity.length() > quickest) velocity.setLength(quickest); velocity.add(this.frameVelocityNow); if (velocity.length() > 45) velocity.setLength(45); }
     this.up.copy(this.chest).sub(this.legs).normalize();
     this.position.copy(this.chest).addScaledVector(this.up, -(CENTRE + CHEST_ABOVE_CENTRE));
+  }
+  private keepBelow(point: Vector3, above: Vector3, length: number, highest: number): void {
+    v3.copy(point).sub(above); const distance = v3.length(); if (distance < 1e-4 || v3.y <= highest * distance) return;
+    v3.y = 0; const flat = v3.length(); if (flat < 1e-4) v3.copy(this.facing).setY(0).normalize(); else v3.divideScalar(flat);
+    v3.multiplyScalar(Math.sqrt(1 - highest * highest)).setY(highest); point.copy(above).addScaledVector(v3, length);
   }
   private pushOut(point: Vector3, radius: number): void {
     const contacts = this.world.sphereContacts(point, radius, 0);
     for (let i = 0; i < contacts.count; i++) {
       const hit = contacts.hits[i]!;
-      if (hit.distance < 0) point.addScaledVector(hit.normal, Math.min(-hit.distance, 0.5));
+      if (hit.distance < 0) point.addScaledVector(hit.normal, Math.min(-hit.distance, SQUEEZE));
     }
   }
 
@@ -1805,6 +1831,7 @@ export class PlayerController {
   // ================================================================ stamina
 
   /** 0..1, set by the animator: hands and feet have not caught up, so the climb waits for them. Never needed headless. */
+  footing = 0;
   heldBack = 0;
   /** Seconds the climber has kept still on moss. */
   mossTime = 0;
