@@ -1,0 +1,11130 @@
+{
+  "props": [
+    {
+      "asset": "/assets/ruins/dead_hand.tmsh.gz",
+      "part": "dead_hand",
+      "position": [
+        18.0,
+        26.001,
+        232.0
+      ],
+      "quaternion": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "kneeler_a",
+      "position": [
+        19.0,
+        25.999,
+        244.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.9991361,
+        0.0,
+        0.0415586
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/dead_ribs.tmsh.gz",
+      "part": "dead_ribs",
+      "position": [
+        -178.0,
+        8.816,
+        20.0
+      ],
+      "quaternion": [
+        0.0,
+        0.4706259,
+        0.0,
+        0.8823329
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "kneeler_b",
+      "position": [
+        -158.0,
+        1.43,
+        27.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.8155827,
+        0.0,
+        0.5786405
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/dead_face.tmsh.gz",
+      "part": "dead_face",
+      "position": [
+        -85.0,
+        -0.648,
+        5.0
+      ],
+      "quaternion": [
+        0.0,
+        0.1691823,
+        0.0,
+        0.9855848
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "kneeler_c",
+      "position": [
+        -69.0,
+        -0.713,
+        14.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.8632095,
+        0.0,
+        0.5048459
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/dead_kneeling.tmsh.gz",
+      "part": "dead_kneeling",
+      "position": [
+        -696.0,
+        508.139,
+        -1068.0
+      ],
+      "quaternion": [
+        0.0,
+        0.2522454,
+        0.0,
+        0.9676633
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "kneeler_a",
+      "position": [
+        -145.0,
+        10.272,
+        -171.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.9623103,
+        0.0,
+        0.271954
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/dead_kneeling.tmsh.gz",
+      "part": "dead_kneeling",
+      "position": [
+        996.0,
+        339.363,
+        -1380.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.2667314,
+        0.0,
+        0.9637709
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "kneeler_b",
+      "position": [
+        151.0,
+        11.145,
+        -156.0
+      ],
+      "quaternion": [
+        0.0,
+        0.9547099,
+        0.0,
+        0.2975384
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "fallen_bell_small",
+      "position": [
+        -13.0,
+        1.828,
+        -21.0
+      ],
+      "quaternion": [
+        0.0,
+        0.4168708,
+        0.0,
+        0.9089657
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/figures.tmsh.gz",
+      "part": "kneeler_c",
+      "position": [
+        -6.0,
+        1.733,
+        -15.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.9085129,
+        0.0,
+        0.4178568
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        24.4,
+        203.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_a",
+      "position": [
+        11.0,
+        25.2,
+        203.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_a",
+      "position": [
+        25.0,
+        25.202,
+        203.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        22.799,
+        199.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_a",
+      "position": [
+        11.0,
+        23.601,
+        199.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_a",
+      "position": [
+        25.0,
+        23.601,
+        199.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        21.2,
+        195.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        19.599,
+        191.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_broken",
+      "position": [
+        11.0,
+        20.401,
+        191.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_broken",
+      "position": [
+        25.0,
+        20.401,
+        191.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        18.0,
+        187.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        16.399,
+        183.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        14.8,
+        179.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_broken",
+      "position": [
+        11.0,
+        15.598,
+        179.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "balustrade_broken",
+      "position": [
+        25.0,
+        15.604,
+        179.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "giant_step",
+      "position": [
+        18.0,
+        13.199,
+        175.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_d",
+      "position": [
+        17.573,
+        13.1,
+        170.0
+      ],
+      "quaternion": [
+        -0.0439012,
+        0.0879085,
+        0.0038781,
+        0.9951531
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        16.291,
+        12.101,
+        164.0
+      ],
+      "quaternion": [
+        -0.0992987,
+        0.1045355,
+        0.0104904,
+        0.9894959
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        12.291,
+        12.155,
+        164.0
+      ],
+      "quaternion": [
+        -0.0992987,
+        0.1045355,
+        0.0104904,
+        0.9894959
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        20.291,
+        12.132,
+        164.0
+      ],
+      "quaternion": [
+        -0.0992987,
+        0.1045355,
+        0.0104904,
+        0.9894959
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        15.009,
+        11.192,
+        158.0
+      ],
+      "quaternion": [
+        -0.0494409,
+        0.1049306,
+        0.0052232,
+        0.9932361
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        13.726,
+        10.575,
+        152.0
+      ],
+      "quaternion": [
+        -0.0609876,
+        0.1048628,
+        0.006443,
+        0.992594
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        11.162,
+        8.823,
+        140.0
+      ],
+      "quaternion": [
+        -0.0709765,
+        0.1047927,
+        0.0074983,
+        0.9919297
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        7.162,
+        8.966,
+        140.0
+      ],
+      "quaternion": [
+        -0.0709765,
+        0.1047927,
+        0.0074983,
+        0.9919297
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        15.162,
+        8.755,
+        140.0
+      ],
+      "quaternion": [
+        -0.0709765,
+        0.1047927,
+        0.0074983,
+        0.9919297
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        9.88,
+        7.984,
+        134.0
+      ],
+      "quaternion": [
+        -0.06525,
+        0.1048341,
+        0.0068933,
+        0.9923229
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        8.598,
+        7.284,
+        128.0
+      ],
+      "quaternion": [
+        -0.0486832,
+        0.1049346,
+        0.0051431,
+        0.9932735
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        7.316,
+        6.754,
+        122.0
+      ],
+      "quaternion": [
+        -0.046911,
+        0.1049436,
+        0.0049559,
+        0.9933588
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        6.034,
+        6.066,
+        116.0
+      ],
+      "quaternion": [
+        -0.0675685,
+        0.1048178,
+        0.0071383,
+        0.9921677
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        2.034,
+        6.013,
+        116.0
+      ],
+      "quaternion": [
+        -0.0675685,
+        0.1048178,
+        0.0071383,
+        0.9921677
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        10.034,
+        5.958,
+        116.0
+      ],
+      "quaternion": [
+        -0.0675685,
+        0.1048178,
+        0.0071383,
+        0.9921677
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        4.752,
+        5.249,
+        110.0
+      ],
+      "quaternion": [
+        -0.0489819,
+        0.104933,
+        0.0051747,
+        0.9932588
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        2.188,
+        4.711,
+        98.0
+      ],
+      "quaternion": [
+        -0.0304232,
+        0.1050114,
+        0.0032141,
+        0.9940004
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        0.906,
+        4.151,
+        92.0
+      ],
+      "quaternion": [
+        -0.0526164,
+        0.1049134,
+        0.0055587,
+        0.9930729
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        -3.094,
+        3.993,
+        92.0
+      ],
+      "quaternion": [
+        -0.0526164,
+        0.1049134,
+        0.0055587,
+        0.9930729
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        4.906,
+        4.648,
+        92.0
+      ],
+      "quaternion": [
+        -0.0526164,
+        0.1049134,
+        0.0055587,
+        0.9930729
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_d",
+      "position": [
+        -0.376,
+        3.521,
+        86.0
+      ],
+      "quaternion": [
+        -0.0522283,
+        0.1049156,
+        0.0055177,
+        0.9930934
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        -1.658,
+        2.873,
+        80.0
+      ],
+      "quaternion": [
+        -0.0555568,
+        0.1048965,
+        0.0058693,
+        0.9929127
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        -4.222,
+        1.37,
+        68.0
+      ],
+      "quaternion": [
+        -0.0646615,
+        0.1048382,
+        0.0068312,
+        0.9923614
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        -8.222,
+        1.405,
+        68.0
+      ],
+      "quaternion": [
+        -0.0646615,
+        0.1048382,
+        0.0068312,
+        0.9923614
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        -0.222,
+        1.355,
+        68.0
+      ],
+      "quaternion": [
+        -0.0646615,
+        0.1048382,
+        0.0068312,
+        0.9923614
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_d",
+      "position": [
+        -5.504,
+        0.625,
+        62.0
+      ],
+      "quaternion": [
+        -0.0549522,
+        0.1049,
+        0.0058054,
+        0.9929464
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        -7.2,
+        -0.208,
+        50.0
+      ],
+      "quaternion": [
+        -0.0140853,
+        0.019986,
+        0.0002816,
+        0.999701
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        -7.68,
+        -0.579,
+        38.0
+      ],
+      "quaternion": [
+        -0.0136513,
+        0.0199862,
+        0.0002729,
+        0.999707
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        -11.68,
+        -0.642,
+        38.0
+      ],
+      "quaternion": [
+        -0.0136513,
+        0.0199862,
+        0.0002729,
+        0.999707
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        -3.68,
+        -0.55,
+        38.0
+      ],
+      "quaternion": [
+        -0.0136513,
+        0.0199862,
+        0.0002729,
+        0.999707
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        -8.16,
+        -0.694,
+        26.0
+      ],
+      "quaternion": [
+        -0.0006266,
+        0.019988,
+        1.25e-05,
+        0.9998
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        -9.12,
+        -0.702,
+        2.0
+      ],
+      "quaternion": [
+        -0.0003908,
+        0.019988,
+        7.8e-06,
+        0.9998001
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        -5.886,
+        -0.745,
+        -38.0
+      ],
+      "quaternion": [
+        -0.0172488,
+        -0.1121025,
+        -0.0019462,
+        0.993545
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        -3.143,
+        -0.685,
+        -50.0
+      ],
+      "quaternion": [
+        -0.0023387,
+        -0.112119,
+        -0.0002639,
+        0.993692
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        -7.143,
+        -0.669,
+        -50.0
+      ],
+      "quaternion": [
+        -0.0023387,
+        -0.112119,
+        -0.0002639,
+        0.993692
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        0.857,
+        -0.723,
+        -50.0
+      ],
+      "quaternion": [
+        -0.0023387,
+        -0.112119,
+        -0.0002639,
+        0.993692
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        2.343,
+        -0.572,
+        -74.0
+      ],
+      "quaternion": [
+        0.0180845,
+        -0.1121008,
+        0.0020405,
+        0.9935302
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "causeway_segment",
+      "position": [
+        5.086,
+        0.027,
+        -86.0
+      ],
+      "quaternion": [
+        0.0441247,
+        -0.1120087,
+        0.0049786,
+        0.9927146
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        8.494,
+        1.26,
+        -101.0
+      ],
+      "quaternion": [
+        0.0297792,
+        -0.1112062,
+        0.0033338,
+        0.9933455
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        9.855,
+        1.781,
+        -107.0
+      ],
+      "quaternion": [
+        0.0587726,
+        -0.1110614,
+        0.0065797,
+        0.9920523
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        5.855,
+        1.83,
+        -107.0
+      ],
+      "quaternion": [
+        0.0587726,
+        -0.1110614,
+        0.0065797,
+        0.9920523
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        13.855,
+        1.807,
+        -107.0
+      ],
+      "quaternion": [
+        0.0587726,
+        -0.1110614,
+        0.0065797,
+        0.9920523
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        11.215,
+        2.586,
+        -113.0
+      ],
+      "quaternion": [
+        0.0648326,
+        -0.1110192,
+        0.0072581,
+        0.9916747
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        12.576,
+        3.324,
+        -119.0
+      ],
+      "quaternion": [
+        0.0554204,
+        -0.111083,
+        0.0062044,
+        0.9922453
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        13.936,
+        3.972,
+        -125.0
+      ],
+      "quaternion": [
+        0.0554206,
+        -0.111083,
+        0.0062044,
+        0.9922452
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        15.297,
+        4.662,
+        -131.0
+      ],
+      "quaternion": [
+        0.0569542,
+        -0.1110734,
+        0.0063761,
+        0.9921584
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        11.297,
+        4.726,
+        -131.0
+      ],
+      "quaternion": [
+        0.0569542,
+        -0.1110734,
+        0.0063761,
+        0.9921584
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        19.297,
+        4.809,
+        -131.0
+      ],
+      "quaternion": [
+        0.0569542,
+        -0.1110734,
+        0.0063761,
+        0.9921584
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        19.378,
+        6.24,
+        -149.0
+      ],
+      "quaternion": [
+        0.0288291,
+        -0.1112094,
+        0.0032275,
+        0.9933735
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        20.738,
+        6.667,
+        -155.0
+      ],
+      "quaternion": [
+        0.0468154,
+        -0.1111326,
+        0.005241,
+        0.9926885
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        16.738,
+        6.73,
+        -155.0
+      ],
+      "quaternion": [
+        0.0468154,
+        -0.1111326,
+        0.005241,
+        0.9926885
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_b",
+      "position": [
+        24.738,
+        6.639,
+        -155.0
+      ],
+      "quaternion": [
+        0.0468154,
+        -0.1111326,
+        0.005241,
+        0.9926885
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        22.099,
+        7.339,
+        -161.0
+      ],
+      "quaternion": [
+        0.0579961,
+        -0.1110666,
+        0.0064927,
+        0.992098
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        23.459,
+        8.046,
+        -167.0
+      ],
+      "quaternion": [
+        0.0579113,
+        -0.111067,
+        0.0064832,
+        0.992103
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        24.82,
+        8.752,
+        -173.0
+      ],
+      "quaternion": [
+        0.0588892,
+        -0.1110607,
+        0.0065927,
+        0.9920454
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        26.18,
+        9.471,
+        -179.0
+      ],
+      "quaternion": [
+        0.0569754,
+        -0.1110732,
+        0.0063785,
+        0.9921572
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        22.18,
+        9.504,
+        -179.0
+      ],
+      "quaternion": [
+        0.0569754,
+        -0.1110732,
+        0.0063785,
+        0.9921572
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        30.18,
+        9.402,
+        -179.0
+      ],
+      "quaternion": [
+        0.0569754,
+        -0.1110732,
+        0.0063785,
+        0.9921572
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        27.541,
+        10.096,
+        -185.0
+      ],
+      "quaternion": [
+        0.0453133,
+        -0.1111404,
+        0.0050729,
+        0.9927582
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        28.901,
+        10.602,
+        -191.0
+      ],
+      "quaternion": [
+        0.042246,
+        -0.1111557,
+        0.0047295,
+        0.9928934
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_a",
+      "position": [
+        30.262,
+        11.152,
+        -197.0
+      ],
+      "quaternion": [
+        0.0489831,
+        -0.1111209,
+        0.0054837,
+        0.9925839
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        32.983,
+        12.418,
+        -209.0
+      ],
+      "quaternion": [
+        0.0544905,
+        -0.1110889,
+        0.0061003,
+        0.9922967
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        34.343,
+        13.084,
+        -215.0
+      ],
+      "quaternion": [
+        0.0540588,
+        -0.1110912,
+        0.0060519,
+        0.9923204
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        35.703,
+        13.719,
+        -221.0
+      ],
+      "quaternion": [
+        0.0511099,
+        -0.111109,
+        0.0057218,
+        0.9924766
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        37.064,
+        14.342,
+        -227.0
+      ],
+      "quaternion": [
+        0.053383,
+        -0.1110956,
+        0.0059763,
+        0.9923569
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        33.064,
+        14.385,
+        -227.0
+      ],
+      "quaternion": [
+        0.053383,
+        -0.1110956,
+        0.0059763,
+        0.9923569
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        41.064,
+        14.368,
+        -227.0
+      ],
+      "quaternion": [
+        0.053383,
+        -0.1110956,
+        0.0059763,
+        0.9923569
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_d",
+      "position": [
+        38.424,
+        15.032,
+        -233.0
+      ],
+      "quaternion": [
+        0.0645689,
+        -0.1110212,
+        0.0072286,
+        0.9916919
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        39.785,
+        15.92,
+        -239.0
+      ],
+      "quaternion": [
+        0.0745383,
+        -0.1109426,
+        0.0083446,
+        0.9909925
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_b",
+      "position": [
+        41.145,
+        16.739,
+        -245.0
+      ],
+      "quaternion": [
+        0.0540093,
+        -0.1110918,
+        0.0060464,
+        0.9923231
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "paving_c",
+      "position": [
+        42.506,
+        17.227,
+        -251.0
+      ],
+      "quaternion": [
+        0.0294186,
+        -0.1112075,
+        0.0032934,
+        0.9933562
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        38.506,
+        17.405,
+        -251.0
+      ],
+      "quaternion": [
+        0.0294186,
+        -0.1112075,
+        0.0032934,
+        0.9933562
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/road.tmsh.gz",
+      "part": "kerb_a",
+      "position": [
+        46.506,
+        17.257,
+        -251.0
+      ],
+      "quaternion": [
+        0.0294186,
+        -0.1112075,
+        0.0032934,
+        0.9933562
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_drum",
+      "position": [
+        -2.0,
+        1.491,
+        -20.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_b",
+      "position": [
+        -3.872,
+        1.481,
+        -14.858
+      ],
+      "quaternion": [
+        0.0,
+        0.3420201,
+        0.0,
+        0.9396926
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_drum",
+      "position": [
+        -14.0,
+        1.283,
+        -13.072
+      ],
+      "quaternion": [
+        0.0,
+        0.8660254,
+        0.0,
+        0.5
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_b",
+      "position": [
+        -17.518,
+        1.308,
+        -17.264
+      ],
+      "quaternion": [
+        0.0,
+        0.9848078,
+        0.0,
+        0.1736482
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_b",
+      "position": [
+        -17.518,
+        1.361,
+        -22.736
+      ],
+      "quaternion": [
+        0.0,
+        0.9848078,
+        0.0,
+        -0.1736482
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_a",
+      "position": [
+        -14.0,
+        1.436,
+        -26.928
+      ],
+      "quaternion": [
+        0.0,
+        0.8660254,
+        0.0,
+        -0.5
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_b",
+      "position": [
+        -3.872,
+        1.47,
+        -25.142
+      ],
+      "quaternion": [
+        0.0,
+        0.3420201,
+        0.0,
+        -0.9396926
+      ],
+      "scale": [
+        0.53,
+        0.53,
+        0.53
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        92.0,
+        3.401,
+        60.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_a",
+      "position": [
+        92.0,
+        31.28,
+        52.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        92.0,
+        3.122,
+        45.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_a",
+      "position": [
+        92.0,
+        2.401,
+        30.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        92.0,
+        1.458,
+        15.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_b",
+      "position": [
+        92.0,
+        29.376,
+        7.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        92.0,
+        1.366,
+        0.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        92.0,
+        1.124,
+        -15.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        -0.0649542,
+        0.9978882
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        92.0,
+        1.108,
+        -30.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_a",
+      "position": [
+        92.0,
+        29.081,
+        -37.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        92.0,
+        1.106,
+        -45.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_a",
+      "position": [
+        92.0,
+        1.145,
+        -60.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        92.0,
+        1.461,
+        -75.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        122.0,
+        3.744,
+        60.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_a",
+      "position": [
+        122.0,
+        31.829,
+        52.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        122.0,
+        3.812,
+        45.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_b",
+      "position": [
+        122.0,
+        31.334,
+        37.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        122.0,
+        2.671,
+        30.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_a",
+      "position": [
+        122.0,
+        29.996,
+        22.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        122.0,
+        1.634,
+        15.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_a",
+      "position": [
+        122.0,
+        1.072,
+        0.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_broken_a",
+      "position": [
+        122.0,
+        1.489,
+        -15.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        122.0,
+        1.64,
+        -30.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_a",
+      "position": [
+        122.0,
+        29.867,
+        -37.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        122.0,
+        1.88,
+        -45.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_b",
+      "position": [
+        122.0,
+        30.176,
+        -52.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_b",
+      "position": [
+        122.0,
+        2.563,
+        -60.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_a",
+      "position": [
+        122.0,
+        30.729,
+        -67.5
+      ],
+      "quaternion": [
+        0.0,
+        0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_a",
+      "position": [
+        122.0,
+        2.64,
+        -75.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "lintel_broken",
+      "position": [
+        113.0,
+        1.655,
+        1.0
+      ],
+      "quaternion": [
+        0.0,
+        0.1593182,
+        0.0,
+        0.9872273
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_fallen",
+      "position": [
+        135.0,
+        2.796,
+        -19.0
+      ],
+      "quaternion": [
+        0.0,
+        0.3287692,
+        0.0,
+        0.9444103
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/pillars.tmsh.gz",
+      "part": "pillar_fallen",
+      "position": [
+        122.0,
+        5.549,
+        83.0
+      ],
+      "quaternion": [
+        0.3011847,
+        0.639756,
+        0.3011847,
+        0.639756
+      ],
+      "scale": [
+        1.29,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_base",
+      "position": [
+        -125.0,
+        6.999,
+        -98.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_mid",
+      "position": [
+        -125.0,
+        6.999,
+        -98.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_top",
+      "position": [
+        -125.0,
+        6.999,
+        -98.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_chunk_a",
+      "position": [
+        -142.0,
+        6.314,
+        -88.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.1610029,
+        0.0,
+        0.9869539
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_chunk_b",
+      "position": [
+        -132.0,
+        5.034,
+        -78.0
+      ],
+      "quaternion": [
+        0.0,
+        0.1328679,
+        0.0,
+        0.9911338
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/campanile.tmsh.gz",
+      "part": "tower_chunk_c",
+      "position": [
+        -146.0,
+        6.307,
+        -106.0
+      ],
+      "quaternion": [
+        0.0,
+        0.2929734,
+        0.0,
+        0.9561206
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/gate.tmsh.gz",
+      "part": "pylon_left",
+      "position": [
+        15.0,
+        18.0,
+        -262.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.0983408,
+        0.0,
+        0.9951528
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/gate.tmsh.gz",
+      "part": "pylon_right",
+      "position": [
+        75.0,
+        18.0,
+        -250.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.0983408,
+        0.0,
+        0.9951528
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/gate.tmsh.gz",
+      "part": "fallen_gate_block",
+      "position": [
+        28.0,
+        17.877,
+        -247.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.0794022,
+        0.0,
+        0.9968427
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/gate.tmsh.gz",
+      "part": "fallen_gate_block",
+      "position": [
+        23.0,
+        17.356,
+        -239.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.1999694,
+        0.0,
+        0.9798021
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/gate.tmsh.gz",
+      "part": "fallen_gate_block",
+      "position": [
+        62.0,
+        17.998,
+        -246.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.0095863,
+        0.0,
+        0.999954
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/gate.tmsh.gz",
+      "part": "fallen_gate_block",
+      "position": [
+        74.0,
+        17.605,
+        -229.0
+      ],
+      "quaternion": [
+        0.0,
+        0.3602429,
+        0.0,
+        0.9328585
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "arch_giant",
+      "position": [
+        41.0,
+        13.806,
+        -222.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.0998334,
+        0.0,
+        0.9950042
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "arcade",
+      "position": [
+        -144.0,
+        10.903,
+        125.0
+      ],
+      "quaternion": [
+        0.0,
+        0.3801884,
+        0.0,
+        0.9249091
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "arcade",
+      "position": [
+        -158.0,
+        12.46,
+        111.0
+      ],
+      "quaternion": [
+        0.0,
+        0.3801884,
+        0.0,
+        0.9249091
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_straight",
+      "position": [
+        -133.0,
+        14.809,
+        137.0
+      ],
+      "quaternion": [
+        0.0,
+        0.3801884,
+        0.0,
+        0.9249091
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_corner",
+      "position": [
+        -126.0,
+        14.937,
+        142.0
+      ],
+      "quaternion": [
+        0.0,
+        0.3801884,
+        0.0,
+        0.9249091
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_arch",
+      "position": [
+        -37.0,
+        26.232,
+        217.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0499792,
+        0.0,
+        0.9987503
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_collapsed",
+      "position": [
+        -22.0,
+        25.811,
+        216.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0499792,
+        0.0,
+        0.9987503
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "buttress",
+      "position": [
+        -44.0,
+        25.154,
+        220.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0499792,
+        0.0,
+        0.9987503
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_straight",
+      "position": [
+        -51.0,
+        24.351,
+        218.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0499792,
+        0.0,
+        0.9987503
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "wall_collapsed",
+      "position": [
+        69.0,
+        24.145,
+        225.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.2133474,
+        0.0,
+        0.9769764
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "amphitheatre_terrace",
+      "position": [
+        -153.942,
+        4.829,
+        -48.818
+      ],
+      "quaternion": [
+        0.0,
+        0.2574653,
+        0.0,
+        0.9662875
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "amphitheatre_terrace",
+      "position": [
+        -164.545,
+        9.054,
+        -36.23
+      ],
+      "quaternion": [
+        0.0,
+        0.5731938,
+        0.0,
+        0.8194199
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "amphitheatre_terrace",
+      "position": [
+        -164.545,
+        7.418,
+        -19.77
+      ],
+      "quaternion": [
+        0.0,
+        0.8194199,
+        0.0,
+        0.5731938
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/ruins/wall.tmsh.gz",
+      "part": "amphitheatre_terrace",
+      "position": [
+        -153.942,
+        2.519,
+        -7.182
+      ],
+      "quaternion": [
+        0.0,
+        0.9662875,
+        0.0,
+        0.2574653
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        40.007,
+        24.992,
+        206.261
+      ],
+      "quaternion": [
+        0.0,
+        0.2452297,
+        0.0,
+        0.969465
+      ],
+      "scale": [
+        1.1067,
+        1.1067,
+        1.1067
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        41.632,
+        27.124,
+        219.96
+      ],
+      "quaternion": [
+        0.0,
+        -0.2478155,
+        0.0,
+        0.9688073
+      ],
+      "scale": [
+        0.81,
+        0.81,
+        0.81
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        17.201,
+        26.001,
+        212.337
+      ],
+      "quaternion": [
+        0.0,
+        0.1673694,
+        0.0,
+        0.9858943
+      ],
+      "scale": [
+        0.9123,
+        0.9123,
+        0.9123
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        24.995,
+        26.001,
+        216.626
+      ],
+      "quaternion": [
+        0.0,
+        0.0968445,
+        0.0,
+        0.9952995
+      ],
+      "scale": [
+        0.8724,
+        0.8724,
+        0.8724
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        35.622,
+        25.61,
+        205.999
+      ],
+      "quaternion": [
+        0.0,
+        0.260497,
+        0.0,
+        0.9654746
+      ],
+      "scale": [
+        0.8829,
+        0.8829,
+        0.8829
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        33.367,
+        26.744,
+        222.955
+      ],
+      "quaternion": [
+        0.0,
+        -0.0605296,
+        0.0,
+        0.9981664
+      ],
+      "scale": [
+        0.9805,
+        0.9805,
+        0.9805
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -46.468,
+        26.624,
+        231.32
+      ],
+      "quaternion": [
+        0.0,
+        -0.2594993,
+        0.0,
+        0.9657433
+      ],
+      "scale": [
+        1.1862,
+        1.1862,
+        1.1862
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -46.884,
+        23.956,
+        213.375
+      ],
+      "quaternion": [
+        0.0,
+        -0.0960576,
+        0.0,
+        0.9953758
+      ],
+      "scale": [
+        0.8563,
+        0.8563,
+        0.8563
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        -43.37,
+        25.371,
+        221.551
+      ],
+      "quaternion": [
+        0.0,
+        -0.1236632,
+        0.0,
+        0.9923242
+      ],
+      "scale": [
+        0.9352,
+        0.9352,
+        0.9352
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        -49.451,
+        24.605,
+        220.014
+      ],
+      "quaternion": [
+        0.0,
+        0.2385003,
+        0.0,
+        0.9711424
+      ],
+      "scale": [
+        1.0446,
+        1.0446,
+        1.0446
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        -35.344,
+        26.986,
+        228.291
+      ],
+      "quaternion": [
+        0.0,
+        0.2497375,
+        0.0,
+        0.9683136
+      ],
+      "scale": [
+        0.8476,
+        0.8476,
+        0.8476
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -87.177,
+        7.371,
+        149.672
+      ],
+      "quaternion": [
+        0.0,
+        0.2253645,
+        0.0,
+        0.9742745
+      ],
+      "scale": [
+        0.9779,
+        0.9779,
+        0.9779
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -92.283,
+        7.582,
+        150.435
+      ],
+      "quaternion": [
+        0.0,
+        0.0615773,
+        0.0,
+        0.9981023
+      ],
+      "scale": [
+        0.9085,
+        0.9085,
+        0.9085
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -82.277,
+        7.089,
+        144.521
+      ],
+      "quaternion": [
+        0.0,
+        0.1890625,
+        0.0,
+        0.9819651
+      ],
+      "scale": [
+        1.076,
+        1.076,
+        1.076
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        -102.001,
+        9.178,
+        148.181
+      ],
+      "quaternion": [
+        0.0,
+        0.2709577,
+        0.0,
+        0.9625912
+      ],
+      "scale": [
+        0.9341,
+        0.9341,
+        0.9341
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -106.663,
+        10.8,
+        144.028
+      ],
+      "quaternion": [
+        0.0,
+        -0.1735887,
+        0.0,
+        0.9848182
+      ],
+      "scale": [
+        1.167,
+        1.167,
+        1.167
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -91.564,
+        6.273,
+        140.664
+      ],
+      "quaternion": [
+        0.0,
+        -0.1978723,
+        0.0,
+        0.9802278
+      ],
+      "scale": [
+        0.8919,
+        0.8919,
+        0.8919
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -96.834,
+        7.572,
+        142.547
+      ],
+      "quaternion": [
+        0.0,
+        -0.129633,
+        0.0,
+        0.991562
+      ],
+      "scale": [
+        1.099,
+        1.099,
+        1.099
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        105.461,
+        4.901,
+        95.334
+      ],
+      "quaternion": [
+        0.0,
+        0.0227645,
+        0.0,
+        0.9997409
+      ],
+      "scale": [
+        0.8766,
+        0.8766,
+        0.8766
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        121.459,
+        5.55,
+        101.288
+      ],
+      "quaternion": [
+        0.0,
+        0.1138645,
+        0.0,
+        0.9934963
+      ],
+      "scale": [
+        1.0019,
+        1.0019,
+        1.0019
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        128.79,
+        8.471,
+        110.052
+      ],
+      "quaternion": [
+        0.0,
+        0.116382,
+        0.0,
+        0.9932045
+      ],
+      "scale": [
+        0.9654,
+        0.9654,
+        0.9654
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        108.626,
+        6.285,
+        106.405
+      ],
+      "quaternion": [
+        0.0,
+        -0.0728622,
+        0.0,
+        0.997342
+      ],
+      "scale": [
+        1.1227,
+        1.1227,
+        1.1227
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        119.258,
+        6.147,
+        105.202
+      ],
+      "quaternion": [
+        0.0,
+        0.1129236,
+        0.0,
+        0.9936037
+      ],
+      "scale": [
+        0.8282,
+        0.8282,
+        0.8282
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -138.241,
+        0.264,
+        -57.161
+      ],
+      "quaternion": [
+        0.0,
+        0.2145596,
+        0.0,
+        0.9767109
+      ],
+      "scale": [
+        0.8845,
+        0.8845,
+        0.8845
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -147.554,
+        1.227,
+        -62.512
+      ],
+      "quaternion": [
+        0.0,
+        0.0924382,
+        0.0,
+        0.9957184
+      ],
+      "scale": [
+        1.0405,
+        1.0405,
+        1.0405
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -144.509,
+        0.882,
+        -52.33
+      ],
+      "quaternion": [
+        0.0,
+        -0.1920706,
+        0.0,
+        0.9813811
+      ],
+      "scale": [
+        0.9093,
+        0.9093,
+        0.9093
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -140.057,
+        0.132,
+        -61.405
+      ],
+      "quaternion": [
+        0.0,
+        -0.1891182,
+        0.0,
+        0.9819543
+      ],
+      "scale": [
+        0.8872,
+        0.8872,
+        0.8872
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -143.884,
+        0.501,
+        -66.079
+      ],
+      "quaternion": [
+        0.0,
+        -0.0241275,
+        0.0,
+        0.9997089
+      ],
+      "scale": [
+        0.8017,
+        0.8017,
+        0.8017
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        -151.608,
+        3.076,
+        -67.397
+      ],
+      "quaternion": [
+        0.0,
+        0.0424781,
+        0.0,
+        0.9990974
+      ],
+      "scale": [
+        1.1041,
+        1.1041,
+        1.1041
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        153.288,
+        7.836,
+        -100.113
+      ],
+      "quaternion": [
+        0.0,
+        0.2042677,
+        0.0,
+        0.9789151
+      ],
+      "scale": [
+        1.1228,
+        1.1228,
+        1.1228
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        132.591,
+        5.44,
+        -86.145
+      ],
+      "quaternion": [
+        0.0,
+        -0.1770387,
+        0.0,
+        0.9842039
+      ],
+      "scale": [
+        0.9361,
+        0.9361,
+        0.9361
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        146.502,
+        6.897,
+        -97.282
+      ],
+      "quaternion": [
+        0.0,
+        0.105828,
+        0.0,
+        0.9943844
+      ],
+      "scale": [
+        0.9193,
+        0.9193,
+        0.9193
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        154.2,
+        8.238,
+        -92.619
+      ],
+      "quaternion": [
+        0.0,
+        -0.0445636,
+        0.0,
+        0.9990066
+      ],
+      "scale": [
+        0.9983,
+        0.9983,
+        0.9983
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        145.667,
+        6.509,
+        -83.538
+      ],
+      "quaternion": [
+        0.0,
+        0.1874422,
+        0.0,
+        0.9822756
+      ],
+      "scale": [
+        0.9938,
+        0.9938,
+        0.9938
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        166.367,
+        8.566,
+        -89.99
+      ],
+      "quaternion": [
+        0.0,
+        -0.2603442,
+        0.0,
+        0.9655159
+      ],
+      "scale": [
+        0.9953,
+        0.9953,
+        0.9953
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        141.706,
+        6.15,
+        -93.609
+      ],
+      "quaternion": [
+        0.0,
+        0.2650015,
+        0.0,
+        0.964248
+      ],
+      "scale": [
+        0.7841,
+        0.7841,
+        0.7841
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        81.42,
+        10.073,
+        -165.628
+      ],
+      "quaternion": [
+        0.0,
+        0.1817421,
+        0.0,
+        0.9833462
+      ],
+      "scale": [
+        0.8934,
+        0.8934,
+        0.8934
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        79.024,
+        9.454,
+        -159.988
+      ],
+      "quaternion": [
+        0.0,
+        -0.201846,
+        0.0,
+        0.9794173
+      ],
+      "scale": [
+        0.8421,
+        0.8421,
+        0.8421
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        102.227,
+        11.653,
+        -164.395
+      ],
+      "quaternion": [
+        0.0,
+        0.0832758,
+        0.0,
+        0.9965265
+      ],
+      "scale": [
+        0.8298,
+        0.8298,
+        0.8298
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_b",
+      "position": [
+        95.456,
+        11.188,
+        -175.022
+      ],
+      "quaternion": [
+        0.0,
+        0.1845272,
+        0.0,
+        0.9828274
+      ],
+      "scale": [
+        0.8917,
+        0.8917,
+        0.8917
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        95.722,
+        10.238,
+        -153.877
+      ],
+      "quaternion": [
+        0.0,
+        0.1441565,
+        0.0,
+        0.9895549
+      ],
+      "scale": [
+        0.9065,
+        0.9065,
+        0.9065
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        86.099,
+        10.235,
+        -164.637
+      ],
+      "quaternion": [
+        0.0,
+        -0.2181871,
+        0.0,
+        0.975907
+      ],
+      "scale": [
+        0.8231,
+        0.8231,
+        0.8231
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -51.785,
+        11.986,
+        -176.629
+      ],
+      "quaternion": [
+        0.0,
+        -0.1881569,
+        0.0,
+        0.982139
+      ],
+      "scale": [
+        0.7863,
+        0.7863,
+        0.7863
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        -62.893,
+        13.833,
+        -180.075
+      ],
+      "quaternion": [
+        0.0,
+        0.2275723,
+        0.0,
+        0.9737612
+      ],
+      "scale": [
+        1.0393,
+        1.0393,
+        1.0393
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "dead_tree",
+      "position": [
+        -61.969,
+        19.072,
+        -189.124
+      ],
+      "quaternion": [
+        0.0,
+        0.2438854,
+        0.0,
+        0.9698041
+      ],
+      "scale": [
+        1.0144,
+        1.0144,
+        1.0144
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        -56.692,
+        15.187,
+        -183.593
+      ],
+      "quaternion": [
+        0.0,
+        -0.1552015,
+        0.0,
+        0.9878828
+      ],
+      "scale": [
+        1.0247,
+        1.0247,
+        1.0247
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        55.0,
+        2.429,
+        70.0
+      ],
+      "quaternion": [
+        0.0,
+        0.0358997,
+        0.0,
+        0.9993554
+      ],
+      "scale": [
+        1.079,
+        1.079,
+        1.079
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -85.0,
+        5.715,
+        85.0
+      ],
+      "quaternion": [
+        0.0,
+        0.2168065,
+        0.0,
+        0.9762146
+      ],
+      "scale": [
+        1.0936,
+        1.0936,
+        1.0936
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_c",
+      "position": [
+        -117.0,
+        -0.432,
+        -42.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.2641941,
+        0.0,
+        0.9644695
+      ],
+      "scale": [
+        1.1329,
+        1.1329,
+        1.1329
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/trees.tmsh.gz",
+      "part": "tree_a",
+      "position": [
+        79.0,
+        1.169,
+        -69.0
+      ],
+      "quaternion": [
+        0.0,
+        0.1289219,
+        0.0,
+        0.9916547
+      ],
+      "scale": [
+        0.9316,
+        0.9316,
+        0.9316
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -166.547,
+        10.393,
+        -150.437
+      ],
+      "quaternion": [
+        0.0393482,
+        -0.0600164,
+        -0.1922514,
+        0.9787181
+      ],
+      "scale": [
+        1.007,
+        1.007,
+        1.007
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -172.943,
+        13.453,
+        -150.667
+      ],
+      "quaternion": [
+        -0.0021909,
+        0.0615997,
+        -0.2113619,
+        0.9754624
+      ],
+      "scale": [
+        1.0338,
+        1.0338,
+        1.0338
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -168.756,
+        11.295,
+        -149.556
+      ],
+      "quaternion": [
+        0.0065273,
+        0.0760542,
+        -0.2201052,
+        0.9724849
+      ],
+      "scale": [
+        1.0173,
+        1.0173,
+        1.0173
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -169.435,
+        11.555,
+        -147.786
+      ],
+      "quaternion": [
+        0.0371482,
+        -0.0914301,
+        -0.2146468,
+        0.971693
+      ],
+      "scale": [
+        1.1613,
+        1.1613,
+        1.1613
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -176.125,
+        14.571,
+        -149.657
+      ],
+      "quaternion": [
+        0.0402347,
+        -0.1017953,
+        -0.1519926,
+        0.982302
+      ],
+      "scale": [
+        0.6921,
+        0.6921,
+        0.6921
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -167.996,
+        10.928,
+        -148.874
+      ],
+      "quaternion": [
+        0.0160355,
+        -0.010419,
+        -0.2067812,
+        0.9782003
+      ],
+      "scale": [
+        0.911,
+        0.911,
+        0.911
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -174.105,
+        13.903,
+        -149.824
+      ],
+      "quaternion": [
+        0.0360529,
+        -0.0326453,
+        -0.1795858,
+        0.9825393
+      ],
+      "scale": [
+        0.6872,
+        0.6872,
+        0.6872
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_a",
+      "position": [
+        -171.502,
+        10.504,
+        -125.469
+      ],
+      "quaternion": [
+        0.1201025,
+        -0.0268111,
+        -0.1241915,
+        0.9845979
+      ],
+      "scale": [
+        1.032,
+        1.032,
+        1.032
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        -177.611,
+        11.829,
+        -117.574
+      ],
+      "quaternion": [
+        0.000862,
+        0.0982254,
+        -0.2013094,
+        0.9745899
+      ],
+      "scale": [
+        0.6104,
+        0.6104,
+        0.6104
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -169.121,
+        9.324,
+        -122.106
+      ],
+      "quaternion": [
+        0.0151651,
+        0.1195436,
+        -0.0894993,
+        0.9886704
+      ],
+      "scale": [
+        0.7361,
+        0.7361,
+        0.7361
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -171.422,
+        11.544,
+        -130.428
+      ],
+      "quaternion": [
+        0.041005,
+        0.1295107,
+        -0.2206802,
+        0.9658394
+      ],
+      "scale": [
+        1.0013,
+        1.0013,
+        1.0013
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -174.287,
+        11.132,
+        -124.606
+      ],
+      "quaternion": [
+        0.1427657,
+        0.0795547,
+        -0.211511,
+        0.9636141
+      ],
+      "scale": [
+        1.0648,
+        1.0648,
+        1.0648
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -175.9,
+        11.03,
+        -117.967
+      ],
+      "quaternion": [
+        0.0244543,
+        -0.0905211,
+        -0.2272721,
+        0.9693066
+      ],
+      "scale": [
+        0.8242,
+        0.8242,
+        0.8242
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -166.197,
+        9.162,
+        -125.047
+      ],
+      "quaternion": [
+        0.0621128,
+        -0.1052084,
+        -0.1095308,
+        0.9864463
+      ],
+      "scale": [
+        1.1485,
+        1.1485,
+        1.1485
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -164.751,
+        8.818,
+        -128.714
+      ],
+      "quaternion": [
+        0.0004056,
+        0.0485679,
+        -0.1820374,
+        0.9820913
+      ],
+      "scale": [
+        0.7784,
+        0.7784,
+        0.7784
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -165.055,
+        8.394,
+        -119.244
+      ],
+      "quaternion": [
+        0.0512154,
+        -0.0037265,
+        -0.1195559,
+        0.9914986
+      ],
+      "scale": [
+        0.7585,
+        0.7585,
+        0.7585
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_a",
+      "position": [
+        -168.878,
+        6.974,
+        -94.79
+      ],
+      "quaternion": [
+        -0.0249789,
+        -0.0836122,
+        -0.1312545,
+        0.9875005
+      ],
+      "scale": [
+        0.8957,
+        0.8957,
+        0.8957
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -170.079,
+        7.702,
+        -89.987
+      ],
+      "quaternion": [
+        -0.0320837,
+        -0.0165735,
+        -0.1563897,
+        0.9870351
+      ],
+      "scale": [
+        0.765,
+        0.765,
+        0.765
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -170.227,
+        7.169,
+        -100.274
+      ],
+      "quaternion": [
+        0.0395232,
+        0.0773101,
+        -0.1428375,
+        0.9859303
+      ],
+      "scale": [
+        0.9466,
+        0.9466,
+        0.9466
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -167.622,
+        6.882,
+        -89.95
+      ],
+      "quaternion": [
+        0.0045319,
+        -0.0857542,
+        -0.1884533,
+        0.9783205
+      ],
+      "scale": [
+        0.7112,
+        0.7112,
+        0.7112
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -179.42,
+        9.917,
+        -95.163
+      ],
+      "quaternion": [
+        0.0446222,
+        -0.0331266,
+        -0.1304518,
+        0.9898959
+      ],
+      "scale": [
+        1.0798,
+        1.0798,
+        1.0798
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -171.003,
+        7.694,
+        -102.138
+      ],
+      "quaternion": [
+        0.0853424,
+        0.0328853,
+        -0.14396,
+        0.985348
+      ],
+      "scale": [
+        1.1597,
+        1.1597,
+        1.1597
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -170.372,
+        7.341,
+        -101.256
+      ],
+      "quaternion": [
+        0.0862361,
+        -0.0573135,
+        -0.1451412,
+        0.9839779
+      ],
+      "scale": [
+        0.8985,
+        0.8985,
+        0.8985
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -179.518,
+        10.471,
+        -99.702
+      ],
+      "quaternion": [
+        0.0028609,
+        0.1191997,
+        -0.1730345,
+        0.9776719
+      ],
+      "scale": [
+        1.1966,
+        1.1966,
+        1.1966
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -167.32,
+        6.577,
+        -101.531
+      ],
+      "quaternion": [
+        0.076869,
+        -0.0183524,
+        -0.099443,
+        0.9918999
+      ],
+      "scale": [
+        1.1522,
+        1.1522,
+        1.1522
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -171.196,
+        7.393,
+        -99.187
+      ],
+      "quaternion": [
+        0.0105043,
+        -0.0383078,
+        -0.1467009,
+        0.988383
+      ],
+      "scale": [
+        1.0458,
+        1.0458,
+        1.0458
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -173.077,
+        10.093,
+        -71.591
+      ],
+      "quaternion": [
+        -0.0347506,
+        0.1000099,
+        -0.0718688,
+        0.9917789
+      ],
+      "scale": [
+        1.0056,
+        1.0056,
+        1.0056
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        -169.313,
+        7.894,
+        -82.78
+      ],
+      "quaternion": [
+        -0.0200824,
+        -0.01025,
+        -0.2121835,
+        0.9769697
+      ],
+      "scale": [
+        0.9952,
+        0.9952,
+        0.9952
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -167.597,
+        9.324,
+        -62.89
+      ],
+      "quaternion": [
+        0.0324665,
+        -0.1153747,
+        -0.1624049,
+        0.9794178
+      ],
+      "scale": [
+        0.9446,
+        0.9446,
+        0.9446
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -169.416,
+        8.496,
+        -77.446
+      ],
+      "quaternion": [
+        -0.0448056,
+        -0.0465613,
+        -0.1571211,
+        0.9854631
+      ],
+      "scale": [
+        0.6964,
+        0.6964,
+        0.6964
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -175.276,
+        10.45,
+        -74.805
+      ],
+      "quaternion": [
+        0.0125906,
+        -0.0844017,
+        -0.1175261,
+        0.9893965
+      ],
+      "scale": [
+        1.0063,
+        1.0063,
+        1.0063
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -174.067,
+        10.693,
+        -65.701
+      ],
+      "quaternion": [
+        -0.0146561,
+        -0.1133588,
+        -0.0639775,
+        0.9913838
+      ],
+      "scale": [
+        0.7277,
+        0.7277,
+        0.7277
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -168.967,
+        9.285,
+        -68.669
+      ],
+      "quaternion": [
+        -0.0403808,
+        -0.0106867,
+        -0.1796785,
+        0.9828381
+      ],
+      "scale": [
+        0.9877,
+        0.9877,
+        0.9877
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -171.633,
+        9.549,
+        -74.76
+      ],
+      "quaternion": [
+        -0.0598695,
+        -0.0412999,
+        -0.1423851,
+        0.9871355
+      ],
+      "scale": [
+        0.7372,
+        0.7372,
+        0.7372
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -175.148,
+        11.013,
+        -63.401
+      ],
+      "quaternion": [
+        -0.0769428,
+        0.1066474,
+        -0.0662659,
+        0.9890981
+      ],
+      "scale": [
+        1.0672,
+        1.0672,
+        1.0672
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -170.372,
+        8.828,
+        -77.028
+      ],
+      "quaternion": [
+        -0.0351968,
+        -0.1218727,
+        -0.1526418,
+        0.9801065
+      ],
+      "scale": [
+        0.8444,
+        0.8444,
+        0.8444
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -164.228,
+        7.421,
+        -72.762
+      ],
+      "quaternion": [
+        -0.0931724,
+        -0.0988504,
+        -0.1876074,
+        0.9728057
+      ],
+      "scale": [
+        0.9971,
+        0.9971,
+        0.9971
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -169.521,
+        12.479,
+        -41.339
+      ],
+      "quaternion": [
+        -0.0071818,
+        0.1195112,
+        -0.2748236,
+        0.9540113
+      ],
+      "scale": [
+        0.6086,
+        0.6086,
+        0.6086
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -178.127,
+        12.994,
+        -51.987
+      ],
+      "quaternion": [
+        -0.032379,
+        -0.0610179,
+        -0.1644963,
+        0.983956
+      ],
+      "scale": [
+        0.8155,
+        0.8155,
+        0.8155
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -168.276,
+        11.653,
+        -36.125
+      ],
+      "quaternion": [
+        0.0432192,
+        -0.0854539,
+        -0.2825738,
+        0.9544537
+      ],
+      "scale": [
+        0.8548,
+        0.8548,
+        0.8548
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -175.852,
+        12.906,
+        -51.714
+      ],
+      "quaternion": [
+        -0.1044951,
+        0.0316323,
+        6.42e-05,
+        0.9940222
+      ],
+      "scale": [
+        0.7642,
+        0.7642,
+        0.7642
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -168.307,
+        11.829,
+        -44.262
+      ],
+      "quaternion": [
+        0.0274007,
+        -0.0902851,
+        -0.2500476,
+        0.9636255
+      ],
+      "scale": [
+        0.6997,
+        0.6997,
+        0.6997
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -173.545,
+        13.816,
+        -43.866
+      ],
+      "quaternion": [
+        -0.0554868,
+        0.0787567,
+        -0.0705772,
+        0.9928431
+      ],
+      "scale": [
+        0.9717,
+        0.9717,
+        0.9717
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -175.909,
+        13.64,
+        -46.673
+      ],
+      "quaternion": [
+        -0.0443912,
+        -0.0885844,
+        0.0296369,
+        0.9946376
+      ],
+      "scale": [
+        0.7814,
+        0.7814,
+        0.7814
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -165.872,
+        9.63,
+        -54.831
+      ],
+      "quaternion": [
+        -0.0807205,
+        0.0578477,
+        -0.1834553,
+        0.977999
+      ],
+      "scale": [
+        0.8166,
+        0.8166,
+        0.8166
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -173.661,
+        11.702,
+        -55.94
+      ],
+      "quaternion": [
+        -0.0709544,
+        -0.1225165,
+        -0.1132809,
+        0.9834239
+      ],
+      "scale": [
+        1.1756,
+        1.1756,
+        1.1756
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -173.323,
+        12.854,
+        -51.402
+      ],
+      "quaternion": [
+        -0.1377596,
+        -0.0252807,
+        -0.0730642,
+        0.9874436
+      ],
+      "scale": [
+        0.8064,
+        0.8064,
+        0.8064
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        -167.31,
+        9.909,
+        -22.439
+      ],
+      "quaternion": [
+        0.0950769,
+        0.089923,
+        -0.296948,
+        0.9458838
+      ],
+      "scale": [
+        0.737,
+        0.737,
+        0.737
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -166.723,
+        8.658,
+        -17.833
+      ],
+      "quaternion": [
+        0.0669186,
+        0.0193393,
+        -0.299724,
+        0.9514796
+      ],
+      "scale": [
+        0.7242,
+        0.7242,
+        0.7242
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -171.36,
+        11.429,
+        -18.155
+      ],
+      "quaternion": [
+        0.0534169,
+        0.1207081,
+        -0.2179677,
+        0.9669882
+      ],
+      "scale": [
+        0.8649,
+        0.8649,
+        0.8649
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -173.622,
+        12.2,
+        -18.41
+      ],
+      "quaternion": [
+        0.039935,
+        -0.0261152,
+        -0.0868123,
+        0.9950813
+      ],
+      "scale": [
+        0.74,
+        0.74,
+        0.74
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -170.546,
+        12.254,
+        -30.193
+      ],
+      "quaternion": [
+        0.0374746,
+        0.1074262,
+        -0.1857205,
+        0.9759934
+      ],
+      "scale": [
+        0.9287,
+        0.9287,
+        0.9287
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -170.057,
+        11.248,
+        -20.76
+      ],
+      "quaternion": [
+        0.0793309,
+        -0.0164983,
+        -0.2361842,
+        0.968324
+      ],
+      "scale": [
+        0.9335,
+        0.9335,
+        0.9335
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -170.273,
+        11.883,
+        -28.027
+      ],
+      "quaternion": [
+        0.0703196,
+        -0.0087722,
+        -0.177844,
+        0.9815038
+      ],
+      "scale": [
+        0.6115,
+        0.6115,
+        0.6115
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -171.643,
+        12.281,
+        -26.617
+      ],
+      "quaternion": [
+        0.0309845,
+        -0.020554,
+        -0.171132,
+        0.9845463
+      ],
+      "scale": [
+        0.9334,
+        0.9334,
+        0.9334
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -167.733,
+        6.204,
+        5.544
+      ],
+      "quaternion": [
+        0.0505581,
+        -0.0982783,
+        -0.250932,
+        0.9616748
+      ],
+      "scale": [
+        0.7239,
+        0.7239,
+        0.7239
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_a",
+      "position": [
+        -173.133,
+        8.474,
+        -1.59
+      ],
+      "quaternion": [
+        -0.0310654,
+        -0.0773626,
+        -0.1684261,
+        0.9821826
+      ],
+      "scale": [
+        1.1701,
+        1.1701,
+        1.1701
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -171.22,
+        7.93,
+        -0.781
+      ],
+      "quaternion": [
+        -0.0283346,
+        -0.0148038,
+        -0.1409782,
+        0.9894964
+      ],
+      "scale": [
+        0.9691,
+        0.9691,
+        0.9691
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -167.852,
+        6.38,
+        2.625
+      ],
+      "quaternion": [
+        0.0331827,
+        0.0865618,
+        -0.2131817,
+        0.9726045
+      ],
+      "scale": [
+        1.1744,
+        1.1744,
+        1.1744
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -170.749,
+        7.753,
+        5.963
+      ],
+      "quaternion": [
+        0.0333878,
+        -0.012203,
+        -0.2154951,
+        0.9758577
+      ],
+      "scale": [
+        1.1592,
+        1.1592,
+        1.1592
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -174.826,
+        8.261,
+        13.533
+      ],
+      "quaternion": [
+        0.0734333,
+        -0.0011249,
+        -0.1120539,
+        0.9909845
+      ],
+      "scale": [
+        1.0034,
+        1.0034,
+        1.0034
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -164.11,
+        6.399,
+        -5.001
+      ],
+      "quaternion": [
+        0.0855391,
+        -0.0211916,
+        -0.1688413,
+        0.9816958
+      ],
+      "scale": [
+        1.136,
+        1.136,
+        1.136
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -171.025,
+        7.737,
+        7.324
+      ],
+      "quaternion": [
+        0.0935656,
+        -0.080711,
+        -0.208621,
+        0.970159
+      ],
+      "scale": [
+        0.6995,
+        0.6995,
+        0.6995
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -170.366,
+        6.393,
+        17.559
+      ],
+      "quaternion": [
+        0.0181629,
+        0.0533913,
+        -0.2089783,
+        0.9762927
+      ],
+      "scale": [
+        0.9747,
+        0.9747,
+        0.9747
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -173.598,
+        7.475,
+        28.999
+      ],
+      "quaternion": [
+        -0.0375982,
+        0.0354326,
+        -0.2333398,
+        0.9710219
+      ],
+      "scale": [
+        1.1942,
+        1.1942,
+        1.1942
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -175.318,
+        8.252,
+        33.397
+      ],
+      "quaternion": [
+        0.0186716,
+        0.0946656,
+        -0.1043392,
+        0.98985
+      ],
+      "scale": [
+        0.9043,
+        0.9043,
+        0.9043
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -173.579,
+        7.543,
+        35.343
+      ],
+      "quaternion": [
+        0.0571574,
+        0.0310116,
+        -0.2099701,
+        0.9755428
+      ],
+      "scale": [
+        0.7642,
+        0.7642,
+        0.7642
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -174.61,
+        7.921,
+        21.543
+      ],
+      "quaternion": [
+        -0.0238379,
+        0.0407777,
+        -0.1616463,
+        0.9857177
+      ],
+      "scale": [
+        0.7379,
+        0.7379,
+        0.7379
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -168.694,
+        4.731,
+        28.314
+      ],
+      "quaternion": [
+        -0.0372616,
+        0.0774593,
+        -0.2477376,
+        0.9650066
+      ],
+      "scale": [
+        1.1344,
+        1.1344,
+        1.1344
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -175.568,
+        8.331,
+        27.538
+      ],
+      "quaternion": [
+        -0.0362282,
+        0.1029189,
+        -0.1774998,
+        0.9780537
+      ],
+      "scale": [
+        0.9235,
+        0.9235,
+        0.9235
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -175.352,
+        8.21,
+        25.972
+      ],
+      "quaternion": [
+        -0.0051933,
+        0.0004976,
+        -0.1642908,
+        0.9863981
+      ],
+      "scale": [
+        0.8096,
+        0.8096,
+        0.8096
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -170.123,
+        5.578,
+        36.734
+      ],
+      "quaternion": [
+        -0.0109992,
+        0.1004629,
+        -0.2225197,
+        0.9696758
+      ],
+      "scale": [
+        1.0984,
+        1.0984,
+        1.0984
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -166.055,
+        4.054,
+        39.163
+      ],
+      "quaternion": [
+        -0.0426557,
+        -0.0354454,
+        -0.1327361,
+        0.9895985
+      ],
+      "scale": [
+        0.7167,
+        0.7167,
+        0.7167
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -174.751,
+        7.994,
+        26.76
+      ],
+      "quaternion": [
+        -0.0155809,
+        0.0739262,
+        -0.1867376,
+        0.9795005
+      ],
+      "scale": [
+        0.8687,
+        0.8687,
+        0.8687
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -165.712,
+        3.45,
+        34.876
+      ],
+      "quaternion": [
+        -0.0595562,
+        -0.0194704,
+        -0.1757831,
+        0.9824328
+      ],
+      "scale": [
+        1.052,
+        1.052,
+        1.052
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_a",
+      "position": [
+        -170.981,
+        7.08,
+        52.114
+      ],
+      "quaternion": [
+        -0.1429394,
+        -0.1314427,
+        -0.1648588,
+        0.9670123
+      ],
+      "scale": [
+        1.1015,
+        1.1015,
+        1.1015
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_d",
+      "position": [
+        -172.213,
+        11.538,
+        68.429
+      ],
+      "quaternion": [
+        -0.1093724,
+        0.0541687,
+        -0.0201357,
+        0.9923195
+      ],
+      "scale": [
+        0.8417,
+        0.8417,
+        0.8417
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -167.067,
+        7.172,
+        54.766
+      ],
+      "quaternion": [
+        -0.1522084,
+        0.0021121,
+        -0.0281421,
+        0.9879454
+      ],
+      "scale": [
+        0.6368,
+        0.6368,
+        0.6368
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -171.866,
+        7.885,
+        53.739
+      ],
+      "quaternion": [
+        -0.1579981,
+        0.0991378,
+        -0.0964341,
+        0.9777059
+      ],
+      "scale": [
+        0.6876,
+        0.6876,
+        0.6876
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -173.859,
+        8.068,
+        52.33
+      ],
+      "quaternion": [
+        -0.0774056,
+        -0.1251829,
+        -0.1658642,
+        0.9751034
+      ],
+      "scale": [
+        0.9202,
+        0.9202,
+        0.9202
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -170.087,
+        9.904,
+        62.273
+      ],
+      "quaternion": [
+        -0.1421331,
+        0.0761417,
+        -0.0201602,
+        0.9867088
+      ],
+      "scale": [
+        0.9281,
+        0.9281,
+        0.9281
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -170.291,
+        8.885,
+        58.358
+      ],
+      "quaternion": [
+        -0.124637,
+        -0.0166651,
+        -0.0927631,
+        0.987716
+      ],
+      "scale": [
+        0.8311,
+        0.8311,
+        0.8311
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -168.435,
+        7.541,
+        55.356
+      ],
+      "quaternion": [
+        -0.1579196,
+        -0.0446905,
+        -0.1101136,
+        0.980275
+      ],
+      "scale": [
+        1.1109,
+        1.1109,
+        1.1109
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -175.787,
+        14.263,
+        80.115
+      ],
+      "quaternion": [
+        -0.0107102,
+        0.0890474,
+        0.0047829,
+        0.9959583
+      ],
+      "scale": [
+        0.7425,
+        0.7425,
+        0.7425
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        -163.921,
+        10.528,
+        79.215
+      ],
+      "quaternion": [
+        -0.0474095,
+        0.077554,
+        -0.1988787,
+        0.9757997
+      ],
+      "scale": [
+        0.7543,
+        0.7543,
+        0.7543
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -166.455,
+        13.604,
+        87.711
+      ],
+      "quaternion": [
+        -0.1582578,
+        -0.0118491,
+        -0.205499,
+        0.965704
+      ],
+      "scale": [
+        0.9776,
+        0.9776,
+        0.9776
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -169.487,
+        14.121,
+        85.389
+      ],
+      "quaternion": [
+        -0.1507184,
+        0.0149123,
+        -0.1135508,
+        0.9819205
+      ],
+      "scale": [
+        0.8637,
+        0.8637,
+        0.8637
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -168.475,
+        15.256,
+        91.456
+      ],
+      "quaternion": [
+        -0.1169027,
+        0.003473,
+        -0.0731133,
+        0.9904424
+      ],
+      "scale": [
+        0.953,
+        0.953,
+        0.953
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -175.638,
+        17.001,
+        92.288
+      ],
+      "quaternion": [
+        -0.0609748,
+        -0.0869273,
+        -0.3834039,
+        0.9174569
+      ],
+      "scale": [
+        0.6645,
+        0.6645,
+        0.6645
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -168.42,
+        14.485,
+        87.938
+      ],
+      "quaternion": [
+        -0.0919229,
+        -0.1299461,
+        -0.1799579,
+        0.9707107
+      ],
+      "scale": [
+        1.0449,
+        1.0449,
+        1.0449
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -168.857,
+        14.023,
+        85.675
+      ],
+      "quaternion": [
+        -0.1487205,
+        0.0272095,
+        -0.1480477,
+        0.9773555
+      ],
+      "scale": [
+        1.0606,
+        1.0606,
+        1.0606
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -168.538,
+        14.383,
+        87.359
+      ],
+      "quaternion": [
+        -0.115473,
+        -0.0781707,
+        -0.1721666,
+        0.9751482
+      ],
+      "scale": [
+        1.1213,
+        1.1213,
+        1.1213
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_d",
+      "position": [
+        -166.698,
+        13.977,
+        116.531
+      ],
+      "quaternion": [
+        0.0449398,
+        -0.1117099,
+        -0.0590189,
+        0.9909682
+      ],
+      "scale": [
+        0.9232,
+        0.9232,
+        0.9232
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -163.722,
+        15.328,
+        106.52
+      ],
+      "quaternion": [
+        0.1206586,
+        0.1255336,
+        -0.1002359,
+        0.9796099
+      ],
+      "scale": [
+        0.8547,
+        0.8547,
+        0.8547
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -172.491,
+        15.388,
+        107.822
+      ],
+      "quaternion": [
+        0.0857071,
+        -0.0609051,
+        -0.0426272,
+        0.993543
+      ],
+      "scale": [
+        0.7137,
+        0.7137,
+        0.7137
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -165.385,
+        15.525,
+        106.617
+      ],
+      "quaternion": [
+        0.1306044,
+        0.0373423,
+        -0.0417361,
+        0.9898516
+      ],
+      "scale": [
+        1.1505,
+        1.1505,
+        1.1505
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -167.372,
+        14.75,
+        110.361
+      ],
+      "quaternion": [
+        0.0971959,
+        -0.0227149,
+        -0.0129707,
+        0.9949215
+      ],
+      "scale": [
+        1.1238,
+        1.1238,
+        1.1238
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -173.138,
+        15.861,
+        105.423
+      ],
+      "quaternion": [
+        0.0872873,
+        -0.0570298,
+        -0.0234454,
+        0.994273
+      ],
+      "scale": [
+        1.1414,
+        1.1414,
+        1.1414
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -169.423,
+        14.63,
+        111.556
+      ],
+      "quaternion": [
+        0.0716546,
+        0.0920743,
+        -0.0308589,
+        0.9926911
+      ],
+      "scale": [
+        0.7832,
+        0.7832,
+        0.7832
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -181.749,
+        25.546,
+        105.757
+      ],
+      "quaternion": [
+        -0.0857907,
+        -0.0457243,
+        -0.3100524,
+        0.9457361
+      ],
+      "scale": [
+        0.8905,
+        0.8905,
+        0.8905
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        -168.487,
+        15.72,
+        136.233
+      ],
+      "quaternion": [
+        -0.1454,
+        -0.1301322,
+        -0.1973813,
+        0.9607107
+      ],
+      "scale": [
+        0.7876,
+        0.7876,
+        0.7876
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        -176.186,
+        20.008,
+        151.232
+      ],
+      "quaternion": [
+        0.0187213,
+        -0.0808069,
+        -0.2149658,
+        0.9730927
+      ],
+      "scale": [
+        0.9227,
+        0.9227,
+        0.9227
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -169.641,
+        14.542,
+        131.314
+      ],
+      "quaternion": [
+        -0.1061149,
+        -0.0493863,
+        -0.166392,
+        0.9790885
+      ],
+      "scale": [
+        0.968,
+        0.968,
+        0.968
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -172.684,
+        15.827,
+        132.894
+      ],
+      "quaternion": [
+        -0.1928658,
+        0.0331304,
+        -0.0973143,
+        0.9758253
+      ],
+      "scale": [
+        0.9822,
+        0.9822,
+        0.9822
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -162.269,
+        12.41,
+        134.503
+      ],
+      "quaternion": [
+        -0.2080308,
+        0.0414444,
+        -0.1688184,
+        0.9625518
+      ],
+      "scale": [
+        0.8359,
+        0.8359,
+        0.8359
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -166.859,
+        16.769,
+        141.948
+      ],
+      "quaternion": [
+        -0.1036692,
+        -0.0634219,
+        -0.168948,
+        0.9781038
+      ],
+      "scale": [
+        1.1744,
+        1.1744,
+        1.1744
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -169.471,
+        15.499,
+        134.667
+      ],
+      "quaternion": [
+        -0.1771051,
+        -0.0076632,
+        -0.1688823,
+        0.9695637
+      ],
+      "scale": [
+        1.1059,
+        1.1059,
+        1.1059
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -167.673,
+        13.774,
+        131.202
+      ],
+      "quaternion": [
+        -0.1179007,
+        0.0738642,
+        -0.1757987,
+        0.9745452
+      ],
+      "scale": [
+        0.9141,
+        0.9141,
+        0.9141
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -173.981,
+        19.363,
+        144.618
+      ],
+      "quaternion": [
+        -0.0082325,
+        -0.0362745,
+        -0.1378205,
+        0.9897585
+      ],
+      "scale": [
+        1.15,
+        1.15,
+        1.15
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -168.999,
+        17.161,
+        160.952
+      ],
+      "quaternion": [
+        0.0417803,
+        0.1178167,
+        -0.1858359,
+        0.9745967
+      ],
+      "scale": [
+        1.0886,
+        1.0886,
+        1.0886
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -169.886,
+        17.268,
+        162.677
+      ],
+      "quaternion": [
+        0.0682078,
+        -0.0807449,
+        -0.1793431,
+        0.978092
+      ],
+      "scale": [
+        0.7724,
+        0.7724,
+        0.7724
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -167.941,
+        16.354,
+        164.277
+      ],
+      "quaternion": [
+        0.0521054,
+        -0.0172168,
+        -0.1710834,
+        0.9837271
+      ],
+      "scale": [
+        0.8227,
+        0.8227,
+        0.8227
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -175.315,
+        19.634,
+        153.559
+      ],
+      "quaternion": [
+        -0.0298857,
+        0.1085124,
+        -0.2029686,
+        0.972695
+      ],
+      "scale": [
+        0.7184,
+        0.7184,
+        0.7184
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -174.741,
+        17.909,
+        169.674
+      ],
+      "quaternion": [
+        0.0756039,
+        -0.0189144,
+        -0.1512779,
+        0.9854143
+      ],
+      "scale": [
+        0.7661,
+        0.7661,
+        0.7661
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -166.353,
+        16.117,
+        161.106
+      ],
+      "quaternion": [
+        0.0625647,
+        0.0629172,
+        -0.1802789,
+        0.9796053
+      ],
+      "scale": [
+        1.0186,
+        1.0186,
+        1.0186
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -172.902,
+        18.342,
+        163.706
+      ],
+      "quaternion": [
+        0.0373082,
+        0.08402,
+        -0.1967903,
+        0.9761262
+      ],
+      "scale": [
+        0.7859,
+        0.7859,
+        0.7859
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        56.181,
+        17.454,
+        160.708
+      ],
+      "quaternion": [
+        0.0285218,
+        -0.0597193,
+        0.0920976,
+        0.9935483
+      ],
+      "scale": [
+        0.8685,
+        0.8685,
+        0.8685
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        41.952,
+        15.218,
+        153.06
+      ],
+      "quaternion": [
+        0.0486763,
+        0.0068476,
+        0.1694903,
+        0.9843052
+      ],
+      "scale": [
+        1.1695,
+        1.1695,
+        1.1695
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        52.819,
+        15.125,
+        143.188
+      ],
+      "quaternion": [
+        -0.0599651,
+        0.1174578,
+        0.0141984,
+        0.9911641
+      ],
+      "scale": [
+        0.7704,
+        0.7704,
+        0.7704
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        48.939,
+        16.831,
+        155.959
+      ],
+      "quaternion": [
+        0.0662947,
+        0.0517443,
+        0.0774816,
+        0.9934406
+      ],
+      "scale": [
+        0.9607,
+        0.9607,
+        0.9607
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        53.848,
+        16.251,
+        149.972
+      ],
+      "quaternion": [
+        -0.1148597,
+        0.0062364,
+        -0.1048091,
+        0.9878175
+      ],
+      "scale": [
+        1.0613,
+        1.0613,
+        1.0613
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        53.009,
+        15.493,
+        145.665
+      ],
+      "quaternion": [
+        -0.0970563,
+        0.0431066,
+        -0.0305039,
+        0.993877
+      ],
+      "scale": [
+        1.0113,
+        1.0113,
+        1.0113
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        48.521,
+        16.563,
+        149.152
+      ],
+      "quaternion": [
+        -0.0998121,
+        0.0694355,
+        0.0403073,
+        0.9917619
+      ],
+      "scale": [
+        1.1888,
+        1.1888,
+        1.1888
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        51.909,
+        16.191,
+        148.054
+      ],
+      "quaternion": [
+        -0.1314238,
+        0.0402647,
+        -0.0607882,
+        0.9886412
+      ],
+      "scale": [
+        1.1665,
+        1.1665,
+        1.1665
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        53.227,
+        15.071,
+        142.681
+      ],
+      "quaternion": [
+        -0.0537831,
+        0.0776709,
+        0.0091126,
+        0.9954856
+      ],
+      "scale": [
+        0.6801,
+        0.6801,
+        0.6801
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_a",
+      "position": [
+        72.97,
+        17.248,
+        164.321
+      ],
+      "quaternion": [
+        -0.2030792,
+        0.0248883,
+        -0.1231292,
+        0.9710709
+      ],
+      "scale": [
+        0.8065,
+        0.8065,
+        0.8065
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        83.084,
+        14.011,
+        164.035
+      ],
+      "quaternion": [
+        -0.1770536,
+        0.0902076,
+        -0.1046952,
+        0.9744504
+      ],
+      "scale": [
+        1.0282,
+        1.0282,
+        1.0282
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        74.206,
+        16.139,
+        162.816
+      ],
+      "quaternion": [
+        -0.2003818,
+        -0.1137371,
+        -0.1898212,
+        0.9543998
+      ],
+      "scale": [
+        0.7636,
+        0.7636,
+        0.7636
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        73.23,
+        18.651,
+        168.638
+      ],
+      "quaternion": [
+        -0.1313158,
+        -0.0619115,
+        -0.1218112,
+        0.9818784
+      ],
+      "scale": [
+        0.9004,
+        0.9004,
+        0.9004
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        70.469,
+        16.535,
+        161.449
+      ],
+      "quaternion": [
+        -0.2214416,
+        -0.1172037,
+        -0.1089473,
+        0.961955
+      ],
+      "scale": [
+        0.8007,
+        0.8007,
+        0.8007
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        78.753,
+        19.696,
+        175.476
+      ],
+      "quaternion": [
+        -0.1639884,
+        -0.0787501,
+        -0.1150689,
+        0.9765579
+      ],
+      "scale": [
+        0.9033,
+        0.9033,
+        0.9033
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        74.477,
+        18.763,
+        170.245
+      ],
+      "quaternion": [
+        -0.1184232,
+        -0.0963573,
+        -0.1073062,
+        0.982434
+      ],
+      "scale": [
+        0.8491,
+        0.8491,
+        0.8491
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        74.42,
+        15.173,
+        160.989
+      ],
+      "quaternion": [
+        -0.208369,
+        -0.1250091,
+        -0.1852196,
+        0.9521811
+      ],
+      "scale": [
+        0.8734,
+        0.8734,
+        0.8734
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        7.857,
+        12.08,
+        155.448
+      ],
+      "quaternion": [
+        -0.0792946,
+        -0.0894169,
+        -0.3054154,
+        0.9446896
+      ],
+      "scale": [
+        0.9517,
+        0.9517,
+        0.9517
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -35.613,
+        7.043,
+        94.578
+      ],
+      "quaternion": [
+        -0.0638234,
+        0.0389989,
+        0.0166219,
+        0.9970604
+      ],
+      "scale": [
+        0.8931,
+        0.8931,
+        0.8931
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -37.353,
+        6.952,
+        94.506
+      ],
+      "quaternion": [
+        -0.0452694,
+        0.051233,
+        0.0366475,
+        0.9969869
+      ],
+      "scale": [
+        0.7799,
+        0.7799,
+        0.7799
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -43.801,
+        6.119,
+        93.567
+      ],
+      "quaternion": [
+        0.0192659,
+        -0.0134324,
+        0.087454,
+        0.9958917
+      ],
+      "scale": [
+        1.0322,
+        1.0322,
+        1.0322
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -31.659,
+        8.808,
+        102.93
+      ],
+      "quaternion": [
+        -0.1042825,
+        0.0565703,
+        0.0737565,
+        0.9901944
+      ],
+      "scale": [
+        0.9412,
+        0.9412,
+        0.9412
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -33.966,
+        8.478,
+        103.973
+      ],
+      "quaternion": [
+        -0.0344768,
+        0.0834578,
+        0.1439267,
+        0.9854599
+      ],
+      "scale": [
+        0.7759,
+        0.7759,
+        0.7759
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -37.02,
+        6.722,
+        91.942
+      ],
+      "quaternion": [
+        -0.0484494,
+        -0.0126971,
+        0.0063562,
+        0.9987247
+      ],
+      "scale": [
+        0.6079,
+        0.6079,
+        0.6079
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -37.846,
+        7.059,
+        96.556
+      ],
+      "quaternion": [
+        -0.0297881,
+        -0.0274574,
+        0.0668195,
+        0.9969423
+      ],
+      "scale": [
+        0.9507,
+        0.9507,
+        0.9507
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -51.351,
+        5.316,
+        84.499
+      ],
+      "quaternion": [
+        -0.006127,
+        0.0147842,
+        0.0594356,
+        0.9981039
+      ],
+      "scale": [
+        0.9563,
+        0.9563,
+        0.9563
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -47.452,
+        5.483,
+        92.461
+      ],
+      "quaternion": [
+        0.0428867,
+        -0.0456739,
+        0.1054225,
+        0.9924519
+      ],
+      "scale": [
+        0.6331,
+        0.6331,
+        0.6331
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -42.934,
+        6.296,
+        90.921
+      ],
+      "quaternion": [
+        0.0072681,
+        0.0833718,
+        0.0564815,
+        0.99489
+      ],
+      "scale": [
+        0.9439,
+        0.9439,
+        0.9439
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -48.355,
+        5.032,
+        94.252
+      ],
+      "quaternion": [
+        0.0777331,
+        -0.0493495,
+        0.1311305,
+        0.98708
+      ],
+      "scale": [
+        0.7089,
+        0.7089,
+        0.7089
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -49.121,
+        5.539,
+        88.067
+      ],
+      "quaternion": [
+        0.025472,
+        -0.0450842,
+        0.0789475,
+        0.995533
+      ],
+      "scale": [
+        1.0677,
+        1.0677,
+        1.0677
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -51.178,
+        5.188,
+        88.161
+      ],
+      "quaternion": [
+        0.048408,
+        0.0310707,
+        0.0846658,
+        0.9947477
+      ],
+      "scale": [
+        0.7192,
+        0.7192,
+        0.7192
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -48.198,
+        4.723,
+        78.848
+      ],
+      "quaternion": [
+        -0.116643,
+        0.1132449,
+        0.011059,
+        0.9866345
+      ],
+      "scale": [
+        0.9977,
+        0.9977,
+        0.9977
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -50.161,
+        4.876,
+        92.439
+      ],
+      "quaternion": [
+        0.0655866,
+        -0.1125311,
+        0.122908,
+        0.9838337
+      ],
+      "scale": [
+        0.6059,
+        0.6059,
+        0.6059
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -50.828,
+        4.375,
+        94.129
+      ],
+      "quaternion": [
+        0.0995476,
+        -0.0923805,
+        0.1456842,
+        0.9799654
+      ],
+      "scale": [
+        0.7946,
+        0.7946,
+        0.7946
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        -125.523,
+        12.06,
+        118.988
+      ],
+      "quaternion": [
+        -0.2101257,
+        0.0687568,
+        -0.0252114,
+        0.9749277
+      ],
+      "scale": [
+        0.6799,
+        0.6799,
+        0.6799
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -126.506,
+        15.693,
+        133.781
+      ],
+      "quaternion": [
+        -0.0383168,
+        -0.100446,
+        0.0137583,
+        0.9941092
+      ],
+      "scale": [
+        1.1366,
+        1.1366,
+        1.1366
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -121.864,
+        15.316,
+        132.146
+      ],
+      "quaternion": [
+        -0.0941941,
+        0.1026634,
+        -0.0027666,
+        0.9902424
+      ],
+      "scale": [
+        0.6431,
+        0.6431,
+        0.6431
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -126.266,
+        13.091,
+        121.54
+      ],
+      "quaternion": [
+        -0.1578245,
+        -0.0302686,
+        -0.0198695,
+        0.9868031
+      ],
+      "scale": [
+        0.7373,
+        0.7373,
+        0.7373
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -126.338,
+        13.014,
+        121.306
+      ],
+      "quaternion": [
+        -0.1628321,
+        0.0501427,
+        -0.0067049,
+        0.985356
+      ],
+      "scale": [
+        1.1425,
+        1.1425,
+        1.1425
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -123.138,
+        14.715,
+        128.188
+      ],
+      "quaternion": [
+        -0.0859867,
+        -0.0423308,
+        -0.0481685,
+        0.9942304
+      ],
+      "scale": [
+        0.6708,
+        0.6708,
+        0.6708
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -119.924,
+        14.23,
+        127.747
+      ],
+      "quaternion": [
+        -0.1498503,
+        0.030066,
+        -0.0839037,
+        0.9846832
+      ],
+      "scale": [
+        1.0068,
+        1.0068,
+        1.0068
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        154.538,
+        5.095,
+        1.694
+      ],
+      "quaternion": [
+        0.0266388,
+        -0.0110928,
+        0.0613843,
+        0.997697
+      ],
+      "scale": [
+        1.1567,
+        1.1567,
+        1.1567
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        155.793,
+        4.947,
+        9.856
+      ],
+      "quaternion": [
+        0.032531,
+        -0.0410534,
+        0.1204514,
+        0.9913364
+      ],
+      "scale": [
+        0.8512,
+        0.8512,
+        0.8512
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        157.984,
+        5.747,
+        15.759
+      ],
+      "quaternion": [
+        0.0432907,
+        0.0783589,
+        0.1578838,
+        0.9833913
+      ],
+      "scale": [
+        0.8232,
+        0.8232,
+        0.8232
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        157.7,
+        5.667,
+        15.551
+      ],
+      "quaternion": [
+        0.0117788,
+        -0.078397,
+        0.1594366,
+        0.9840199
+      ],
+      "scale": [
+        1.0723,
+        1.0723,
+        1.0723
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        158.946,
+        5.806,
+        18.711
+      ],
+      "quaternion": [
+        0.0319133,
+        0.052236,
+        0.1351664,
+        0.9889302
+      ],
+      "scale": [
+        0.7158,
+        0.7158,
+        0.7158
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        157.137,
+        5.363,
+        7.434
+      ],
+      "quaternion": [
+        -0.0228197,
+        -0.0734291,
+        0.0860338,
+        0.9933205
+      ],
+      "scale": [
+        1.1138,
+        1.1138,
+        1.1138
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        155.945,
+        5.174,
+        3.966
+      ],
+      "quaternion": [
+        0.0076194,
+        -0.0828554,
+        0.0845951,
+        0.9929353
+      ],
+      "scale": [
+        1.1474,
+        1.1474,
+        1.1474
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        156.466,
+        5.242,
+        6.683
+      ],
+      "quaternion": [
+        -0.0070432,
+        -0.0657143,
+        0.0821819,
+        0.9944235
+      ],
+      "scale": [
+        1.0328,
+        1.0328,
+        1.0328
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        157.819,
+        5.723,
+        14.203
+      ],
+      "quaternion": [
+        -0.0342058,
+        -0.1003765,
+        0.1622975,
+        0.981027
+      ],
+      "scale": [
+        0.9686,
+        0.9686,
+        0.9686
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        126.485,
+        1.119,
+        -6.402
+      ],
+      "quaternion": [
+        0.0454411,
+        0.1143208,
+        0.0717067,
+        0.9898101
+      ],
+      "scale": [
+        0.6961,
+        0.6961,
+        0.6961
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_a",
+      "position": [
+        130.469,
+        2.066,
+        -9.742
+      ],
+      "quaternion": [
+        0.0572426,
+        0.0814786,
+        0.095481,
+        0.9904382
+      ],
+      "scale": [
+        0.7916,
+        0.7916,
+        0.7916
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        126.847,
+        1.58,
+        -11.441
+      ],
+      "quaternion": [
+        0.0332152,
+        0.0452169,
+        0.0850503,
+        0.9947958
+      ],
+      "scale": [
+        0.9873,
+        0.9873,
+        0.9873
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        134.649,
+        2.687,
+        -17.857
+      ],
+      "quaternion": [
+        0.0510222,
+        -0.0378776,
+        0.0321627,
+        0.9974606
+      ],
+      "scale": [
+        0.8004,
+        0.8004,
+        0.8004
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        129.633,
+        1.384,
+        -1.34
+      ],
+      "quaternion": [
+        0.0567539,
+        0.0825364,
+        0.0690413,
+        0.9925724
+      ],
+      "scale": [
+        0.844,
+        0.844,
+        0.844
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        134.08,
+        2.57,
+        -7.812
+      ],
+      "quaternion": [
+        -0.0006017,
+        0.0148073,
+        0.0575736,
+        0.9982313
+      ],
+      "scale": [
+        1.0151,
+        1.0151,
+        1.0151
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        124.921,
+        1.109,
+        -8.345
+      ],
+      "quaternion": [
+        0.06628,
+        0.0691041,
+        0.0603309,
+        0.9935753
+      ],
+      "scale": [
+        1.0319,
+        1.0319,
+        1.0319
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        122.743,
+        1.328,
+        -12.006
+      ],
+      "quaternion": [
+        0.0411494,
+        -0.0335873,
+        0.0195224,
+        0.9983975
+      ],
+      "scale": [
+        0.7397,
+        0.7397,
+        0.7397
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        133.164,
+        2.284,
+        -15.374
+      ],
+      "quaternion": [
+        0.033534,
+        0.0748702,
+        0.0511707,
+        0.9953148
+      ],
+      "scale": [
+        0.6374,
+        0.6374,
+        0.6374
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        100.042,
+        1.803,
+        30.652
+      ],
+      "quaternion": [
+        -0.0027818,
+        -0.0868111,
+        -0.0002424,
+        0.9962209
+      ],
+      "scale": [
+        0.8335,
+        0.8335,
+        0.8335
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        103.02,
+        1.788,
+        27.613
+      ],
+      "quaternion": [
+        -0.0027877,
+        0.0577602,
+        0.0001613,
+        0.9983266
+      ],
+      "scale": [
+        1.127,
+        1.127,
+        1.127
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        109.189,
+        1.813,
+        32.549
+      ],
+      "quaternion": [
+        -0.0027006,
+        0.0037077,
+        1e-05,
+        0.9999895
+      ],
+      "scale": [
+        0.6541,
+        0.6541,
+        0.6541
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        98.407,
+        1.778,
+        25.563
+      ],
+      "quaternion": [
+        -0.0020825,
+        -0.0317442,
+        -0.001541,
+        0.9994927
+      ],
+      "scale": [
+        1.0587,
+        1.0587,
+        1.0587
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        104.068,
+        1.769,
+        23.754
+      ],
+      "quaternion": [
+        -0.0023172,
+        -0.0388752,
+        -9.02e-05,
+        0.9992414
+      ],
+      "scale": [
+        1.132,
+        1.132,
+        1.132
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        101.6,
+        1.819,
+        33.749
+      ],
+      "quaternion": [
+        -0.0027883,
+        -0.0535206,
+        -0.0001494,
+        0.9985628
+      ],
+      "scale": [
+        0.6979,
+        0.6979,
+        0.6979
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        107.62,
+        1.806,
+        31.151
+      ],
+      "quaternion": [
+        -0.0025089,
+        -0.0464207,
+        -0.0001166,
+        0.9989188
+      ],
+      "scale": [
+        0.947,
+        0.947,
+        0.947
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_a",
+      "position": [
+        94.156,
+        1.288,
+        -50.673
+      ],
+      "quaternion": [
+        0.0009341,
+        0.0450246,
+        0.0300129,
+        0.9985345
+      ],
+      "scale": [
+        0.965,
+        0.965,
+        0.965
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        86.059,
+        0.721,
+        -52.296
+      ],
+      "quaternion": [
+        0.0060823,
+        0.0410162,
+        0.0227964,
+        0.9988799
+      ],
+      "scale": [
+        0.6237,
+        0.6237,
+        0.6237
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        93.127,
+        1.233,
+        -66.852
+      ],
+      "quaternion": [
+        0.005115,
+        -0.0975025,
+        0.018576,
+        0.9950488
+      ],
+      "scale": [
+        1.177,
+        1.177,
+        1.177
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        88.051,
+        0.814,
+        -49.381
+      ],
+      "quaternion": [
+        0.0106209,
+        0.1143409,
+        0.0352367,
+        0.9927596
+      ],
+      "scale": [
+        0.7722,
+        0.7722,
+        0.7722
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        93.392,
+        1.237,
+        -54.827
+      ],
+      "quaternion": [
+        0.0010899,
+        0.0098301,
+        0.0353713,
+        0.9993253
+      ],
+      "scale": [
+        0.8702,
+        0.8702,
+        0.8702
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        92.427,
+        1.161,
+        -54.921
+      ],
+      "quaternion": [
+        -0.0031563,
+        -0.0884147,
+        0.0428458,
+        0.9951568
+      ],
+      "scale": [
+        0.9428,
+        0.9428,
+        0.9428
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        83.658,
+        0.759,
+        -59.274
+      ],
+      "quaternion": [
+        0.0140772,
+        0.0772871,
+        0.0102325,
+        0.996857
+      ],
+      "scale": [
+        1.157,
+        1.157,
+        1.157
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -136.065,
+        5.808,
+        -81.717
+      ],
+      "quaternion": [
+        0.1304434,
+        -0.0821615,
+        0.0711042,
+        0.9854837
+      ],
+      "scale": [
+        0.6586,
+        0.6586,
+        0.6586
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        -136.504,
+        6.966,
+        -90.862
+      ],
+      "quaternion": [
+        0.0122457,
+        0.0797956,
+        0.0147578,
+        0.9966268
+      ],
+      "scale": [
+        0.9684,
+        0.9684,
+        0.9684
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -132.118,
+        6.926,
+        -86.115
+      ],
+      "quaternion": [
+        0.0329012,
+        -0.0620539,
+        0.0195292,
+        0.9973392
+      ],
+      "scale": [
+        0.6989,
+        0.6989,
+        0.6989
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -138.64,
+        6.297,
+        -85.146
+      ],
+      "quaternion": [
+        0.0843312,
+        -0.0111624,
+        0.0575487,
+        0.9947119
+      ],
+      "scale": [
+        0.8328,
+        0.8328,
+        0.8328
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -142.827,
+        6.555,
+        -92.226
+      ],
+      "quaternion": [
+        0.0134209,
+        -0.1134953,
+        0.0584303,
+        0.9917281
+      ],
+      "scale": [
+        1.1283,
+        1.1283,
+        1.1283
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -143.055,
+        5.838,
+        -85.867
+      ],
+      "quaternion": [
+        0.0890399,
+        0.0339319,
+        0.0679845,
+        0.9931257
+      ],
+      "scale": [
+        1.0882,
+        1.0882,
+        1.0882
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -139.767,
+        6.892,
+        -94.87
+      ],
+      "quaternion": [
+        0.0053506,
+        -0.0150686,
+        0.0318099,
+        0.999366
+      ],
+      "scale": [
+        0.8355,
+        0.8355,
+        0.8355
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_c",
+      "position": [
+        23.128,
+        17.987,
+        -247.543
+      ],
+      "quaternion": [
+        0.0068502,
+        0.017924,
+        -0.0078657,
+        0.9997849
+      ],
+      "scale": [
+        0.6053,
+        0.6053,
+        0.6053
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_a",
+      "position": [
+        20.623,
+        18.0,
+        -253.282
+      ],
+      "quaternion": [
+        0.0,
+        -0.0744356,
+        0.0,
+        0.9972258
+      ],
+      "scale": [
+        1.1335,
+        1.1335,
+        1.1335
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        25.723,
+        17.977,
+        -250.303
+      ],
+      "quaternion": [
+        0.0062743,
+        -0.1132559,
+        -0.007046,
+        0.993521
+      ],
+      "scale": [
+        0.676,
+        0.676,
+        0.676
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        17.454,
+        18.094,
+        -239.872
+      ],
+      "quaternion": [
+        0.0133019,
+        0.0617014,
+        -0.0727548,
+        0.9953506
+      ],
+      "scale": [
+        0.6458,
+        0.6458,
+        0.6458
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        31.835,
+        16.802,
+        -239.845
+      ],
+      "quaternion": [
+        0.0995798,
+        -0.0329758,
+        -0.065273,
+        0.9923386
+      ],
+      "scale": [
+        0.6449,
+        0.6449,
+        0.6449
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        24.032,
+        16.91,
+        -236.847
+      ],
+      "quaternion": [
+        0.0902637,
+        0.032885,
+        -0.0533739,
+        0.9939428
+      ],
+      "scale": [
+        1.111,
+        1.111,
+        1.111
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        21.641,
+        18.003,
+        -248.419
+      ],
+      "quaternion": [
+        -0.0004992,
+        -0.0138444,
+        -0.0013508,
+        0.9999031
+      ],
+      "scale": [
+        0.6191,
+        0.6191,
+        0.6191
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        25.505,
+        17.988,
+        -251.225
+      ],
+      "quaternion": [
+        0.0031964,
+        0.0991523,
+        -0.0055194,
+        0.9950518
+      ],
+      "scale": [
+        1.0077,
+        1.0077,
+        1.0077
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        25.297,
+        17.673,
+        -243.026
+      ],
+      "quaternion": [
+        0.0449293,
+        -0.085639,
+        -0.0151139,
+        0.9951979
+      ],
+      "scale": [
+        1.02,
+        1.02,
+        1.02
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        15.687,
+        18.349,
+        -240.188
+      ],
+      "quaternion": [
+        -0.0008225,
+        -0.0890552,
+        -0.067319,
+        0.9937488
+      ],
+      "scale": [
+        1.1774,
+        1.1774,
+        1.1774
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_d",
+      "position": [
+        73.307,
+        17.804,
+        -231.801
+      ],
+      "quaternion": [
+        0.038496,
+        0.0962227,
+        0.0124567,
+        0.9945371
+      ],
+      "scale": [
+        0.757,
+        0.757,
+        0.757
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_e",
+      "position": [
+        70.736,
+        16.676,
+        -222.306
+      ],
+      "quaternion": [
+        0.0668424,
+        0.0901768,
+        0.0228298,
+        0.9934179
+      ],
+      "scale": [
+        0.9232,
+        0.9232,
+        0.9232
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        76.93,
+        17.989,
+        -235.061
+      ],
+      "quaternion": [
+        0.0056781,
+        0.0380996,
+        0.0023497,
+        0.9992551
+      ],
+      "scale": [
+        1.1979,
+        1.1979,
+        1.1979
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        68.986,
+        17.926,
+        -235.444
+      ],
+      "quaternion": [
+        0.0255613,
+        -0.0016089,
+        0.0115622,
+        0.9996051
+      ],
+      "scale": [
+        0.9321,
+        0.9321,
+        0.9321
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        77.891,
+        17.178,
+        -221.418
+      ],
+      "quaternion": [
+        0.043395,
+        0.0672664,
+        0.0730383,
+        0.9941114
+      ],
+      "scale": [
+        0.9517,
+        0.9517,
+        0.9517
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        75.146,
+        18.0,
+        -241.005
+      ],
+      "quaternion": [
+        0.0,
+        -0.0699998,
+        0.0,
+        0.997547
+      ],
+      "scale": [
+        1.0585,
+        1.0585,
+        1.0585
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        67.355,
+        17.937,
+        -236.577
+      ],
+      "quaternion": [
+        0.0235489,
+        0.1054546,
+        0.0116788,
+        0.9940767
+      ],
+      "scale": [
+        0.7556,
+        0.7556,
+        0.7556
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -90.933,
+        -0.302,
+        32.859
+      ],
+      "quaternion": [
+        -0.0177044,
+        0.0851737,
+        -0.0104634,
+        0.9961539
+      ],
+      "scale": [
+        0.7423,
+        0.7423,
+        0.7423
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -95.578,
+        0.089,
+        37.5
+      ],
+      "quaternion": [
+        -0.0302347,
+        0.0145888,
+        -0.0227813,
+        0.9991767
+      ],
+      "scale": [
+        0.9496,
+        0.9496,
+        0.9496
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -95.824,
+        0.191,
+        38.939
+      ],
+      "quaternion": [
+        -0.0355959,
+        0.1081541,
+        -0.0218288,
+        0.9932568
+      ],
+      "scale": [
+        0.8135,
+        0.8135,
+        0.8135
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -92.505,
+        -0.207,
+        34.269
+      ],
+      "quaternion": [
+        -0.0185097,
+        -0.1160844,
+        -0.0185926,
+        0.9928928
+      ],
+      "scale": [
+        0.6703,
+        0.6703,
+        0.6703
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -86.837,
+        -0.365,
+        33.441
+      ],
+      "quaternion": [
+        -0.0133175,
+        -0.1126514,
+        -0.012004,
+        0.9934728
+      ],
+      "scale": [
+        1.1292,
+        1.1292,
+        1.1292
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -91.283,
+        0.044,
+        40.08
+      ],
+      "quaternion": [
+        -0.0299442,
+        -0.034439,
+        -0.0243489,
+        0.9986613
+      ],
+      "scale": [
+        1.0674,
+        1.0674,
+        1.0674
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -91.629,
+        -0.231,
+        34.345
+      ],
+      "quaternion": [
+        -0.0194674,
+        0.0474658,
+        -0.0141374,
+        0.9985831
+      ],
+      "scale": [
+        1.0384,
+        1.0384,
+        1.0384
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        140.645,
+        12.263,
+        147.548
+      ],
+      "quaternion": [
+        -0.1807604,
+        -0.0017451,
+        0.0065756,
+        0.9835036
+      ],
+      "scale": [
+        1.0606,
+        1.0606,
+        1.0606
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        147.223,
+        12.029,
+        144.186
+      ],
+      "quaternion": [
+        -0.0999351,
+        0.0804655,
+        0.1112901,
+        0.9854708
+      ],
+      "scale": [
+        0.7017,
+        0.7017,
+        0.7017
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        144.974,
+        10.637,
+        139.664
+      ],
+      "quaternion": [
+        -0.0983644,
+        0.0536506,
+        0.1506625,
+        0.9822153
+      ],
+      "scale": [
+        0.8755,
+        0.8755,
+        0.8755
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        150.435,
+        12.9,
+        144.821
+      ],
+      "quaternion": [
+        -0.0987312,
+        -0.0869897,
+        0.1183657,
+        0.9842126
+      ],
+      "scale": [
+        1.1382,
+        1.1382,
+        1.1382
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        148.972,
+        11.85,
+        140.967
+      ],
+      "quaternion": [
+        -0.1023437,
+        -0.1050683,
+        0.0836282,
+        0.9856433
+      ],
+      "scale": [
+        0.6362,
+        0.6362,
+        0.6362
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        138.45,
+        13.813,
+        151.434
+      ],
+      "quaternion": [
+        -0.1773628,
+        -0.0409992,
+        -0.0462819,
+        0.9822013
+      ],
+      "scale": [
+        1.1383,
+        1.1383,
+        1.1383
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        149.83,
+        13.027,
+        146.341
+      ],
+      "quaternion": [
+        -0.0831644,
+        0.125065,
+        0.1229834,
+        0.9809778
+      ],
+      "scale": [
+        1.1823,
+        1.1823,
+        1.1823
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        147.822,
+        11.58,
+        140.737
+      ],
+      "quaternion": [
+        -0.0969422,
+        -0.046483,
+        0.0989185,
+        0.9892708
+      ],
+      "scale": [
+        0.8557,
+        0.8557,
+        0.8557
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        152.186,
+        12.934,
+        142.782
+      ],
+      "quaternion": [
+        -0.0790323,
+        0.0121049,
+        0.1214533,
+        0.9893718
+      ],
+      "scale": [
+        0.6623,
+        0.6623,
+        0.6623
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        147.998,
+        10.639,
+        136.913
+      ],
+      "quaternion": [
+        -0.1522442,
+        -0.0563948,
+        0.0756398,
+        0.9838292
+      ],
+      "scale": [
+        1.1495,
+        1.1495,
+        1.1495
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        148.547,
+        11.315,
+        139.048
+      ],
+      "quaternion": [
+        -0.1418065,
+        -0.0946887,
+        0.0621329,
+        0.9833944
+      ],
+      "scale": [
+        0.8904,
+        0.8904,
+        0.8904
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_d",
+      "position": [
+        147.462,
+        8.934,
+        -137.318
+      ],
+      "quaternion": [
+        0.0561615,
+        -0.0871029,
+        -0.0183224,
+        0.9944462
+      ],
+      "scale": [
+        1.0675,
+        1.0675,
+        1.0675
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        161.548,
+        8.026,
+        -135.773
+      ],
+      "quaternion": [
+        -0.0027098,
+        0.0953591,
+        -0.0035303,
+        0.995433
+      ],
+      "scale": [
+        0.6681,
+        0.6681,
+        0.6681
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        153.182,
+        7.759,
+        -127.218
+      ],
+      "quaternion": [
+        0.0555581,
+        -0.0945611,
+        -0.0130335,
+        0.9938821
+      ],
+      "scale": [
+        1.1785,
+        1.1785,
+        1.1785
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        153.172,
+        8.066,
+        -132.896
+      ],
+      "quaternion": [
+        0.0558473,
+        0.0645663,
+        -0.0173235,
+        0.9961989
+      ],
+      "scale": [
+        0.7274,
+        0.7274,
+        0.7274
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        152.06,
+        7.958,
+        -131.501
+      ],
+      "quaternion": [
+        0.0314309,
+        -0.026295,
+        -0.0127603,
+        0.9990785
+      ],
+      "scale": [
+        0.7291,
+        0.7291,
+        0.7291
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        153.405,
+        8.211,
+        -133.984
+      ],
+      "quaternion": [
+        0.0743956,
+        0.0600439,
+        -0.0256313,
+        0.9950895
+      ],
+      "scale": [
+        0.6673,
+        0.6673,
+        0.6673
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        151.229,
+        8.768,
+        -138.392
+      ],
+      "quaternion": [
+        0.0657449,
+        -0.1081237,
+        -0.0056188,
+        0.9919452
+      ],
+      "scale": [
+        0.8488,
+        0.8488,
+        0.8488
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        151.529,
+        7.733,
+        -126.34
+      ],
+      "quaternion": [
+        0.0330983,
+        -0.0704411,
+        -0.0137635,
+        0.9968717
+      ],
+      "scale": [
+        0.9497,
+        0.9497,
+        0.9497
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_b",
+      "position": [
+        -104.023,
+        14.199,
+        173.153
+      ],
+      "quaternion": [
+        -0.1262366,
+        -0.0434437,
+        0.0734079,
+        0.988326
+      ],
+      "scale": [
+        1.157,
+        1.157,
+        1.157
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_c",
+      "position": [
+        -109.752,
+        12.783,
+        172.066
+      ],
+      "quaternion": [
+        -0.1043675,
+        -0.015133,
+        0.0860226,
+        0.990696
+      ],
+      "scale": [
+        0.6647,
+        0.6647,
+        0.6647
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -111.232,
+        11.13,
+        165.587
+      ],
+      "quaternion": [
+        -0.1091813,
+        0.0428999,
+        0.0774846,
+        0.9900683
+      ],
+      "scale": [
+        1.1019,
+        1.1019,
+        1.1019
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -107.719,
+        11.121,
+        163.769
+      ],
+      "quaternion": [
+        -0.0840286,
+        -0.0085107,
+        0.032389,
+        0.9959005
+      ],
+      "scale": [
+        0.8106,
+        0.8106,
+        0.8106
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -102.324,
+        11.483,
+        164.44
+      ],
+      "quaternion": [
+        -0.1835404,
+        -0.0347362,
+        0.0120607,
+        0.9823242
+      ],
+      "scale": [
+        0.7938,
+        0.7938,
+        0.7938
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_a",
+      "position": [
+        -104.211,
+        14.887,
+        177.051
+      ],
+      "quaternion": [
+        -0.0410314,
+        0.0884788,
+        0.0849825,
+        0.9915977
+      ],
+      "scale": [
+        0.6797,
+        0.6797,
+        0.6797
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -106.079,
+        11.117,
+        163.402
+      ],
+      "quaternion": [
+        -0.1048607,
+        0.0721534,
+        0.022653,
+        0.9916073
+      ],
+      "scale": [
+        0.8528,
+        0.8528,
+        0.8528
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_b",
+      "position": [
+        -110.541,
+        12.265,
+        170.385
+      ],
+      "quaternion": [
+        -0.1130652,
+        0.0201893,
+        0.0770604,
+        0.990389
+      ],
+      "scale": [
+        0.7316,
+        0.7316,
+        0.7316
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -108.554,
+        12.291,
+        169.064
+      ],
+      "quaternion": [
+        -0.1263637,
+        0.0002427,
+        0.0700453,
+        0.9895079
+      ],
+      "scale": [
+        1.1133,
+        1.1133,
+        1.1133
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -113.146,
+        10.693,
+        164.881
+      ],
+      "quaternion": [
+        -0.074608,
+        -0.0184034,
+        0.062584,
+        0.995077
+      ],
+      "scale": [
+        1.0638,
+        1.0638,
+        1.0638
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "boulder_a",
+      "position": [
+        -59.495,
+        22.32,
+        204.538
+      ],
+      "quaternion": [
+        -0.1687522,
+        -0.0523931,
+        -0.1040367,
+        0.9787513
+      ],
+      "scale": [
+        0.8477,
+        0.8477,
+        0.8477
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "slab_b",
+      "position": [
+        -54.382,
+        15.551,
+        194.613
+      ],
+      "quaternion": [
+        -0.2964682,
+        0.0990261,
+        0.0070577,
+        0.9498687
+      ],
+      "scale": [
+        1.1897,
+        1.1897,
+        1.1897
+      ],
+      "collide": true
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "scree_patch",
+      "position": [
+        -57.57,
+        14.622,
+        192.596
+      ],
+      "quaternion": [
+        -0.2445249,
+        -0.1036461,
+        -0.087435,
+        0.9601147
+      ],
+      "scale": [
+        0.7103,
+        0.7103,
+        0.7103
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_c",
+      "position": [
+        -67.04,
+        21.404,
+        200.247
+      ],
+      "quaternion": [
+        -0.2642694,
+        -0.1286058,
+        -0.0904362,
+        0.951548
+      ],
+      "scale": [
+        1.0034,
+        1.0034,
+        1.0034
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -66.64,
+        15.946,
+        191.952
+      ],
+      "quaternion": [
+        -0.2450463,
+        -0.0478153,
+        -0.0954176,
+        0.9636189
+      ],
+      "scale": [
+        0.756,
+        0.756,
+        0.756
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -56.518,
+        16.941,
+        196.16
+      ],
+      "quaternion": [
+        -0.3333577,
+        -0.0326417,
+        -0.06406,
+        0.940055
+      ],
+      "scale": [
+        0.7061,
+        0.7061,
+        0.7061
+      ],
+      "collide": false
+    },
+    {
+      "asset": "/assets/nature/rocks.tmsh.gz",
+      "part": "rock_small_d",
+      "position": [
+        -63.306,
+        21.894,
+        202.151
+      ],
+      "quaternion": [
+        -0.2438195,
+        0.0273986,
+        -0.0563196,
+        0.9677962
+      ],
+      "scale": [
+        0.9635,
+        0.9635,
+        0.9635
+      ],
+      "collide": false
+    }
+  ],
+  "circuit": [
+    [
+      -70,
+      -120
+    ],
+    [
+      0,
+      -135
+    ],
+    [
+      70,
+      -110
+    ],
+    [
+      72,
+      -20
+    ],
+    [
+      62,
+      60
+    ],
+    [
+      -10,
+      88
+    ],
+    [
+      -85,
+      72
+    ],
+    [
+      -128,
+      10
+    ],
+    [
+      -100,
+      -60
+    ]
+  ],
+  "birds": [
+    [
+      92.0,
+      31.401,
+      60.0
+    ],
+    [
+      92.0,
+      31.122,
+      45.0
+    ],
+    [
+      92.0,
+      29.458,
+      15.0
+    ],
+    [
+      92.0,
+      29.366,
+      0.0
+    ],
+    [
+      92.0,
+      29.108,
+      -30.0
+    ],
+    [
+      92.0,
+      29.106,
+      -45.0
+    ],
+    [
+      92.0,
+      29.461,
+      -75.0
+    ],
+    [
+      122.0,
+      31.744,
+      60.0
+    ],
+    [
+      122.0,
+      31.812,
+      45.0
+    ],
+    [
+      122.0,
+      30.671,
+      30.0
+    ],
+    [
+      122.0,
+      29.634,
+      15.0
+    ],
+    [
+      122.0,
+      29.64,
+      -30.0
+    ],
+    [
+      122.0,
+      29.88,
+      -45.0
+    ],
+    [
+      122.0,
+      30.563,
+      -60.0
+    ],
+    [
+      122.0,
+      30.64,
+      -75.0
+    ],
+    [
+      -125.0,
+      58.999,
+      -98.0
+    ],
+    [
+      15.0,
+      88.0,
+      -262.0
+    ],
+    [
+      75.0,
+      88.0,
+      -250.0
+    ]
+  ],
+  "trees": [
+    [
+      40.007,
+      24.992,
+      206.261
+    ],
+    [
+      41.632,
+      27.124,
+      219.96
+    ],
+    [
+      17.201,
+      26.001,
+      212.337
+    ],
+    [
+      24.995,
+      26.001,
+      216.626
+    ],
+    [
+      35.622,
+      25.61,
+      205.999
+    ],
+    [
+      33.367,
+      26.744,
+      222.955
+    ],
+    [
+      -46.468,
+      26.624,
+      231.32
+    ],
+    [
+      -46.884,
+      23.956,
+      213.375
+    ],
+    [
+      -43.37,
+      25.371,
+      221.551
+    ],
+    [
+      -49.451,
+      24.605,
+      220.014
+    ],
+    [
+      -35.344,
+      26.986,
+      228.291
+    ],
+    [
+      -87.177,
+      7.371,
+      149.672
+    ],
+    [
+      -92.283,
+      7.582,
+      150.435
+    ],
+    [
+      -82.277,
+      7.089,
+      144.521
+    ],
+    [
+      -102.001,
+      9.178,
+      148.181
+    ],
+    [
+      -106.663,
+      10.8,
+      144.028
+    ],
+    [
+      -91.564,
+      6.273,
+      140.664
+    ],
+    [
+      -96.834,
+      7.572,
+      142.547
+    ],
+    [
+      105.461,
+      4.901,
+      95.334
+    ],
+    [
+      121.459,
+      5.55,
+      101.288
+    ],
+    [
+      128.79,
+      8.471,
+      110.052
+    ],
+    [
+      108.626,
+      6.285,
+      106.405
+    ],
+    [
+      119.258,
+      6.147,
+      105.202
+    ],
+    [
+      -138.241,
+      0.264,
+      -57.161
+    ],
+    [
+      -147.554,
+      1.227,
+      -62.512
+    ],
+    [
+      -144.509,
+      0.882,
+      -52.33
+    ],
+    [
+      -140.057,
+      0.132,
+      -61.405
+    ],
+    [
+      -143.884,
+      0.501,
+      -66.079
+    ],
+    [
+      -151.608,
+      3.076,
+      -67.397
+    ],
+    [
+      153.288,
+      7.836,
+      -100.113
+    ],
+    [
+      132.591,
+      5.44,
+      -86.145
+    ],
+    [
+      146.502,
+      6.897,
+      -97.282
+    ],
+    [
+      154.2,
+      8.238,
+      -92.619
+    ],
+    [
+      145.667,
+      6.509,
+      -83.538
+    ],
+    [
+      166.367,
+      8.566,
+      -89.99
+    ],
+    [
+      141.706,
+      6.15,
+      -93.609
+    ],
+    [
+      81.42,
+      10.073,
+      -165.628
+    ],
+    [
+      79.024,
+      9.454,
+      -159.988
+    ],
+    [
+      102.227,
+      11.653,
+      -164.395
+    ],
+    [
+      95.456,
+      11.188,
+      -175.022
+    ],
+    [
+      95.722,
+      10.238,
+      -153.877
+    ],
+    [
+      86.099,
+      10.235,
+      -164.637
+    ],
+    [
+      -51.785,
+      11.986,
+      -176.629
+    ],
+    [
+      -62.893,
+      13.833,
+      -180.075
+    ],
+    [
+      -61.969,
+      19.072,
+      -189.124
+    ],
+    [
+      -56.692,
+      15.187,
+      -183.593
+    ],
+    [
+      55.0,
+      2.429,
+      70.0
+    ],
+    [
+      -85.0,
+      5.715,
+      85.0
+    ],
+    [
+      -117.0,
+      -0.432,
+      -42.0
+    ],
+    [
+      79.0,
+      1.169,
+      -69.0
+    ]
+  ],
+  "obstacles": [
+    {
+      "x": 18.0,
+      "z": 232.0,
+      "r": 9
+    },
+    {
+      "x": 19.0,
+      "z": 244.0,
+      "r": 1
+    },
+    {
+      "x": -178.0,
+      "z": 20.0,
+      "r": 9
+    },
+    {
+      "x": -158.0,
+      "z": 27.0,
+      "r": 1
+    },
+    {
+      "x": -85.0,
+      "z": 5.0,
+      "r": 9
+    },
+    {
+      "x": -69.0,
+      "z": 14.0,
+      "r": 1
+    },
+    {
+      "x": -145.0,
+      "z": -171.0,
+      "r": 1
+    },
+    {
+      "x": 151.0,
+      "z": -156.0,
+      "r": 1
+    },
+    {
+      "x": -13.0,
+      "z": -21.0,
+      "r": 3
+    },
+    {
+      "x": -6.0,
+      "z": -15.0,
+      "r": 1
+    },
+    {
+      "x": -2.0,
+      "z": -20.0,
+      "r": 1.2
+    },
+    {
+      "x": -3.872,
+      "z": -14.858,
+      "r": 1.2
+    },
+    {
+      "x": -14.0,
+      "z": -13.072,
+      "r": 1.2
+    },
+    {
+      "x": -17.518,
+      "z": -17.264,
+      "r": 1.2
+    },
+    {
+      "x": -17.518,
+      "z": -22.736,
+      "r": 1.2
+    },
+    {
+      "x": -14.0,
+      "z": -26.928,
+      "r": 1.2
+    },
+    {
+      "x": -3.872,
+      "z": -25.142,
+      "r": 1.2
+    },
+    {
+      "x": 92.0,
+      "z": 60.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": 45.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": 30.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": 15.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": 0.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": -15.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": -30.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": -45.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": -60.0,
+      "r": 3
+    },
+    {
+      "x": 92.0,
+      "z": -75.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": 60.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": 45.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": 30.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": 15.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": 0.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": -15.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": -30.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": -45.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": -60.0,
+      "r": 3
+    },
+    {
+      "x": 122.0,
+      "z": -75.0,
+      "r": 3
+    },
+    {
+      "x": -125.0,
+      "z": -98.0,
+      "r": 11
+    },
+    {
+      "x": -142.0,
+      "z": -88.0,
+      "r": 4
+    },
+    {
+      "x": -132.0,
+      "z": -78.0,
+      "r": 4
+    },
+    {
+      "x": -146.0,
+      "z": -106.0,
+      "r": 4
+    },
+    {
+      "x": 15.0,
+      "z": -262.0,
+      "r": 12
+    },
+    {
+      "x": 75.0,
+      "z": -250.0,
+      "r": 12
+    },
+    {
+      "x": 28.0,
+      "z": -247.0,
+      "r": 4
+    },
+    {
+      "x": 23.0,
+      "z": -239.0,
+      "r": 4
+    },
+    {
+      "x": 62.0,
+      "z": -246.0,
+      "r": 4
+    },
+    {
+      "x": 74.0,
+      "z": -229.0,
+      "r": 4
+    },
+    {
+      "x": -144.0,
+      "z": 125.0,
+      "r": 4
+    },
+    {
+      "x": -158.0,
+      "z": 111.0,
+      "r": 4
+    },
+    {
+      "x": -133.0,
+      "z": 137.0,
+      "r": 4
+    },
+    {
+      "x": -126.0,
+      "z": 142.0,
+      "r": 4
+    },
+    {
+      "x": -37.0,
+      "z": 217.0,
+      "r": 4
+    },
+    {
+      "x": -22.0,
+      "z": 216.0,
+      "r": 4
+    },
+    {
+      "x": -44.0,
+      "z": 220.0,
+      "r": 4
+    },
+    {
+      "x": -51.0,
+      "z": 218.0,
+      "r": 4
+    },
+    {
+      "x": 69.0,
+      "z": 225.0,
+      "r": 4
+    },
+    {
+      "x": 40.007,
+      "z": 206.261,
+      "r": 1
+    },
+    {
+      "x": 41.632,
+      "z": 219.96,
+      "r": 1
+    },
+    {
+      "x": 17.201,
+      "z": 212.337,
+      "r": 1
+    },
+    {
+      "x": 24.995,
+      "z": 216.626,
+      "r": 1
+    },
+    {
+      "x": 35.622,
+      "z": 205.999,
+      "r": 1
+    },
+    {
+      "x": 33.367,
+      "z": 222.955,
+      "r": 1
+    },
+    {
+      "x": -46.468,
+      "z": 231.32,
+      "r": 1
+    },
+    {
+      "x": -46.884,
+      "z": 213.375,
+      "r": 1
+    },
+    {
+      "x": -43.37,
+      "z": 221.551,
+      "r": 1
+    },
+    {
+      "x": -49.451,
+      "z": 220.014,
+      "r": 1
+    },
+    {
+      "x": -35.344,
+      "z": 228.291,
+      "r": 1
+    },
+    {
+      "x": -87.177,
+      "z": 149.672,
+      "r": 1
+    },
+    {
+      "x": -92.283,
+      "z": 150.435,
+      "r": 1
+    },
+    {
+      "x": -82.277,
+      "z": 144.521,
+      "r": 1
+    },
+    {
+      "x": -102.001,
+      "z": 148.181,
+      "r": 1
+    },
+    {
+      "x": -106.663,
+      "z": 144.028,
+      "r": 1
+    },
+    {
+      "x": -91.564,
+      "z": 140.664,
+      "r": 1
+    },
+    {
+      "x": -96.834,
+      "z": 142.547,
+      "r": 1
+    },
+    {
+      "x": 105.461,
+      "z": 95.334,
+      "r": 1
+    },
+    {
+      "x": 121.459,
+      "z": 101.288,
+      "r": 1
+    },
+    {
+      "x": 128.79,
+      "z": 110.052,
+      "r": 1
+    },
+    {
+      "x": 108.626,
+      "z": 106.405,
+      "r": 1
+    },
+    {
+      "x": 119.258,
+      "z": 105.202,
+      "r": 1
+    },
+    {
+      "x": -138.241,
+      "z": -57.161,
+      "r": 1
+    },
+    {
+      "x": -147.554,
+      "z": -62.512,
+      "r": 1
+    },
+    {
+      "x": -144.509,
+      "z": -52.33,
+      "r": 1
+    },
+    {
+      "x": -140.057,
+      "z": -61.405,
+      "r": 1
+    },
+    {
+      "x": -143.884,
+      "z": -66.079,
+      "r": 1
+    },
+    {
+      "x": -151.608,
+      "z": -67.397,
+      "r": 1
+    },
+    {
+      "x": 153.288,
+      "z": -100.113,
+      "r": 1
+    },
+    {
+      "x": 132.591,
+      "z": -86.145,
+      "r": 1
+    },
+    {
+      "x": 146.502,
+      "z": -97.282,
+      "r": 1
+    },
+    {
+      "x": 154.2,
+      "z": -92.619,
+      "r": 1
+    },
+    {
+      "x": 145.667,
+      "z": -83.538,
+      "r": 1
+    },
+    {
+      "x": 166.367,
+      "z": -89.99,
+      "r": 1
+    },
+    {
+      "x": 141.706,
+      "z": -93.609,
+      "r": 1
+    },
+    {
+      "x": 81.42,
+      "z": -165.628,
+      "r": 1
+    },
+    {
+      "x": 79.024,
+      "z": -159.988,
+      "r": 1
+    },
+    {
+      "x": 102.227,
+      "z": -164.395,
+      "r": 1
+    },
+    {
+      "x": 95.456,
+      "z": -175.022,
+      "r": 1
+    },
+    {
+      "x": 95.722,
+      "z": -153.877,
+      "r": 1
+    },
+    {
+      "x": 86.099,
+      "z": -164.637,
+      "r": 1
+    },
+    {
+      "x": -51.785,
+      "z": -176.629,
+      "r": 1
+    },
+    {
+      "x": -62.893,
+      "z": -180.075,
+      "r": 1
+    },
+    {
+      "x": -61.969,
+      "z": -189.124,
+      "r": 1
+    },
+    {
+      "x": -56.692,
+      "z": -183.593,
+      "r": 1
+    },
+    {
+      "x": 55.0,
+      "z": 70.0,
+      "r": 1
+    },
+    {
+      "x": -85.0,
+      "z": 85.0,
+      "r": 1
+    },
+    {
+      "x": -117.0,
+      "z": -42.0,
+      "r": 1
+    },
+    {
+      "x": 79.0,
+      "z": -69.0,
+      "r": 1
+    },
+    {
+      "x": -166.547,
+      "z": -150.437,
+      "r": 2
+    },
+    {
+      "x": -172.943,
+      "z": -150.667,
+      "r": 2
+    },
+    {
+      "x": -171.502,
+      "z": -125.469,
+      "r": 2
+    },
+    {
+      "x": -177.611,
+      "z": -117.574,
+      "r": 2
+    },
+    {
+      "x": -168.878,
+      "z": -94.79,
+      "r": 2
+    },
+    {
+      "x": -170.079,
+      "z": -89.987,
+      "r": 2
+    },
+    {
+      "x": -173.077,
+      "z": -71.591,
+      "r": 2
+    },
+    {
+      "x": -169.313,
+      "z": -82.78,
+      "r": 2
+    },
+    {
+      "x": -169.521,
+      "z": -41.339,
+      "r": 2
+    },
+    {
+      "x": -178.127,
+      "z": -51.987,
+      "r": 2
+    },
+    {
+      "x": -167.31,
+      "z": -22.439,
+      "r": 2
+    },
+    {
+      "x": -166.723,
+      "z": -17.833,
+      "r": 2
+    },
+    {
+      "x": -167.733,
+      "z": 5.544,
+      "r": 2
+    },
+    {
+      "x": -173.133,
+      "z": -1.59,
+      "r": 2
+    },
+    {
+      "x": -173.598,
+      "z": 28.999,
+      "r": 2
+    },
+    {
+      "x": -175.318,
+      "z": 33.397,
+      "r": 2
+    },
+    {
+      "x": -170.981,
+      "z": 52.114,
+      "r": 2
+    },
+    {
+      "x": -172.213,
+      "z": 68.429,
+      "r": 2
+    },
+    {
+      "x": -175.787,
+      "z": 80.115,
+      "r": 2
+    },
+    {
+      "x": -163.921,
+      "z": 79.215,
+      "r": 2
+    },
+    {
+      "x": -166.698,
+      "z": 116.531,
+      "r": 2
+    },
+    {
+      "x": -163.722,
+      "z": 106.52,
+      "r": 2
+    },
+    {
+      "x": -168.487,
+      "z": 136.233,
+      "r": 2
+    },
+    {
+      "x": -176.186,
+      "z": 151.232,
+      "r": 2
+    },
+    {
+      "x": -168.999,
+      "z": 160.952,
+      "r": 2
+    },
+    {
+      "x": -169.886,
+      "z": 162.677,
+      "r": 2
+    },
+    {
+      "x": 56.181,
+      "z": 160.708,
+      "r": 2
+    },
+    {
+      "x": 41.952,
+      "z": 153.06,
+      "r": 2
+    },
+    {
+      "x": 72.97,
+      "z": 164.321,
+      "r": 2
+    },
+    {
+      "x": 83.084,
+      "z": 164.035,
+      "r": 2
+    },
+    {
+      "x": -35.613,
+      "z": 94.578,
+      "r": 2
+    },
+    {
+      "x": -37.353,
+      "z": 94.506,
+      "r": 2
+    },
+    {
+      "x": -51.351,
+      "z": 84.499,
+      "r": 2
+    },
+    {
+      "x": -47.452,
+      "z": 92.461,
+      "r": 2
+    },
+    {
+      "x": -125.523,
+      "z": 118.988,
+      "r": 2
+    },
+    {
+      "x": -126.506,
+      "z": 133.781,
+      "r": 2
+    },
+    {
+      "x": 154.538,
+      "z": 1.694,
+      "r": 2
+    },
+    {
+      "x": 155.793,
+      "z": 9.856,
+      "r": 2
+    },
+    {
+      "x": 126.485,
+      "z": -6.402,
+      "r": 2
+    },
+    {
+      "x": 130.469,
+      "z": -9.742,
+      "r": 2
+    },
+    {
+      "x": 100.042,
+      "z": 30.652,
+      "r": 2
+    },
+    {
+      "x": 103.02,
+      "z": 27.613,
+      "r": 2
+    },
+    {
+      "x": 94.156,
+      "z": -50.673,
+      "r": 2
+    },
+    {
+      "x": 86.059,
+      "z": -52.296,
+      "r": 2
+    },
+    {
+      "x": -136.065,
+      "z": -81.717,
+      "r": 2
+    },
+    {
+      "x": -136.504,
+      "z": -90.862,
+      "r": 2
+    },
+    {
+      "x": 23.128,
+      "z": -247.543,
+      "r": 2
+    },
+    {
+      "x": 20.623,
+      "z": -253.282,
+      "r": 2
+    },
+    {
+      "x": 73.307,
+      "z": -231.801,
+      "r": 2
+    },
+    {
+      "x": 70.736,
+      "z": -222.306,
+      "r": 2
+    },
+    {
+      "x": -90.933,
+      "z": 32.859,
+      "r": 2
+    },
+    {
+      "x": -95.578,
+      "z": 37.5,
+      "r": 2
+    },
+    {
+      "x": 140.645,
+      "z": 147.548,
+      "r": 2
+    },
+    {
+      "x": 147.223,
+      "z": 144.186,
+      "r": 2
+    },
+    {
+      "x": 147.462,
+      "z": -137.318,
+      "r": 2
+    },
+    {
+      "x": 161.548,
+      "z": -135.773,
+      "r": 2
+    },
+    {
+      "x": -104.023,
+      "z": 173.153,
+      "r": 2
+    },
+    {
+      "x": -109.752,
+      "z": 172.066,
+      "r": 2
+    },
+    {
+      "x": -59.495,
+      "z": 204.538,
+      "r": 2
+    },
+    {
+      "x": -54.382,
+      "z": 194.613,
+      "r": 2
+    }
+  ]
+}

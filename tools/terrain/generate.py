@@ -1,0 +1,225 @@
+"""Run from the repository root with .venv/bin/python tools/terrain/generate.py."""
+import gzip
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.ndimage import gaussian_filter as blur, map_coordinates, laplace
+from scipy.interpolate import CubicHermiteSpline
+
+OUT = Path("public/assets/terrain")
+CIRCUIT = [(-70,-120),(0,-135),(70,-110),(72,-20),(62,60),(-10,88),
+           (-85,72),(-128,10),(-100,-60)]
+LINES = {
+    "West fan": [(-94,226),(-87,200),(-71,162),(-83,135),(-74,102),(-68,50)],
+    "Pilgrim": [(18,232),(18,205),(18,173),(12,144),(5,111),(-4,82),(-7,52)],
+    "Half pipe": [(61,224),(70,190),(56,168),(33,158),(13,128),(-17,108),(-40,70),(-41,52)],
+    "East spur": [(116,225),(108,195),(89,162),(84,125),(55,98),(32,71),(25,37)]
+}
+
+
+def ramp(a, b, v):
+    t = np.clip((v-a)/(b-a), 0, 1)
+    return t*t*(3-2*t)
+
+
+def mix(a, b, t):
+    return a+(b-a)*t
+
+
+def hill(v):
+    return np.exp(-v*v)
+
+
+def noise(n, scale, seed):
+    rng = np.random.default_rng(seed)
+    samples = int(n/scale)+4
+    coords = np.arange(n)/scale+1
+    return map_coordinates(rng.standard_normal((samples, samples), dtype=np.float32),
+                           np.array(np.meshgrid(coords, coords)), order=3)
+
+
+def erode(h, spacing, steps):
+    """Rain on a grid. Route suspended load downhill, deposit as capacity drops.
+    Split flux along the four faces. Relax dry talus separately after the storm."""
+    directions = [(0,1),(1,1),(0,-1),(1,-1)]
+    water = np.zeros_like(h)
+    load = np.zeros_like(h)
+    flow = np.zeros_like(h)
+    for _ in range(steps):
+        water += .012*spacing
+        surface = h+water
+        drops = [np.maximum(surface-np.roll(surface, d, axis), 0)
+                 for axis, d in directions]
+        for drop, (axis,d) in zip(drops,directions):
+            if axis:
+                drop[:,0 if d==1 else -1] = 0
+            else:
+                drop[0 if d==1 else -1] = 0
+        total = sum(drops)+1e-7
+        speed = np.maximum.reduce(drops)
+        flux = np.minimum(water*.85, speed*.45)
+        flow += flux
+        capacity = .38*flux*np.sqrt(np.minimum(speed/spacing, 2))
+        exchange = .35*(capacity-load)
+        h -= exchange
+        load += exchange
+        carried = load*flux/(water+1e-7)
+        water -= flux
+        load -= carried
+        for drop, (axis,d) in zip(drops,directions):
+            fraction = drop/total
+            water += np.roll(fraction*flux,-d,axis)
+            load += np.roll(fraction*carried,-d,axis)
+        water *= .90
+    h += load
+    for _ in range(5):
+        for axis in (0,1):
+            delta = np.diff(h,axis=axis)
+            flux = .18*np.sign(delta)*np.maximum(abs(delta)-spacing*.84,0)
+            h += np.diff(flux,axis=axis,prepend=np.float32(0),append=np.float32(0))
+    return h, flow/(steps*spacing)
+
+
+def far_field():
+    n = 1025
+    x,z = np.meshgrid(np.linspace(-6144,6144,n,dtype='f'), np.linspace(-6144,6144,n,dtype='f'))
+    radius = np.hypot(x,z)
+    angle = np.arctan2(x,-z)
+    valley = ramp(.05,.55,abs(angle-.10))
+    rough = noise(n,21,1)*.16 + noise(n,7,2)*.083 + noise(n,2,3)*.03
+    h = 43+23*noise(n,14,8)
+    for i,(distance,width,height) in enumerate([(690,255,230),(1430,460,445),
+                                                (2550,740,675),(4220,1280,1080)]):
+        spine = distance + width*(.38*np.sin(angle*(6+i)+2*i)+.23*noise(n,width/90,12+i))
+        folds = 1-abs(noise(n,width/65,20+i))*.44
+        ridge = hill((radius-spine)/width)*height*(folds+rough+.32)
+        h = np.maximum(h, ridge*(.23+.77*valley))
+    for px,pz in [(-1510,-3680),(2490,-3440),(-3100,2280),(3100,1180)]:
+        peak = 1385-.52*np.hypot(x-px,z-pz)+540*rough
+        h = np.maximum(h,peak)
+    h = np.maximum(h,145*ramp(4100,5400,radius))
+    h = mix(50+11*noise(n,11,44)-38*hill((x-52)/80)*ramp(-150,-360,z),
+            h, ramp(413,611,np.maximum(abs(x),abs(z))))
+    return np.clip(erode(h,12,18)[0], 4, 1420)
+
+
+def resample_border(far):
+    # Catmull-Rom, matching the runtime sampler even between coarse vertices.
+    grid = np.arange(-6144,6145,12)
+    fine = np.arange(-384,384.1,.5)
+    for axis in (0,1):
+        far = CubicHermiteSpline(grid,far,np.gradient(far,12,axis=axis),axis=axis)(fine)
+    return far.astype('f')
+
+
+def road_x(z):
+    return np.interp(z,[-262,-90,-20,55,172],[45,6,-10,-7,18]).astype('f')
+
+
+def core_field(far):
+    n = 1537
+    grid = np.linspace(-384,384,n,dtype='f')
+    x,z = np.meshgrid(grid,grid)
+    def mound(cx,cz,w,d):
+        return hill((x-cx)/w)*hill((z-cz)/d)
+    broad, mid, fine = [noise(n,s,s) for s in (72,21,6)]
+    rough = .34*mid+.086*fine+.023*noise(n,2.6,4)
+    lake = (np.hypot((x+25)/110,(z+15)/75)-1)*82 + 1.6*broad+.48*mid
+    h = .098*np.maximum(lake,0)+1.12*broad
+    meadow = ramp(55,112,z)*ramp(240,184,z)
+    h += meadow*(1.7*np.sin(z*.137+x*.037)+1.3*np.sin(x*.109-z*.075))
+    for cx,cz,w,d,amount in [(-70,153,28,10,3),(-82,110,22,8,2.6),
+                              (83,136,25,9,3.6),(46,99,19,7,2.4),(-123,119,23,32,4)]:
+        h += amount*mound(cx,cz,w,d)
+    # Arcing banks flank a smooth invert. Low bars interrupt each wall.
+    t = (z-70)/120
+    bank = (x+40-110*t-4*np.sin(t*6.28))*.74
+    channel = ramp(53,85,z)*ramp(213,184,z)
+    bed = 1+17*t+5.6*(1-hill(bank/11))+1.3*np.sin(z*.18)*hill(bank/9)
+    h = mix(h,bed,channel*ramp(34,12,abs(bank)))
+    terrace = ramp(176,215,z+3*broad)
+    h = mix(h,26+1.1*broad+.05*(z-221),terrace)
+    # Eroded limestone beds and cones of debris below the escarpment.
+    west = -x-181+4*broad+1.1*mid+3*np.sin(z*.069)
+    cliff = ramp(-245,-165,z)*ramp(239,152,z)
+    h += cliff*(6*ramp(-27,3,west)+sum(a*ramp(b,b+w,west)
+                for a,b,w in [(9,0,5),(12,9,5),(10,20,6),(11,31,4),(8,40,8)]))
+    h += 6*mound(-166,-38,17,31)+4*mound(-154,65,24,18)
+    h += 22*ramp(160,283,x)+13*mound(196,81,26,53)
+    crag = ramp(-182,-268,z)*ramp(21,86,abs(x-46+6*broad))
+    h += crag*(56+9*broad+2*mid)+32*mound(-67,-248,32,48)
+    h += ramp(240,343,np.maximum(abs(x),z))*(30+6*broad)
+    rugged = ramp(15,68,h)*(1-terrace*.88)
+    h += rough*(1+4*rugged)
+    h, flow = erode(h,.5,22)
+
+    # Restore constructed grades and protected surfaces after erosion.
+    stair = np.clip((z-173)*.4+13.2,13.2,26)
+    road = abs(x-road_x(z))
+    grade = np.interp(z,[-262,-100,-87,55,112,173,205],[18,1,.1,.12,5.3,13.2,26]).astype('f')
+    h = mix(h,grade+.09*mid,ramp(13,4,road)*ramp(-291,-248,z))
+    h = mix(h,stair,ramp(17,7,road)*ramp(160,174,z)*ramp(263,232,z))
+    h = mix(h,26,ramp(23,11,np.hypot(x-18,z-232)))
+    shelf = -.27-.46*ramp(-3,-26,lake)+.074*broad+.032*mid+.009*fine
+    shelf += .28*ramp(-6,0,lake)+.089*np.maximum(lake,0)
+    h = mix(shelf,h,ramp(4,26,lake))
+    island = np.hypot(x+10,z+20)+.6*mid
+    h += 2.45*ramp(16,5,island)
+    h = mix(h,1.65+.005*z,ramp(22,9,abs(x-107))*ramp(-106,-79,z)*ramp(90,62,z))
+    for cx,cz,y,inner,outer in [(-125,-98,7,12,37),(15,-262,18,13,38),(75,-250,18,13,38)]:
+        h = mix(h,y,ramp(outer,inner,np.hypot(x-cx,z-cz)))
+    distance = np.full_like(h,500)
+    for (a,b),(c,d) in zip(CIRCUIT,CIRCUIT[1:]+CIRCUIT[:1]):
+        u = np.clip(((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2),0,1)
+        distance = np.minimum(distance,np.hypot(x-a-u*(c-a),z-b-u*(d-b)))
+    h = mix(h,blur(h,14),ramp(27,10,distance))
+    h = np.minimum(h,85)+24*np.tanh(np.maximum(h-85,0)/24)
+    h = mix(blur(h,.81),resample_border(far),ramp(308,373,np.maximum(abs(x),abs(z))))
+    return h,road,flow,broad,mid,z
+
+
+def splat(h,road,flow,broad,mid,z,props):
+    slope = np.hypot(*np.gradient(h,.5))
+    curvature = laplace(blur(h,3))*4
+    rock = ramp(.46,.87,slope+.082*mid-.42*curvature)
+    path = ramp(5.4,3.65,road+.46*mid)*ramp(-276,-254,z)*ramp(224,204,z)*ramp(-.4,.4,h)
+    sand = ramp(1.28,.22,h+.18*mid)
+    grass = np.clip(.72+.21*broad+.11*mid+flow*2+curvature*.34,0,1)
+    grass *= ramp(49,13,h)*ramp(.58,.21,slope)
+    for prop in props:
+        if '/ruins/' not in prop['asset']:
+            continue
+        x,_,pz = prop['position']
+        r = 9 if prop['part'].startswith(('tower_','pylon')) else 4
+        i,j = round(768+2*x),round(768+2*pz)
+        if max(abs(x),abs(pz))>360:
+            continue
+        window = slice(j-2*r,j+2*r+1), slice(i-2*r,i+2*r+1)
+        v = np.arange(-2*r,2*r+1)
+        grass[window] *= ramp(1.5*r,2*r,np.hypot(v[:,None],v))
+    grass *= ramp(.35,.02,np.maximum.reduce([rock,path,sand]))
+    return np.rint(np.stack([grass,rock,path,sand],-1)*255).astype('u1')
+
+
+def save(name,data):
+    (OUT/name).write_bytes(gzip.compress(data.tobytes(),compresslevel=5,mtime=0))
+
+
+if __name__ == '__main__':
+    from layout import compose
+    OUT.mkdir(parents=True,exist_ok=True)
+    meta = dict(flowLines=LINES)
+    def encode(name,h,low,high):
+        print(name, h.min(), h.max(),flush=True)
+        meta[name] = dict(min=low,max=high,size=len(h))
+        q = np.rint(np.clip((h-low)/(high-low),0,1)*65535).astype('<u2')
+        save(name+'.height.u16.gz',q)
+        return q.astype('f')*((high-low)/65535)+low
+    far = encode('far',far_field(),-12,1420)
+    h,*fields = core_field(far)
+    h = encode('core',h,-12,110)
+    layout = compose(h,far,CIRCUIT,road_x)
+    save('core.splat.rgba.gz',splat(h,*fields,layout['props']))
+    (OUT/'meta.json').write_text(json.dumps(meta,indent=2)+'\n')
+    (OUT.parent/'layout.json').write_text(json.dumps(layout,indent=2)+'\n')

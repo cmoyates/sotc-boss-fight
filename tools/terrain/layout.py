@@ -1,0 +1,134 @@
+"""Blocking conventions: Y up, local +Z faces the viewer, spans along X."""
+from math import atan2, cos, sin, pi
+from random import Random
+
+from scipy.spatial.transform import Rotation
+
+
+def compose(core, far, circuit, road_x):
+    rng = Random(142)
+    rand = rng.uniform
+    props, birds, trees, obstacles = [], [], [], []
+
+    def ground(x,z):
+        field,step = (far,12) if max(abs(x),abs(z))>384 else (core,.5)
+        a,b = x/step+len(field)//2,z/step+len(field)//2
+        i,j = int(a),int(b)
+        u,v = a-i,b-j
+        return float((1-v)*((1-u)*field[j,i]+u*field[j,i+1])+
+                     v*((1-u)*field[j+1,i]+u*field[j+1,i+1]))
+
+    def add(asset, part, x, z, yaw=0, *, y=None, pitch=0, roll=0, scale=1,
+            collide=True, radius=0, perch=0):
+        nature = asset in ('rocks','trees')
+        folder = 'nature' if nature else 'ruins'
+        if y is None:
+            y = ground(x,z)
+        position = [round(float(k),3) for k in (x,y,z)]
+        quat = Rotation.from_euler('YXZ',[yaw,pitch,roll]).as_quat().round(7).tolist()
+        size = [scale]*3 if isinstance(scale,(float,int)) else scale
+        props.append(dict(asset=f'/assets/{folder}/{asset}.tmsh.gz',part=part,
+                          position=position,quaternion=quat,scale=[round(s,4) for s in size],
+                          collide=collide))
+        if radius:
+            obstacles.append(dict(x=position[0],z=position[2],r=radius))
+        if perch:
+            birds.append([position[0],round(float(y+perch),3),position[2]])
+        if asset=='trees':
+            trees.append(position)
+
+    # Six vigils. A pair of distant silhouettes closes the valley.
+    vigils = [('hand',18,232,19,244),('ribs',-178,20,-158,27),('face',-85,5,-69,14),
+              ('kneeling',-696,-1068,-145,-171),('kneeling',996,-1380,151,-156)]
+    for i,(body,x,z,a,b) in enumerate(vigils):
+        add('dead_'+body,'dead_'+body,x,z,[pi,.98,.34,.51,-.54][i],collide=i<3,radius=9 if i<3 else 0)
+        add('figures','kneeler_'+'abc'[i%3],a,b,atan2(x-a,z-b),radius=1)
+    add('figures','fallen_bell_small',-13,-21,.86,radius=3)
+    add('figures','kneeler_c',-6,-15,atan2(-7,-6),radius=1)
+
+    for i in range(8):
+        z = 203-4*i
+        add('road','giant_step',18,z,y=ground(18,z)-.8)
+        for side in [-1,1]:
+            if i in (0,1,3,6):
+                add('road','balustrade_a' if i<2 else 'balustrade_broken',18+7*side,z)
+    # Set longitudinal pitch to the grade through each slab.
+    for start,count,length in [(170,19,6),(50,5,12),(-38,5,12),(-101,26,6)]:
+        for i in range(count):
+            z = start-i*length
+            x = float(road_x(z))
+            if z in (146,104,74,14,-62,-137,-143,-203):
+                continue
+            dx = float(road_x(z+3)-road_x(z-3))
+            slope = (ground(x+dx/2,z+3)-ground(x-dx/2,z-3))/6
+            yaw = atan2(dx,6)
+            part = 'causeway_segment' if length==12 else 'paving_'+rng.choice('abcd')
+            add('road',part,x,z,yaw,pitch=-atan2(slope,1))
+            if i%4==1:
+                for side in (-1,1):
+                    add('road',rng.choice(['kerb_a','kerb_b']),x+4*side,z,yaw,pitch=-atan2(slope,1))
+    for i in range(9):
+        if i in (2,7):
+            continue
+        a = i*2*pi/9
+        add('pillars','pillar_'+rng.choice(['drum','broken_a','broken_b']),
+            -10+8*cos(a),-20+8*sin(a),a,scale=.53,radius=1.2)
+
+    for x,pattern in [(92,'abXabLabXa'),(122,'aabbXXbaba')]:
+        for i,key in enumerate(pattern):
+            z = 60-15*i
+            part = {'a':'pillar_a','b':'pillar_b','L':'pillar_b','X':'pillar_broken_a'}[key]
+            add('pillars',part,x,z,roll=-.13 if key=='L' else 0,radius=3,perch=28 if key in 'ab' else 0)
+            if key in 'ab' and pattern[i+1:i+2] in ('a','b'):
+                add('pillars','lintel_'+'ab'[i%2],x,z-7.5,pi/2,y=ground(x,z-7.5)+28)
+    add('pillars','lintel_broken',113,1,.32)
+    add('pillars','pillar_fallen',135,-19,.67)
+    # Tilt the fallen shaft onto the south lintel, with its foot at the origin.
+    add('pillars','pillar_fallen',122,83,pi/2,roll=.88,scale=[1.29,1,1])
+    for part in ['tower_base','tower_mid','tower_top']:
+        add('campanile',part,-125,-98,radius=11 if part=='tower_base' else 0,
+            perch=52 if part=='tower_top' else 0)
+    for i,(x,z) in enumerate([(-142,-88),(-132,-78),(-146,-106)]):
+        add('campanile','tower_chunk_'+'abc'[i],x,z,rand(-2,2),radius=4)
+    add('gate','pylon_left',15,-262,-.197,radius=12,perch=70)
+    add('gate','pylon_right',75,-250,-.197,radius=12,perch=70)
+    for x,z in [(28,-247),(23,-239),(62,-246),(74,-229)]:
+        add('gate','fallen_gate_block',x,z,rand(-1,1),radius=4)
+    for part,x,z,a in [('arch_giant',41,-222,-.2),('arcade',-144,125,.78),
+                        ('arcade',-158,111,.78),('wall_straight',-133,137,.78),
+                        ('wall_corner',-126,142,.78),('wall_arch',-37,217,.1),
+                        ('wall_collapsed',-22,216,.1),('buttress',-44,220,.1),
+                        ('wall_straight',-51,218,.1),('wall_collapsed',69,225,-.43)]:
+        add('wall',part,x,z,a,radius=4 if part!='arch_giant' else 0)
+    for i in range(4):
+        a = (i-1.5)*.7
+        add('wall','amphitheatre_terrace',-142-24*cos(a),-28+24*sin(a),pi/2+a)
+
+    for x,z,count in [(35,214,6),(-44,222,5),(-98,145,7),(115,104,5),
+                      (-148,-64,6),(147,-89,7),(87,-165,6),(-59,-183,4),
+                      (55,70,1),(-85,85,1),(-117,-42,1),(79,-69,1)]:
+        group = []
+        while len(group)<count:
+            a,b = (x+rng.gauss(0,7),z+rng.gauss(0,6)) if count>1 else (x,z)
+            if any((a-u)**2+(b-v)**2<18 for u,v in group):
+                continue
+            group.append((a,b))
+            add('trees',rng.choice(['tree_a','tree_b','tree_c','dead_tree']),a,b,
+                rand(-.55,.55),scale=rand(.78,1.19),radius=1)
+
+    for x,z in [(-170,i) for i in range(-150,165,26)]+[
+            (52,148),(73,165),(12,151),(-37,98),(-47,89),(-124,126),(156,14),
+            (129,-10),(104,29),(89,-58),(-140,-87),(25,-241),(73,-233),
+            (-93,37),(145,147),(153,-134),(-106,167),(-60,196)]:
+        for i in range(rng.randrange(7,12)):
+            a,b = x+rng.gauss(0,4),z+rng.gauss(0,5)
+            if abs(a-road_x(b))<6:
+                continue
+            part = rng.choice(['boulder_'+rng.choice('abcde'),'slab_'+rng.choice('abc')]) if i<2 else (
+                'scree_patch' if i==2 else 'rock_small_'+rng.choice('abcd'))
+            pitch = -atan2(ground(a,b+.5)-ground(a,b-.5),1)
+            roll = atan2(ground(a+.5,b)-ground(a-.5,b),1)
+            add('rocks',part,a,b,rand(-.24,.24),pitch=pitch,roll=roll,scale=rand(.6,1.2),
+                collide=i<2,radius=2 if i<2 else 0)
+    print(len(props),'props,',len(trees),'trees')
+    return dict(props=props,circuit=circuit,birds=birds,trees=trees,obstacles=obstacles)
