@@ -108,7 +108,7 @@ export class Brain {
     // The injured side cannot follow a stamp with a stride. Take the load
     // through the crutch until the shoulder gives, then brace on both feet.
     if (violent.has(from) && view.drawn.knee)
-      this.plantedRest = this.guarding ? 12 : from === 'stomp' ? 16 : 11;
+      this.plantedRest = this.guarding ? 12 : from === 'stomp' ? 18 : 11;
     view.mood = to;
     this.elapsed = 0;
     this.anticipation = violent.has(to) ? 2.3 - 0.9 * view.distress : 1.45 - 0.4 * view.distress;
