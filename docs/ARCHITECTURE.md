@@ -84,6 +84,8 @@ birds: [...], trees: [...] }`.
   by several agents, so do not raise `SCULPT_WORKERS` there; on a cloud machine set it to the core count.
 - Never delete with `rm` or run destructive git commands. Move files with `/usr/bin/trash` on the Mac.
 - No secrets, host names, personal names or emails in the repo: it is public.
-- All assets must be original or generated. No copyrighted samples, no downloaded models.
+- Assets are original, generated, or made from CC0 scans by Poly Haven. Nothing else is downloaded: no copyrighted samples,
+  no other models. Scans are listed in `tools/polyhaven.json`, fetched with `bun tools/polyhaven.ts` into `art/sources/` (not
+  committed) and credited in `docs/CREDITS.md`. Only what is baked from them ships.
 - Variable and function names are descriptive. Comments explain why, briefly.
 - Finish with a report: what exists, how to run it, what is weak, contract changes you need.
