@@ -148,8 +148,8 @@ function stripGeometry(rows: number, columns: number, round: boolean, capacity: 
 
 interface Look { deform: string; surface: string; cutout?: string; round: boolean; near: [rows: number, columns: number]; far: [rows: number, columns: number]; nearReach: number; farReach: number; uniforms?: Record<string, IUniform> }
 const LOOKS: Record<StrandKind, Look> = {
-  ribbon: { deform: RIBBON_DEFORM, surface: RIBBON_SURFACE, cutout: `${RIBBON_CUT}\nvoid cutout() { if (worn(vUv, vLocal, 0.0)) discard; }`, round: false, near: [48, 10], far: [12, 2], nearReach: 26, farReach: Infinity, uniforms: { uRibbon: { value: PALETTE.ribbonTip }, uRibbonGroove: { value: PALETTE.vermilionGroove } } },
-  rope: { deform: ROOT_DEFORM, surface: ROOT_SURFACE, round: true, near: [30, 9], far: [11, 4], nearReach: 24, farReach: Infinity },
+  ribbon: { deform: RIBBON_DEFORM, surface: RIBBON_SURFACE, cutout: `${RIBBON_CUT}\nvoid cutout() { if (worn(vUv, vLocal, 0.0)) discard; }`, round: false, near: [36, 8], far: [16, 4], nearReach: 15, farReach: Infinity, uniforms: { uRibbon: { value: PALETTE.ribbonTip }, uRibbonGroove: { value: PALETTE.vermilionGroove } } },
+  rope: { deform: ROOT_DEFORM, surface: ROOT_SURFACE, round: true, near: [28, 8], far: [12, 4], nearReach: 15, farReach: Infinity },
   moss: { deform: MOSS_DEFORM, surface: MOSS_SURFACE, cutout: `${MOSS_CUT}\nvoid cutout() { if (wisps(vUv, vLocal) < 0.5) discard; }`, round: false, near: [12, 2], far: [5, 1], nearReach: 16, farReach: 170 },
 };
 interface Tier { mesh: Mesh<InstancedBufferGeometry>; shadow: Mesh }
@@ -168,7 +168,7 @@ function dress(strands: Strands, s: number, random: Random, out: number[]): void
   } else for (let i = Math.round(14 + width * 40); i > 0; i--) strip(random.range(0.5, 1), random.range(-0.75, 0.75) * width * 1.2, random.range(0.0, 0.10), random.range(0.07, 0.13));
 }
 
-const normal = new Vector3(), side = new Vector3();
+const normal = new Vector3();
 
 /** Cloth, roots and moss on the creature and the gate. Each kind is drawn in a detailed and a coarse tier. */
 export class StrandsView {
@@ -210,23 +210,30 @@ export class StrandsView {
   }
 
   private write(alpha: number): void {
-    const { strands } = this, out = this.textures[0].image.data as Float32Array, now = strands.positions, before = strands.previousPositions, { localNormal, attachFrameId, frames, nodeCount, seed, length } = strands;
+    const { strands, tier } = this, out = this.textures[0].image.data as Float32Array, now = strands.positions, before = strands.previousPositions, { localNormal, attachFrameId, frames, nodeCount, seed, length } = strands;
     for (let s = 0; s < strands.count; s++) {
+      if (tier[s] === 2) continue;
       const from = s * MAX_NODES * 4, to = s * COLUMNS * 4, nodes = nodeCount[s]!, id = attachFrameId[s]!;
-      for (let k = 0; k < MAX_NODES * 4; k++) out[to + k] = before[from + k]! + (now[from + k]! - before[from + k]!) * alpha;
-      // Width starts level along the surface it hangs from and is carried down the chain without twisting.
+      for (let k = 0; k < nodes * 4; k++) { const past = before[from + k]!; out[to + k] = past + (now[from + k]! - past) * alpha; }
       normal.fromArray(localNormal, s * 3); if (id >= 0) normal.transformDirection(frames[id]!.matrix);
+      const { x: nx, y: ny, z: nz } = normal, rootX = out[to]!, rootY = out[to + 1]!, rootZ = out[to + 2]!;
       // The simulation knows the ground but not the wall a strand is fixed to: what the wind has pressed into it is drawn lying on it.
-      if (normal.y < 0.6) for (let i = 1; i < nodes; i++) {
-        const k = to + i * 4, along = i * length[s]! / (nodes - 1), inside = 0.05 + Math.min(0.05, along * 0.05) - ((out[k]! - out[to]!) * normal.x + (out[k + 1]! - out[to + 1]!) * normal.y + (out[k + 2]! - out[to + 2]!) * normal.z);
-        if (inside > 0) { const push = inside * Math.max(0, Math.min(1, (0.6 - normal.y) * 4)) * Math.max(0, 1 - along / 5); out[k]! += normal.x * push; out[k + 1]! += normal.y * push; out[k + 2]! += normal.z * push; }
+      const wall = Math.min(1, (0.6 - ny) * 4);
+      if (wall > 0) for (let i = 1; i < nodes; i++) {
+        const k = to + i * 4, along = i * length[s]! / (nodes - 1); if (along > 5) break;
+        const inside = 0.05 + Math.min(0.05, along * 0.05) - ((out[k]! - rootX) * nx + (out[k + 1]! - rootY) * ny + (out[k + 2]! - rootZ) * nz);
+        if (inside > 0) { const push = inside * wall * (1 - along / 5); out[k]! += nx * push; out[k + 1]! += ny * push; out[k + 2]! += nz * push; }
       }
-      side.set(normal.z, 0, -normal.x); if (side.lengthSq() < 0.05) side.set(Math.cos(seed[s]! * 6.28), 0, Math.sin(seed[s]! * 6.28)); side.normalize();
-      for (let i = 0; i < MAX_NODES; i++) {
-        const a = to + Math.max(0, Math.min(i, nodes - 1) - 1) * 4, b = to + Math.min(nodes - 1, i + 1) * 4, x = out[b]! - out[a]!, y = out[b + 1]! - out[a + 1]!, z = out[b + 2]! - out[a + 2]!, along = (side.x * x + side.y * y + side.z * z) / (x * x + y * y + z * z + 1e-9);
-        const sx = side.x - x * along, sy = side.y - y * along, sz = side.z - z * along, size = Math.sqrt(sx * sx + sy * sy + sz * sz); if (size > 0.05) side.set(sx / size, sy / size, sz / size);
-        const q = to + (MAX_NODES + i) * 4; out[q] = side.x; out[q + 1] = side.y; out[q + 2] = side.z; if (i < 3) out[q + 3] = normal.getComponent(i);
+      // Width starts level along the surface it hangs from and is carried down the chain without twisting.
+      let sideX = nz, sideY = 0, sideZ = -nx, size = Math.sqrt(sideX * sideX + sideZ * sideZ);
+      if (size < 0.22) { sideX = Math.cos(seed[s]! * 6.28); sideZ = Math.sin(seed[s]! * 6.28); size = 1; } sideX /= size; sideZ /= size;
+      for (let i = 0, q = to + MAX_NODES * 4; i < nodes; i++, q += 4) {
+        const a = to + Math.max(0, i - 1) * 4, b = to + Math.min(nodes - 1, i + 1) * 4, x = out[b]! - out[a]!, y = out[b + 1]! - out[a + 1]!, z = out[b + 2]! - out[a + 2]!, along = (sideX * x + sideY * y + sideZ * z) / (x * x + y * y + z * z + 1e-9);
+        const acrossX = sideX - x * along, acrossY = sideY - y * along, acrossZ = sideZ - z * along; size = Math.sqrt(acrossX * acrossX + acrossY * acrossY + acrossZ * acrossZ);
+        if (size > 0.05) { sideX = acrossX / size; sideY = acrossY / size; sideZ = acrossZ / size; }
+        out[q] = sideX; out[q + 1] = sideY; out[q + 2] = sideZ;
       }
+      const at = to + MAX_NODES * 4 + 3; out[at] = nx; out[at + 4] = ny; out[at + 8] = nz;
     }
     this.textures[0].needsUpdate = true;
   }

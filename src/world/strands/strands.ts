@@ -179,7 +179,7 @@ export class Strands {
   update(dt: number, focus: Vector3): void {
     this.time += dt;
     this.solved = 0;
-    const calm = windState.strength < 1e-4 && Math.abs(windState.gustAmplitude) < 1e-4;
+    const calm = Math.abs(windState.strength) < 1e-4 && Math.abs(windState.gustAmplitude) < 1e-4;
     const { root, rootAtSolve, positions, previousPositions } = this;
     for (let s = 0; s < this.count; s++) {
       const r = s * 3;

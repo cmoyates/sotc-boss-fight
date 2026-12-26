@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Matrix4, Vector3 } from 'three';
-import { windState } from '../../src/core/wind';
+import { WIND_DIRECTION, windState } from '../../src/core/wind';
 import { Frame } from '../../src/physics/world';
 import { createCreatureStrands } from '../../src/world/strands/placement';
 import { MAX_NODES, Strands, type StrandSpec } from '../../src/world/strands/strands';
@@ -69,6 +69,16 @@ describe('strands', () => {
     }
     windState.strength = 1; strands.update(DT, focus);
     expect(strands.solved).toBe(strands.count);
+  });
+
+  test('a wind that is drawn back in wakes sleeping cloth and pulls it the other way', () => {
+    const frame = new Frame('still'); frame.reset(new Matrix4().makeTranslation(0, 60, 0)); const strands = new Strands([{ ...rope(frame, 3), kind: 'ribbon', width: 0.2 }]), focus = new Vector3(0, 60, 0);
+    const lean = () => { const tip = (strands.nodeCount[0]! - 1) * 4, p = strands.positions; return (p[tip]! - p[0]!) * WIND_DIRECTION.x + (p[tip + 2]! - p[2]!) * WIND_DIRECTION.z; };
+    const settle = (strength: number, seconds: number) => { windState.strength = strength; for (let t = 0; t < seconds; t += DT) strands.update(DT, focus); };
+    settle(1, 4); expect(lean()).toBeGreaterThan(0.1);
+    settle(0, 40); expect(strands.asleep[0]).toBe(1);
+    settle(-1.2, 6); expect(strands.asleep[0]).toBe(0); expect(lean()).toBeLessThan(-0.1);
+    windState.strength = 1;
   });
 
   test('stays attached and outside its own body part on the walking creature', () => {

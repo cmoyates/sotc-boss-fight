@@ -86,8 +86,8 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
     for (let i = 0; i < 5; i++) { await skip(i === 0 ? 5 : 11); await frames(10); await shot(`${out}-silence${i}.png`); console.log(await read<string>('JSON.stringify({ alive: w.birds.alive, airborne: w.birds.airborne, solved: w.strands.solved, wind: window.__toll.windState.strength })')); }
   }
   if (wanted('breath')) {
-    await page.evaluate(() => { const { game } = (window as any).__toll; game.encounter.enter('choice'); game.encounter.enter('leave'); });
-    const at = await bone('forearmR'); await view(add(at, 6, 2, 9), add(at, 0, -2, 0), 55);
-    for (let i = 0; i < 3; i++) { await skip(3); await frames(12); await shot(`${out}-breath${i}.png`); }
+    await page.evaluate(() => { const { game } = (window as any).__toll; game.encounter.enter('leave'); });
+    const at = await bone('forearmR'); await view(add(at, 9, 1, 14), add(at, 0, -1, 0), 55);
+    for (let i = 0; i < 3; i++) { await skip(3); await frames(12); await shot(`${out}-breath${i}.png`); console.log(await read<string>('`wind ${window.__toll.windState.strength.toFixed(2)} birds ${w.birds.alive}`')); }
   }
 };
