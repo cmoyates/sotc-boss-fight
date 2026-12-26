@@ -78,7 +78,7 @@ export class Secondary {
     }
   }
 
-  swing(dt: number, basis: Quaternion, cradle: number) {
+  swing(dt: number, basis: Quaternion, cradle: number, pull: number) {
     const { view, gait, events, time, death, elapsed } = this.brain;
     const bones = this.rig.bones;
     const bell = bones.bell.pose();
@@ -106,6 +106,8 @@ export class Secondary {
     bell.position.y -= cradle * 4.5;
     const tongue = bones.tongue.pose();
     this.tongue.orient(tongue.rotation, basis, free);
+    tongue.position.addScaledVector(gait.forward, pull * 0.52);
+    tongue.position.y -= pull * 0.85;
     const separation = this.bell.tilt.distanceTo(this.tongue.tilt) * free;
     this.cooldown -= dt;
     const deliberate = view.mood === 'toll' && elapsed > 2 && time - this.lastToll > 10;

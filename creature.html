@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>TOLL · The Tenor</title>
   <style>
     * { box-sizing: border-box }
@@ -34,6 +35,8 @@
     <label>Turn <input id="turn" type="range" min="-.55" max=".55" step=".01" value="0"><output>0</output></label>
     <section id="tests"></section>
     <h2>Stays</h2><section id="stays"></section>
+    <label>Pull <select id="stay"><option>knee</option><option>shoulder</option><option>crown</option><option>tongue</option></select>
+      <input id="pull" aria-label="Stay tension" type="range" min="0" max="1" step=".01" value="0"></label>
     <h2>Stage</h2><section id="stage"></section>
     <h2>Overlays</h2><section id="overlays"></section>
     <h2>Playback</h2><section id="playback"></section>

@@ -166,7 +166,23 @@ test('a deliberate toll crosses the clapper threshold and a curious bow brings t
   expect(creature.eyes.openness).toBeGreaterThan(0.8);
 });
 
-test('mixed ten-minute sequences preserve finite frames and legal limb extension', () => {
+test('the stay under tension flinches, triggers one catch and relaxes when released', () => {
+  const { creature, body, gait } = fixture(undefined, straight);
+  creature.force('dormant');
+  for (let tick = 0; tick < 180; tick++) {
+    creature.pullStay('knee', tick / 180);
+    creature.step(dt);
+  }
+  expect(gait.recovery).toBeGreaterThan(0);
+  expect(body.flinches.knee.value).toBeGreaterThan(0.5);
+  expect(creature.view.distress).toBeGreaterThan(0.2);
+  creature.pullStay('knee', 0);
+  run(creature, 3);
+  expect(Math.abs(body.flinches.knee.value)).toBeLessThan(0.01);
+  expect(body.flinches.shoulder.value).toBe(0);
+});
+
+test('mixed ten-minute sequences preserve finite frames and bounded angular acceleration', () => {
   const { creature, rig, player } = fixture(hills, straight);
   const moods: CreatureMood[] = ['patrol', 'inspect', 'shake', 'kneel', 'drink', 'reach', 'stomp',
     'curious', 'wary', 'scrape', 'brush', 'rest', 'watchMoon', 'stagger', 'toll', 'shelter'];

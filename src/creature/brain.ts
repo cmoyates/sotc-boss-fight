@@ -62,6 +62,7 @@ export class Brain {
   force = (mood: CreatureMood | null) => {
     this.forced = mood;
     this.params.single = false;
+    if (mood === 'stagger') this.gait.push(this.gait.lateral.clone().multiplyScalar(-4.5));
     this.enter(mood ?? 'patrol');
   };
 

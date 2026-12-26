@@ -63,9 +63,13 @@ export function createCreature({ world, events, scene, circuit = circuitDefault,
 
   function pullStay(name: Stay, amount: number) {
     if (view.drawn[name]) return;
+    const previous = view.drawProgress[name];
     view.drawProgress[name] = clamp(amount);
-    brain.pull = clamp(amount);
-    body.flinches[name] = brain.pull;
+    brain.pull = view.drawProgress[name];
+    if (previous < 0.62 && brain.pull >= 0.62 && !view.drawn.crown && name !== 'tongue') {
+      gait.push(gait.lateral.clone().multiplyScalar(name === 'shoulder' ? -1.95 : 1.95));
+    }
+    body.flinches[name].target = brain.pull;
     const bone = STAYS.find(stay => stay.name === name)?.bone ?? 'tongue';
     events.emit('creature/strain', { bone, amount: brain.pull });
   }
