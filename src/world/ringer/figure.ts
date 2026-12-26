@@ -80,7 +80,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     s.translucency = wool ? .22 : .08; s.transmission = s.albedo * .82;
   } else if (kind == 9.0) { // old brass: bright where hands rub it, brown and dull in the grooves
     float rubbed = smoothstep(.45, .95, relief.b) * smoothstep(.2, .7, texture(uDetail, vColor.xy * 9.0).b);
-    s.albedo = mix(vec3(luminance(s.albedo)), s.albedo, .88) * mix(.50, 1.35, rubbed); s.roughness = mix(.58, .30, rubbed); s.metallic = .90;
+    s.albedo = luminance(s.albedo) * mix(vec3(1.22, .94, .70), vec3(1.42, .95, .48), rubbed) * mix(.48, 2.0, rubbed); s.roughness = mix(.58, .30, rubbed); s.metallic = .90;
   }
   else if (kind == 7.0 || kind == 8.0) s.wrap = .22;
 }`;

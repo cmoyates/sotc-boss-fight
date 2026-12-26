@@ -124,8 +124,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     float run = texture(uDetail, vec2(dot(p.xz, vec2(0.61, 0.47)) * 0.9, p.y * 0.065)).a * (1.0 - abs(ln.y));
     float patina = smoothstep(0.30, 0.70, broad.a * 0.45 + large.y * 0.32 + 0.35 * (0.5 - cavity) + 0.16 * run + 0.14 * ln.y + 0.42 + 0.20 * (fine.y - 0.5) + 0.22 * (relief - 0.5) - edge * 0.20);
     float rubbed = smoothstep(0.60, 1.0, edge) * smoothstep(0.52, 0.78, fine.x + 0.25 * (relief - 0.5));
-    vec3 metal = mix(mix(vec3(0.070, 0.056, 0.045), vec3(0.122, 0.092, 0.066), large.x), vec3(0.42, 0.29, 0.165), rubbed), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.85 + 0.3 * micro.x) * (1.0 - 0.30 * run);
-    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.2), 0.5) * (0.55 + 0.45 * ao); s.metallic = (1.0 - patina) * mix(0.45, 1.0, rubbed); s.roughness = mix(mix(0.54, 0.36, rubbed), 0.90, patina) + 0.10 * (micro.x - 0.5) + 0.40 * (flakes.roughness - 0.70) * (1.0 - patina); s.normal = normalize(mix(mix(n, n2, 0.35), ln, 0.35) + tilt); // hammered: broad soft dents, no wrinkles
+    vec3 metal = mix(mix(vec3(0.105, 0.078, 0.058), vec3(0.200, 0.142, 0.092), large.x), vec3(0.42, 0.29, 0.165), rubbed), verdigris = mix(vec3(0.17, 0.33, 0.28), vec3(0.33, 0.47, 0.40), fine.x) * (0.85 + 0.3 * micro.x) * (1.0 - 0.30 * run);
+    s.albedo = mix(metal, verdigris, patina) * mix(vec3(1.0), mix(vec3(luminance(flakes.tint)), flakes.tint, 0.2), 0.5) * (0.55 + 0.45 * ao); s.metallic = (1.0 - patina) * mix(0.86, 1.0, rubbed); s.roughness = mix(mix(0.46, 0.33, rubbed), 0.90, patina) + 0.10 * (micro.x - 0.5) + 0.40 * (flakes.roughness - 0.70) * (1.0 - patina); s.normal = normalize(mix(mix(n, n2, 0.35), ln, 0.35) + tilt); // hammered: broad soft dents, no wrinkles
   } else if (id == 9) {
     Scan bark = scanAround(SCAN_BARK_WILLOW, 1.0, p, px, py, w, 1.6); relief = bark.height; tilt = bark.tilt * 1.2; open = bark.open;
     s.albedo = mix(vec3(0.075, 0.056, 0.042), vec3(0.19, 0.145, 0.10), fine.x * 0.7 + edge * 0.6) * bark.tint; s.roughness = bark.roughness + 0.04; s.normal = normalize(n2 + tilt);
