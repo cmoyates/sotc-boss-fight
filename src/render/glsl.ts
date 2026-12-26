@@ -77,8 +77,9 @@ export const LIGHTING = /* glsl */ `
 uniform vec3 uGroundBounce; uniform float uAmbientScale;
 struct Surface {
   vec3 albedo; vec3 normal; float roughness; float metallic; float ao; float translucency; vec3 transmission; float sheen; vec3 emission; float wrap; float matte; // matte 1 = loose fibres, which never turn into a mirror at grazing angles
+  float gloss; float hollow; // gloss 1 = a skin of water that mirrors the sky; hollow = how readily water stands here, about -1..1
 };
-Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; return s; }
+Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; return s; }
 vec3 ambientLight(vec3 n) {
   vec3 sky = sampleSky(normalize(vec3(n.x, max(n.y, 0.0) * 0.8 + 0.35, n.z)), 6.5).rgb;
   float up = n.y * 0.5 + 0.5;
@@ -105,7 +106,7 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 ambient = ambientLight(n) * s.ao * bounced * (diffuseColor + s.translucency * 0.25 * s.transmission);
   vec3 r = reflect(-view, n);
   vec3 environmentFresnel = f0 + (max(vec3(1.0 - s.roughness), f0) - f0) * pow(1.0 - nv, 5.0) * (1.0 - s.matte);
-  ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, s.metallic) * saturate(1.0 + r.y);
+  ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, max(s.metallic, s.gloss)) * saturate(1.0 + r.y);
   vec3 total = direct + ambient + s.emission;
   ambientRatio = saturate(luminance(ambient) / max(luminance(total), 1e-4));
   return total;

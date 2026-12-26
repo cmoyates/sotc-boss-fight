@@ -2,6 +2,7 @@ import { FrontSide, GLSL3, Matrix4, NoBlending, RawShaderMaterial, type IUniform
 import { globals } from './globals';
 import { SCANS } from './scans';
 import { COMMON, FULL_FRAGMENT, HEADER, WIND } from './glsl';
+import { wetness } from './wetness';
 
 export interface MaterialOptions {
   name: string;
@@ -26,6 +27,8 @@ export interface MaterialOptions {
   /** Extra vertex-stage declarations, e.g. instanced attributes. */
   vertexPars?: string;
   side?: Side;
+  /** Hard ground or stone: rain stands in its hollows and runs down its sides. Everything else only gets wet. */
+  streams?: 'local' | 'world';
   /** Alpha-tested materials need their surface code in the shadow pass; provides void cutout(). */
   cutout?: string;
 }
@@ -71,10 +74,12 @@ in vec3 vWorld; in vec3 vNormal; in vec3 vLocal; in vec3 vLocalNormal; in vec4 v
 layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
 ${o.shared ?? ''}
 ${o.surface}
+${wetness(o.streams !== undefined)}
 void main() {
   Surface s = defaultSurface(); s.normal = normalize(vNormal); ${o.side !== undefined && o.side !== FrontSide ? 'if (!gl_FrontFacing) s.normal = -s.normal;' : ''}
   vec3 geometric = s.normal; vec3 view = normalize(uCameraPosition - vWorld);
   surface(s, vWorld, view);
+  soak(s, vWorld, ${o.streams === 'world' ? 's.normal' : 'geometric'}, ${o.streams === 'local' ? 'vLocal, normalize(vLocalNormal)' : 'vWorld, s.normal'});
   float shadow = sunShadow(vWorld, geometric, ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   float ambientRatio; vec3 c = shade(s, vWorld, view, shadow, ambientRatio);
   outColor = vec4(min(c, vec3(60.0)), ambientRatio);
@@ -170,7 +175,7 @@ export const uPreviousWindTime: IUniform<number> = { value: 0 };
 
 export function createSculptMaterial(options: { name: string; instanced?: boolean; movingInstances?: boolean; stoneTint?: [number, number, number]; scale?: number }): GameMaterial {
   return createMaterial({
-    name: options.name, instanced: options.instanced, movingInstances: options.movingInstances, sculpted: true,
+    name: options.name, instanced: options.instanced, movingInstances: options.movingInstances, sculpted: true, streams: 'local',
     surface: SCULPT_SURFACE,
     uniforms: {
       uStoneTint: { value: options.stoneTint ?? [1, 1, 1] }, uSculptScale: { value: options.scale ?? 1 },
