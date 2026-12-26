@@ -1,0 +1,43 @@
+{
+  "comment": "Rest pose. Metres, Y up, creature faces +Z, its LEFT is +X. All bones have identity rest rotation; meshes are stored relative to `head` with no rotation. radius = capsule radius for blockout / coarse tests.",
+  "height": 65,
+  "bones": [
+    {"name":"root","parent":null,"head":[0,0,0],"tail":[0,1,0],"radius":0},
+    {"name":"pelvis","parent":"root","head":[0,28.5,-1],"tail":[0,31.5,-1.6],"radius":4.6},
+    {"name":"spine1","parent":"pelvis","head":[0,32,-1.8],"tail":[0,37,-2.6],"radius":3.0},
+    {"name":"spine2","parent":"spine1","head":[0,37.5,-2.6],"tail":[0,42.5,-2.4],"radius":3.2},
+    {"name":"chest","parent":"spine2","head":[0,43,-2.2],"tail":[0,48.5,-0.5],"radius":5.0},
+    {"name":"yoke","parent":"chest","head":[0,49.5,-2.5],"tail":[0,65,-4],"radius":2.0},
+    {"name":"neck1","parent":"chest","head":[0,49,1.5],"tail":[0,50.5,5],"radius":2.3},
+    {"name":"neck2","parent":"neck1","head":[0,50.5,5],"tail":[0,51,8],"radius":2.0},
+    {"name":"head","parent":"neck2","head":[0,51,8],"tail":[0,50,12.5],"radius":4.4},
+    {"name":"bell","parent":"chest","head":[0,45.5,1.2],"tail":[0,35.5,1.2],"radius":3.6},
+    {"name":"tongue","parent":"bell","head":[0,43.6,1.2],"tail":[0,35,1.2],"radius":0.7},
+
+    {"name":"clavL","parent":"chest","head":[4.5,46.5,-1.5],"tail":[10,46,-0.5],"radius":3.0},
+    {"name":"upperArmL","parent":"clavL","head":[10,46,-0.5],"tail":[14,32,-2.5],"radius":2.5},
+    {"name":"forearmL","parent":"upperArmL","head":[14,32,-2.5],"tail":[13.5,16.5,3.5],"radius":2.3},
+    {"name":"handL","parent":"forearmL","head":[13.5,16.5,3.5],"tail":[13.2,11.2,5],"radius":2.3},
+    {"name":"fingerA1L","parent":"handL","head":[15.4,11.4,5.6],"tail":[15.9,7.4,6.6],"radius":0.85},
+    {"name":"fingerA2L","parent":"fingerA1L","head":[15.9,7.4,6.6],"tail":[15.7,3.8,6.4],"radius":0.7},
+    {"name":"fingerB1L","parent":"handL","head":[13.4,11.0,6.2],"tail":[13.6,6.7,7.3],"radius":0.9},
+    {"name":"fingerB2L","parent":"fingerB1L","head":[13.6,6.7,7.3],"tail":[13.4,2.8,7.0],"radius":0.72},
+    {"name":"fingerC1L","parent":"handL","head":[11.4,11.3,5.6],"tail":[11.2,7.4,6.6],"radius":0.85},
+    {"name":"fingerC2L","parent":"fingerC1L","head":[11.2,7.4,6.6],"tail":[11.2,3.8,6.4],"radius":0.7},
+    {"name":"thumb1L","parent":"handL","head":[11.6,13.8,3.2],"tail":[9.8,10.8,3.9],"radius":0.9},
+    {"name":"thumb2L","parent":"thumb1L","head":[9.8,10.8,3.9],"tail":[9.4,7.6,4.6],"radius":0.72},
+
+    {"name":"thighL","parent":"pelvis","head":[5.2,27.5,-0.5],"tail":[6.8,15.5,2.5],"radius":3.3},
+    {"name":"shinL","parent":"thighL","head":[6.8,15.5,2.5],"tail":[6.4,4.2,-1.5],"radius":2.5},
+    {"name":"footL","parent":"shinL","head":[6.4,4.2,-1.5],"tail":[6.4,1.6,3.4],"radius":2.6},
+    {"name":"toesL","parent":"footL","head":[6.4,1.6,3.4],"tail":[6.4,1.1,7.0],"radius":1.4}
+  ],
+  "mirror": "Every bone ending in L has an R twin with x negated. Load through src/creature/anatomy.ts or tools/sculpt/anatomy.py, which expand it.",
+  "footprint": {"heelZ":-5.5,"toeZ":7.2,"halfWidth":3.4,"soleY":0},
+  "stays": [
+    {"name":"knee","bone":"shinR","pos":[-6.8,14.2,-1.4],"dir":[0,0.12,-1],"length":4.2},
+    {"name":"shoulder","bone":"chest","pos":[5.2,45.5,-7.2],"dir":[0.15,0.45,-0.9],"length":4.6},
+    {"name":"crown","bone":"yoke","pos":[0,56.2,-5.6],"dir":[0,0.8,-0.6],"length":5.0}
+  ],
+  "eyes": [[1.75,51.2,12.2],[-1.75,51.2,12.2]]
+}

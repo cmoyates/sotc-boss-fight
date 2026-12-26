@@ -1,0 +1,89 @@
+# Architecture
+
+Read `VISION.md` first. Contracts live in `src/contracts/index.ts` (types), `src/creature/anatomy.json` (skeleton),
+`src/physics/world.ts` (collision), `src/core/wind.ts` (the one wind), `tools/sculpt/kit.py` (all sculpted geometry).
+
+## Decisions
+
+- **Three.js r188, WebGL2, hand-written GLSL pipeline.** WebGPU's gain here would be compute; grass, trampling and
+  water ripples work as vertex-shader instancing and ping-pong passes, WebGL2 also runs in every browser, and raw GLSL is
+  easy to debug and profile. Three is used for the scene graph, maths, loading and draw submission.
+- **1 unit = 1 m.** Gravity 19.6 m/s2 for the player (snappy), 9.81 for debris.
+- **Fixed step 1/120 s** for player, creature and physics; rendering interpolates. Order in one step: input, creature
+  (moves frames, `world.refreshMovers()`), player, camera targets, events.
+- **Creature = rigid sculpted parts, one or more per bone**, each with a coarse collision mesh in the same bone space, so
+  what you see is what you hold. Joints are hidden by overlapping spherical forms and stretching root/rope sinew.
+- **Surface contact**: the player stores contacts in the local space of a `MovingFrame`. Velocity is inherited through
+  `velocityAt`.
+- No per-frame allocation in hot paths. Pre-allocate vectors.
+
+## Coordinates and layout (metres; +X east, -Z north; lake level y = 0)
+
+- Playable area about 560 m square centred on the origin; core terrain covers +-384 m, far terrain +-6 km.
+- **Sun**: direction *to* the sun = normalize(-0.60, 0.30, -0.74) (north-west, 17 deg up). **Moon**: azimuth 12 deg east of
+  north, elevation 19 deg, 13 deg across. It must sit in the notch between the gate pylons as seen from spawn.
+- **Spawn** (18, ~26, 232), facing north, standing in the open palm of a dead Tenor's hand on the **south terrace**.
+- **Processional stair + road**: giant broken steps drop from the terrace at z=205 to the meadow, then an 8 m paved road,
+  broken and grassed over, runs to the lake at z=55 and continues as a drowned causeway to the island and out to the gate.
+- **Meadow**: z 60..200, waist-high grass on rolling ground. Contains one long natural half-pipe gully (from (70,18,190)
+  down to (-40,1,70)) and several lips and rollers, laid out so slope speed can be chained. Falls about 25 m from terrace
+  to lake.
+- **Lake**: about 220 x 150 m centred (-25,-15), 0.2-0.9 m deep, sandy margin. Island at (-10,-20), radius 11, broken
+  stone ring. The disc-face of a dead Tenor lies half-drowned at (-85, 5), looking up.
+- **Colonnade ("the Ringing Hall")**: two rows of 28 m pillars, x=92 and x=122, z=60..-75, 15 m apart, some fallen, some
+  still bridged by lintels at 28-31 m. A collapsed pillar makes a ramp to the lintels. One leaning pillar can be brought
+  down.
+- **Campanile**: broken 52 m bell tower at (-125,-98), exterior spiral stair with gaps, human doors and windows. Its top
+  is level with the Tenor's shoulder; the Tenor rests its hand on it and later scrapes its back on it.
+- **West cliff**: x < -170, 45-70 m, strata and ledges. A dead Tenor reclines against it at (-178, 20), ribs as arches,
+  climbable to 35 m. Amphitheatre terraces at its foot.
+- **Gate**: two 70 m pylons at (15,-262) and (75,-250) with a broken lintel; between them the notch, the far valley and
+  the moon.
+- **Far**: overlapping ridges to 6 km, snow-pale peaks to 1400 m, two more dead Tenors as tiny kneeling silhouettes.
+- **Creature circuit** (closed loop, about 11 min): (-70,-120), (0,-135), (70,-110), (72,-20), (62,60), (-10,88),
+  (-85,72), (-128,10), (-100,-60). It crosses shallow water in places. Terrain under it is walkable, slopes under 18 deg.
+
+## Asset formats
+
+**`.tmsh.gz`** (written by `kit.bake`, read by `src/core/tmsh.ts`): gzip of `TMSH`, u32 header length, JSON header,
+buffers. Per part: uint16x4 position (quantised in min..max), int8x4 normal, uint8x4 attributes (**AO, cavity, moss,
+material id**), u32 index. `<name>#c` is the coarse collision/shadow mesh. Creature parts are named after the bone
+(`shinL`) and stored relative to the bone head.
+
+**Terrain** (`public/assets/terrain/`): `core.height.u16.gz` 1537x1537 over +-384 m (0.5 m), `far.height.u16.gz` 1025x1025
+over +-6144 m, `core.splat.rgba.gz` 1537x1537 RGBA8 = grass height, rock, paving/path, wet sand; `meta.json` with min/max
+per file. Rows go north to south (z ascending), columns west to east.
+
+**`public/assets/layout.json`**: `{ props: [{asset, part, position, quaternion, scale, collide}], circuit: [[x,z]...],
+birds: [...], trees: [...] }`.
+
+## Ownership (do not edit outside your area; propose contract changes in your final report)
+
+| Area | Paths |
+|---|---|
+| Player, procedural animation, cloth, playground | `src/player/`, `src/dev/playground/`, `playground.html`, `tests/player/` |
+| Creature motion and mind | `src/creature/` (not `anatomy.*`), `src/dev/creature/`, `creature.html`, `tests/creature/` |
+| Creature sculpture | `tools/sculpt/creature/`, `public/assets/creature/` |
+| Camera, input, haptics, pause menu | `src/camera/`, `src/input/`, `src/ui/`, `src/dev/camera/`, `camera.html`, `tests/camera/` |
+| Audio and score | `src/audio/`, `tools/audio/`, `public/assets/audio/`, `audio.html`, `tests/audio/` |
+| Terrain and layout | `tools/terrain/`, `public/assets/terrain/`, `public/assets/layout.json`, `src/world/terrainData.ts`, `tests/terrain/` |
+| Ruins | `tools/sculpt/ruins/`, `public/assets/ruins/` |
+| Nature and small props | `tools/sculpt/nature/`, `public/assets/nature/` |
+| Rendering, game loop, encounter, integration | everything else (lead) |
+
+## Working rules
+
+- `bun` only (never npm/npx/yarn/pnpm). Python through `uv venv --python 3.12 .venv` and
+  `uv pip install --python .venv numpy pillow scipy`. Three is `three@0.188`.
+- `bunx tsc --noEmit` must pass. Only run tests for what you changed.
+- Commit small, meaningful steps to your own branch and push. Never force-push, never touch `main`.
+- **Look at your work.** Local agents have a real GPU: `bun tools/capture.ts` drives headless Chromium and writes stills
+  and video. Dev server ports are per agent, given in your brief. Cloud machines have no GPU: use `kit.preview`, numeric
+  tests and offline renders.
+- Keep any single command under about a minute: run independent checks in parallel, use small previews. The Mac is shared
+  by several agents, so do not raise `SCULPT_WORKERS` there; on a cloud machine set it to the core count.
+- Never delete with `rm` or run destructive git commands. Move files with `/usr/bin/trash` on the Mac.
+- No secrets, host names, personal names or emails in the repo: it is public.
+- All assets must be original or generated. No copyrighted samples, no downloaded models.
+- Variable and function names are descriptive. Comments explain why, briefly.
+- Finish with a report: what exists, how to run it, what is weak, contract changes you need.
