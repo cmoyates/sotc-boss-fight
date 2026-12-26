@@ -8,6 +8,7 @@
  */
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflate, parseSculpt } from '../../src/core/tmsh';
 import { createNoise, createRandom, type Vec3 } from './noise';
 
 const [folder, sources] = process.argv.slice(2);
@@ -88,7 +89,7 @@ const groundRelief = (x: number, z: number, lie: Lie) => {
   return mix(mix(mix(dry, relief('mud_cracked_dry_03', x, z), lie.cracked), relief('damp_sand', x, z), lie.sand), relief('river_small_rocks', x, z), lie.bed) + (fbm(x * 0.9, z * 0.9) - 0.5) * 0.09 * (1 - lie.sand * 0.6);
 };
 /** Beds of rock pushed out along the slope's own normal. */
-const CLIFF = [{ tile: 118, depth: 7.5, scan: 'marble_cliff_03', from: 180, to: 600 }, { tile: 31, depth: 2.2, scan: 'marble_cliff_03', from: 0, to: 0 }, { tile: 7.5, depth: 0.5, scan: 'marble_cliff_05', from: 0, to: 0 }];
+const CLIFF = [{ tile: 340, depth: 26, scan: 'marble_cliff_03', from: 350, to: 1100 }, { tile: 97, depth: 3.5, scan: 'marble_cliff_05', from: 180, to: 600 }, { tile: 31, depth: 2.2, scan: 'marble_cliff_03', from: 0, to: 0 }, { tile: 7.5, depth: 0.5, scan: 'marble_cliff_05', from: 0, to: 0 }];
 const cliffRelief = (x: number, y: number, z: number, nx: number, nz: number, away: number) => {
   const wx = Math.abs(nx) ** 4, wz = Math.abs(nz) ** 4, sum = wx + wz + 1e-9; let push = 0;
   for (const { tile, depth, scan: name, from, to } of CLIFF) { const layer = layers[name]!, share = to ? 0.25 + 0.75 * smooth(from, to, away) : 1; push += ((layer(z / tile, y / tile) * wx + layer(x / tile, y / tile) * wz) / sum) * depth * share; }
@@ -162,7 +163,7 @@ const buildMeadow = async () => {
       const tint: Vec3 = [mix(colour[0], 0.335, dry), mix(colour[1], 0.272, dry), mix(colour[2], 0.165, dry)], tone = 0.78 + 0.44 * random();
       // Each tuft model leans along its own +X; most of them follow the wind.
       const yaw = calm ? random() * 6.283 : Math.atan2(-WIND[1], WIND[0]) + (random() - 0.5) * 2.2;
-      tall.add([x, y - 0.03, z], up, yaw, size * grow ** 0.35, Math.floor(random() * 10), [tint[0] * tone, tint[1] * tone, tint[2] * tone], 1);
+      tall.add([x, y - 0.03, z], up, yaw, size * grow ** 0.35, Math.floor(random() * 10) + (from < 45 ? 0 : 10), [tint[0] * tone, tint[1] * tone, tint[2] * tone], 1);
     }
   }
   // Short living grass at the foot of the tall, and on ground too poor for it; loose stones where there is no turf.
@@ -171,7 +172,7 @@ const buildMeadow = async () => {
     const away = Math.sqrt(random()) * rough, turn = random() * 2 * Math.PI, x = eye[0] + Math.sin(turn) * away, z = eye[2] - Math.cos(turn) * away; if (away < 0.7 || (away > 5 && Math.abs(bearing(x, z)) > seen)) continue;
     if (random() > smooth(rough, rough * 0.35, away)) continue; const y = height(x, z), slope = slopeAt(x, z, 0.5), lie = lieOf(x, z, y, slope); if (y < 0.02 && !lie.bed) continue; const ground = y + groundRelief(x, z, lie) * (1 - lie.rock), up: Vec3 = [-slope[0], 1, -slope[1]], patch = fbm(x * 0.5 + 70, z * 0.5);
     if (random() < 0.32 * smooth(0.46, 0.7, patch + 0.35 * lie.cover) * (1 - lie.sand) * (1 - lie.rock)) { const tone = 0.7 + 0.6 * random(), dry = random(); low.add([x, ground - 0.01, z], [up[0] + WIND[0] * 0.15, 1, up[2] + WIND[1] * 0.15], random() * 6.283, 0.45 + 0.75 * random() * (0.5 + lie.cover), Math.floor(random() * 5), [mix(0.12, 0.26, dry) * tone, mix(0.14, 0.22, dry) * tone, mix(0.05, 0.11, dry) * tone]); }
-    else if (random() < 0.5 * smooth(0.35, 0.75, lie.stony * 0.6 + fbm(x * 0.8, z * 0.8) * 0.6) * (1 - smooth(0.1, 0.5, lie.cover)) * (1 - 0.8 * lie.sand)) { const pale = 0.75 + 0.5 * random(); stones.add([x, ground - 0.004, z], up, random() * 6.283, 0.12 + 1.1 * random() ** 5, Math.floor(random() * 5), [pale, pale, pale]); }
+    else if (random() < 1.3 * smooth(0.3, 0.7, lie.stony * 0.6 + fbm(x * 0.8, z * 0.8) * 0.6) * (1 - smooth(0.1, 0.5, lie.cover)) * (1 - 0.8 * lie.sand)) { const pale = 0.75 + 0.5 * random(); stones.add([x, ground - 0.004, z], up, random() * 6.283, 0.12 + 1.1 * random() ** 5, Math.floor(random() * 5), [pale, pale, pale]); }
   }
   await Promise.all([tall.save('tall'), low.save('low'), stones.save('stones')]);
 };
@@ -193,7 +194,7 @@ const buildMoss = async () => {
         if (moss > 0.42) {
           // A few centimetres of cushion near the lens, coarser and larger clumps further off.
           const thick = clamp((moss - 0.4) * 4), density = away < 6 ? 1500 : away < 12 ? 520 : away < 26 ? 130 : 30, grow = away < 6 ? 1 : away < 12 ? 1.6 : away < 26 ? 2.8 : 5;
-          for (let k = chance(area * density * thick * Number(process.env.MOSS ?? 1)); k > 0; k--) { const p = place(), hue = fbm(p[0] * 1.1 + p[1], p[2] * 1.1), tone = 0.7 + 0.6 * random(), lush = clamp(hue * 1.6 - 0.3 + 0.3 * (random() - 0.5)); sprigs.add(p, [up[0] + (random() - 0.5) * 0.9, up[1] + 0.35 + (random() - 0.5) * 0.4, up[2] + (random() - 0.5) * 0.9], random() * 6.283, grow * (0.55 + 0.8 * random()), Math.floor(random() * 10), [mix(0.19, 0.075, lush) * tone, mix(0.165, 0.105, lush) * tone, mix(0.045, 0.018, lush) * tone]); }
+          for (let k = chance(area * density * thick * Number(process.env.MOSS ?? 1)); k > 0; k--) { const p = place(), hue = fbm(p[0] * 1.1 + p[1], p[2] * 1.1), tone = 0.7 + 0.6 * random(), lush = clamp(hue * 1.6 - 0.3 + 0.3 * (random() - 0.5)); sprigs.add(p, [up[0] + (random() - 0.5) * 0.9, up[1] + 0.35 + (random() - 0.5) * 0.4, up[2] + (random() - 0.5) * 0.9], random() * 6.283, grow * (0.55 + 0.8 * random()), Math.floor(random() * 10), [mix(0.33, 0.13, lush) * tone, mix(0.285, 0.18, lush) * tone, mix(0.07, 0.028, lush) * tone]); }
           if (up[1] > 0.35) for (let k = chance(area * (away < 30 ? 26 : 9) * thick * up[1] * smooth(0.38, 0.62, fbm(a[0] * 0.7 + 11, a[2] * 0.7)) * (0.25 + open)); k > 0; k--) { const p = place(), dry = random(), tone = 0.7 + 0.6 * random(); blades.add([p[0], p[1] - 0.01, p[2]], [up[0] * 0.4 + WIND[0] * 0.25, 1, up[2] * 0.4 + WIND[1] * 0.25], random() * 6.283, (0.5 + 0.9 * random()) * (away < 30 ? 1 : 1.5), Math.floor(random() * 5), [mix(0.10, 0.27, dry) * tone, mix(0.13, 0.225, dry) * tone, mix(0.04, 0.12, dry) * tone]); }
         } else if (up[1] > 0.75 && away < 22 && moss < 0.3) for (let k = chance(area * 9 * smooth(0.5, 0.75, fbm(a[0] * 1.3, a[2] * 1.3 + 4))); k > 0; k--) { const pale = 0.8 + 0.4 * random(); litter.add(place(), up, random() * 6.283, 0.08 + 0.6 * random() ** 6, Math.floor(random() * 5), [pale, pale, pale]); }
       }
@@ -203,6 +204,32 @@ const buildMoss = async () => {
 };
 /** Half the visible angle, opened up for things far above or below the horizon. */
 const seenAcross = (p: Vec3, away: number) => halfAcross + 0.12 + 0.8 * Math.max(0, Math.abs((p[1] - eye[1]) / away) - 0.35);
+
+// ---- Sculpted parts and the Ringer ------------------------------------------------------------------------------------------------
+/** Material slots in the order that materials.js builds them, from the game's surface ids. */
+const SLOTS: Record<number, number> = { 6: 0, 8: 1, 9: 2, 10: 3, 11: 4, 3: 5 };
+const turnUp = (data: Float32Array) => { const out = new Float32Array(data.length); for (let i = 0; i < data.length; i += 3) { out[i] = data[i]!; out[i + 1] = -data[i + 2]!; out[i + 2] = data[i + 1]!; } return out; };
+/** The id most corners of a face agree on. */
+const slotPerFace = (index: Uint32Array, idOf: (vertex: number) => number) => Int32Array.from({ length: index.length / 3 }, (_, f) => { const a = idOf(index[f * 3]!), b = idOf(index[f * 3 + 1]!), c = idOf(index[f * 3 + 2]!); return b === c ? b : a; });
+const indexOf = async (name: string) => new Uint32Array(await Bun.file(join(folder, `${name}.index.u32`)).arrayBuffer());
+const buildParts = async () => {
+  await Promise.all([...new Set((scene.objects as { geometry: string }[]).map((object) => object.geometry))].map(async (name) => {
+    const surface = await bytes(`${name}.surface.u8`), index = await indexOf(name), graded = new Float32Array(surface.length); for (let i = 0; i < surface.length; i++) graded[i] = surface[i]! / 255;
+    await Promise.all([write(`${name}.position.f32`, turnUp(await floats(`${name}.position.f32`))), write(`${name}.index.i32`, index), write(`${name}.surface.f32`, graded), write(`${name}.slot.i32`, slotPerFace(index, (v) => SLOTS[surface[v * 4 + 3]!] ?? 0))]);
+  })); console.log('parts');
+};
+const buildRinger = async () => {
+  // The exported colours have the material folded in; the sculpt still knows which vertex is cloth, leather or skin.
+  const sculpt = parseSculpt(await inflate(await Bun.file('public/assets/player/ringer.tmsh.gz').arrayBuffer())), body = ['body', 'forearms', 'bandages', 'hands', 'boots', 'head', 'trim'].flatMap((name) => { const data = sculpt.get(name)!.attributes.surface!.array as Uint8Array; return Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3]! >> 4); });
+  for (const { name, kind } of scene.ringer.parts as { name: string; kind: string }[]) {
+    const colour = await floats(`${name}.color.f32`), index = await indexOf(name), rgba = new Float32Array((colour.length / 3) * 4).fill(1); for (let i = 0; i < colour.length / 3; i++) rgba.set(colour.subarray(i * 3, i * 3 + 3), i * 4);
+    const local = turnUp(await floats(`${name}.local.f32`)), local4 = new Float32Array((local.length / 3) * 4).fill(1); for (let i = 0; i < local.length / 3; i++) local4.set(local.subarray(i * 3, i * 3 + 3), i * 4);
+    if (kind === 'body' && body.length !== colour.length / 3) throw new Error(`the sculpt has ${body.length} vertices, the figure ${colour.length / 3}`);
+    await Promise.all([write(`${name}.position.f32`, turnUp(await floats(`${name}.position.f32`))), write(`${name}.index.i32`, index), write(`${name}.colour.f32`, rgba), write(`${name}.local.f32`, local4), write(`${name}.slot.i32`, slotPerFace(index, (v) => (kind === 'body' ? body[v]! : 0)))]);
+    const uv = Bun.file(join(folder, `${name}.uv.f32`)); if (await uv.exists()) { const each = new Float32Array(await uv.arrayBuffer()), corners = new Float32Array(index.length * 2); index.forEach((v, i) => { corners[i * 2] = each[v * 2]!; corners[i * 2 + 1] = each[v * 2 + 1]!; }); await write(`${name}.uv.f32`, corners); }
+  }
+  console.log('ringer');
+};
 
 // ---- Shapes made in vertex shaders -------------------------------------------------------------------------------------------------
 const buildShapes = async () => {
@@ -251,6 +278,9 @@ const only = process.env.ONLY?.split(','), wanted = (name: string) => !only || o
 if (wanted('ground')) await buildGround();
 if (wanted('meadow')) await buildMeadow();
 if (wanted('moss')) await buildMoss();
+if (wanted('parts')) await buildParts();
+if (wanted('ringer')) await buildRinger();
 if (wanted('shapes')) await buildShapes();
 if (wanted('sky')) await buildSky();
-await Bun.write(join(target, 'manifest.json'), JSON.stringify(manifest, null, 1));
+// Steps may run side by side: keep what another one has written meanwhile.
+const latest = await Bun.file(join(target, 'manifest.json')).json().catch(() => ({})), scatter = { ...latest.scatter, ...manifest.scatter }; Object.assign(manifest, { ...latest, ...manifest, scatter }); await Bun.write(join(target, 'manifest.json'), JSON.stringify(manifest, null, 1));
