@@ -26,7 +26,7 @@ const SURFACE = /* glsl */ `${CUTOUT}
 void surface(inout Surface s, vec3 world, vec3 view) {
   if (leafAlpha(vUv) < 0.42) discard;
   vec3 leaf = texture(uLeaves, vUv).rgb; float grey = dot(leaf, vec3(0.3, 0.6, 0.1));
-  leaf = mix(vec3(grey), leaf, 0.72) * vec3(0.92, 0.95, 1.0); leaf = mix(leaf, vec3(0.30, 0.31, 0.27), 0.24 * vSurface.b); // leaves turned by the wind show pale undersides
+  leaf = mix(vec3(grey), leaf, 0.85) * vec3(0.55, 0.60, 0.52); leaf = mix(leaf, vec3(0.17, 0.18, 0.145), 0.3 * vSurface.b); // leaves turned by the wind show pale undersides
   s.albedo = leaf * (0.72 + 0.5 * vSurface.a) * 0.82; s.ao = vSurface.r; s.roughness = 0.62; s.translucency = 0.75; s.transmission = leaf * vec3(1.15, 1.2, 0.5); s.wrap = 0.35; s.sheen = 0.2;
 }`;
 
