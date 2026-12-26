@@ -8,7 +8,9 @@ import { windState } from '../../../src/core/wind';
 
 export interface BirdStats {
   minimumPair: number; closePairShare: number; terrainGap: number; capsuleGap: number; landings: number[]; launches: number[];
-  airspeed: number[]; bank: number[]; flapShare: number; nan: boolean; worstStep: number; hardSteps: number;
+  airspeed: number[]; bank: number[]; flapShare: number; nan: boolean; worstStep: number;
+  /** Clearance from every capsule while taking off and landing (a perch is 0.17 m off its own surface). */
+  perchGap: number;
 }
 
 /** Runs birds on the walking puppet and measures what a viewer would notice. Independent of the simulation's own checks. */
@@ -23,7 +25,7 @@ export function runBirds(seconds: number, options: {
   const birds = new Birds(world, capsules, roosts, { seed: options.seed ?? 7, count: options.count });
   const stats: BirdStats = {
     minimumPair: Infinity, closePairShare: 0, terrainGap: Infinity, capsuleGap: Infinity, landings: [], launches: [],
-    airspeed: [], bank: [], flapShare: 0, nan: false, worstStep: 0, hardSteps: 0,
+    airspeed: [], bank: [], flapShare: 0, nan: false, worstStep: 0, perchGap: Infinity,
   };
   const source = new Vector3(), before = new Uint8Array(birds.count), every = options.sampleEvery ?? 12;
   let pairs = 0, close = 0, flap = 0, fliers = 0;
@@ -55,6 +57,7 @@ export function runBirds(seconds: number, options: {
           fliers++; if (birds.flapAmount[i] > 0.1) flap++;
           stats.airspeed.push(Math.hypot(v[o], v[o + 1], v[o + 2])); stats.bank.push(Math.abs(birds.bank[i]));
         }
+        else for (let k = 0; k < capsules.count; k++) stats.perchGap = Math.min(stats.perchGap, capsules.closest(k, p[o], p[o + 1], p[o + 2]) - capsules.radius[k]);
         for (let j = i + 1; j < birds.count; j++) {
           if (birds.mode[j] === BirdMode.perched || birds.mode[j] === BirdMode.gone) continue;
           const d = Math.hypot(p[o] - p[j * 3], p[o + 1] - p[j * 3 + 1], p[o + 2] - p[j * 3 + 2]);

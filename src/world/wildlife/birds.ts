@@ -207,7 +207,6 @@ export class Birds {
         this.occupy(i, order[i]);
         this.mode[i] = M.perched;
         this.activityUntil[i] = random.range(0, 5);
-        // Fold is already complete at the start.
       } else {
         const k = i - (n - aloft), flock = k % 3, a = flock * 2.1 + k * 0.035, r = 50 + flock * 10 + (k % 5) * 2.4;
         const o = i * 3, turn = this.flockDirection[flock];
@@ -310,7 +309,7 @@ export class Birds {
   // ------------------------------------------------------------------ perched
 
   private updatePerched(i: number, dt: number, player: Vector3 | null): void {
-    const o = i * 3, roost = this.roostOf[i], frame = this.roostFrame[roost], random = this.random;
+    const o = i * 3, roost = this.roostOf[i], frame = this.roostFrame[roost];
     this.roostTransform(roost, this.offset[o], this.offset[o + 1], this.offset[o + 2]);
     this.p[o] = this.rx; this.p[o + 1] = this.ry; this.p[o + 2] = this.rz;
 
@@ -343,6 +342,8 @@ export class Birds {
     const alarmed = this.alarmAt[i] < NEVER && !this.calm[i];
     if (alarmed) this.activity[i] = A.alert;
     this.updateActivity(i, dt);
+    this.roostTransform(roost, this.offset[o], this.offset[o + 1], this.offset[o + 2]);
+    this.p[o] = this.rx; this.p[o + 1] = this.ry; this.p[o + 2] = this.rz;
 
     // Stand upright-ish on a tilted surface. The heading is stored in frame space so that the bird turns with the body.
     let hx = this.heading[o], hy = this.heading[o + 1], hz = this.heading[o + 2];
@@ -362,7 +363,6 @@ export class Birds {
     let pitch = this.headTarget[i * 2 + 1];
     if (this.activity[i] === A.preen) pitch += 0.13 * Math.sin((this.time - this.activityStart[i]) * 21);
     this.headPose[i * 2 + 1] += (pitch - this.headPose[i * 2 + 1]) * Math.min(1, dt / 0.05);
-    void random;
   }
 
   private updateActivity(i: number, dt: number): void {
@@ -932,7 +932,7 @@ export class Birds {
   private occupy(i: number, roost: number): void { this.roostOf[i] = roost; this.occupant[roost] = i; }
 
   private touchDown(i: number, roost: number): void {
-    const o = i * 3, frame = this.roostFrame[roost], q = roost * 3;
+    const o = i * 3, frame = this.roostFrame[roost];
     let dx = this.p[o] - this.rx, dy = this.p[o + 1] - this.ry, dz = this.p[o + 2] - this.rz;
     let hx = this.heading[o], hy = 0, hz = this.heading[o + 2];
     if (frame) { // into frame space with the transposed rotation
@@ -942,7 +942,6 @@ export class Birds {
       x = hx; y = hy; z = hz;
       hx = m[0] * x + m[1] * y + m[2] * z; hy = m[4] * x + m[5] * y + m[6] * z; hz = m[8] * x + m[9] * y + m[10] * z;
     }
-    void q;
     this.offset[o] = dx; this.offset[o + 1] = dy; this.offset[o + 2] = dz;
     this.heading[o] = hx; this.heading[o + 1] = hy; this.heading[o + 2] = hz;
     this.landedAt[i] = this.time; this.sortieAt[i] = this.nextSortie();
