@@ -38,7 +38,11 @@ void mantle(inout vec3 p, inout vec3 n) {
   float roll = normal.z, thickness = .0027 + .0017 * smoothstep(.96, 1.0, uv.y);
   p += n * position.z * thickness + edge * roll;
   n = safeUnit(n * position.z + edge * smoothstep(.0,.003,roll));
-  if (deformPass == 0) vSurface = vec4(uv, position.z, 0.0);
+  if (deformPass == 0) {
+    // How deep this spot lies in a fold, or how far it stands out on one, against the cloth two threads of the net away.
+    vec3 around = .25*(at(column-2,row) + at(column+2,row) + at(column,row-2) + at(column,row+2)) - at(column,row);
+    vSurface = vec4(clamp(dot(around, n) / .035, -1.0, 1.0), 0.0, position.z, 0.0);
+  }
 }
 void ribbon(inout vec3 p, inout vec3 n) {
   int row = int(position.y), base = int(position.z-2.0)*${TAIL}, i = base+row;
@@ -50,7 +54,7 @@ void ribbon(inout vec3 p, inout vec3 n) {
   float curl = .4*sin(9.0*v+position.z);
   p = centre + wide*(u*radius) + face*radius*(.18*u*u + curl*u) + along*(.028*u*smoothstep(.91,1.0,v));
   n = safeUnit(face - wide*(.36*u+curl));
-  if (deformPass == 0) vSurface = vec4(uv, 1.0, 1.0);
+  if (deformPass == 0) vSurface = vec4(0.0, 0.0, 1.0, 1.0);
 }
 void deform(inout vec3 p, inout vec3 n, float windTime) {
   if (position.z > 1.5) ribbon(p,n); else mantle(p,n);
@@ -75,15 +79,19 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   float stitches = seam * smoothstep(-.3,.4,sin((hem < side ? pattern.x : pattern.y)*990.0));
   float fibresVisible = 1.0 - smoothstep(.0012,.003, fwidth(pattern.x) + fwidth(pattern.y));
   float dirt = smoothstep(.68,1.0,vUv.y)*smoothstep(.37,.75,stain.a);
-  vec3 dye = mix(vec3(.535,.034,.009), vec3(.14,.006,.003), .82*stripe+.46*piping+.24*seam);
-  dye = mix(dye,vec3(.19,.038,.014),dirt*.54);
+  float valley = smoothstep(-.15,1.0,vSurface.r), ridge = smoothstep(.05,.8,-vSurface.r);
+  // Madder, redder in the depth of the folds and gone pale where sun, rain and rock have been at it.
+  float worn = clamp(.55*ridge + .5*(1.0-smoothstep(.0,.35,vUv.y))*float(!tail) + .5*(stain.b-.5) , 0.0, 1.0);
+  vec3 dye = mix(mix(vec3(.205,.0115,.0055), vec3(.255,.036,.019), worn), vec3(.062,.0035,.0025), .82*stripe+.46*piping+.24*seam);
+  dye *= 1.0 - .38*valley;
+  dye = mix(dye,vec3(.105,.034,.016),dirt*.6);
   dye *= mix(.39,1.0,smoothstep(-1.0,1.0,vSurface.b));
   dye *= .72 + .34*stain.b + .18*nap.b + 1.65*scan.b;
   s.albedo = dye + vec3(.16,.044,.012)*stitches*fibresVisible;
-  s.matte = .95; s.roughness = .93 + .1*scan.a; s.sheen = .42; s.wrap = .11;
-  s.ao = mix(.58,1.0,smoothstep(.0,.3,vUv.y)) * (.92+.15*nap.b);
-  s.transmission = vec3(.51,.037,.009) * (.82 + .36*stain.b);
-  s.translucency = (tail ? .34 : .28) + .14 * (1.0 - smoothstep(.0,.04,edge));
+  s.matte = .95; s.roughness = .93 + .1*scan.a; s.sheen = .30; s.wrap = .06;
+  s.ao = mix(.58,1.0,smoothstep(.0,.3,vUv.y)) * (.92+.15*nap.b) * (1.0 - .55*valley);
+  s.transmission = vec3(.33,.019,.006) * (.82 + .36*stain.b);
+  s.translucency = (tail ? .30 : .16) + .10 * (1.0 - smoothstep(.0,.04,edge));
   mat3 frame = threadFrame(s.normal,world,pattern);
   s.normal = normalize(frame * vec3(.91*scan.rg + .115*(nap.rg-.5), 1.0));
 }`;

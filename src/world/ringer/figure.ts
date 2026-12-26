@@ -72,6 +72,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   mat3 frame = threadFrame(s.normal, world, vUv);
   s.normal = normalize(frame * vec3(xy + strength * fleck.rg, sqrt(max(0.045, 1.0 - dot(xy, xy)))));
   s.albedo = pow((dye + .055) / 1.055, vec3(2.4)) * (1.0 + strength * 1.65 * fleck.b);
+  s.albedo *= mix(vec3(1.0), vec3(.42,.38,.62), smoothstep(.12, .34, s.albedo.r - 3.0 * s.albedo.g)); // the hood is of the mantle's wool: in sunlight a brighter red has no folds
   s.roughness = clamp(relief.a + strength * 0.4 * fleck.a, .29, .98);
   s.ao = mix(vSurface.r, relief.b, vSurface.b * .72);
   if (fabric) {
