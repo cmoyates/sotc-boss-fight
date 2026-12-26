@@ -36,7 +36,7 @@ def build_head(seed=201):
         # losses: a bite from the upper right rim, chips, a long healed crack through the cheek
         bite = np.linalg.norm(q - np.array([-3.95, 3.15, 1.3], F), axis=1) - 1.35 + .35 * noise(p, .9, seed) + .15 * noise(p, .35, seed + 1); d = carve(d, bite, .08)
         for cx, cy, R in ((4.6, -1.6, .55), (3.4, 3.4, .42), (-4.5, -1.9, .6), (-1.6, -4.6, .5)): d = carve(d, np.linalg.norm(q - np.array([cx, cy, 1.75], F), axis=1) - R + .22 * noise(p, .5, seed + 2), .06)
-        line = x - (2.05 - .5 * y * .62 + .22 * np.sin(y * 2.1) + .1 * np.sin(y * 5.3)); d = d + .16 * np.exp(-(line / .075) ** 2) * smoothstep(-3.9, -3.2, y) * smoothstep(3.9, 2.6, y) * (z > .6)
+        line = x - (2.05 - .5 * y * .62 + .22 * np.sin(y * 2.1) + .1 * np.sin(y * 5.3)); d = d + (.34 * np.maximum(0, 1 - np.abs(line) / .15) + .05 * np.exp(-(line / .4) ** 2)) * smoothstep(-3.9, -3.0, y) * smoothstep(3.9, 2.4, y) * smoothstep(.4, .8, z)
         wear = .5 + .5 * noise(p, 3.4, seed + 5); pits = np.maximum(0, .38 - voronoi(p, 1.15, seed + 6, 1.0)[0]) * .55 * smoothstep(.45, .8, wear)
         d = d + pits + .055 * fbm(p, 1.6, 4, seed=seed + 7) + .03 * noise(p, .28, seed + 8) + fissures(p, 2.6, .08, .08, seed + 9) * smoothstep(3.2, 4.0, r)
         ball = sphere(p, [0, 51, 7.7], 2.25); d = smin(d, inter(ball, z - .4), .4)
@@ -49,10 +49,13 @@ def build_head(seed=201):
         q = face_space(p); d = np.full(len(p), 9., F)
         for ang in (62, 90, 118): t = np.radians(ang); c = [5.35 * np.cos(t), 5.35 * np.sin(t), -.9]; d = union(d, torus(q, c, [np.sin(t), -np.cos(t), 0], .36, .1))
         return d
+    # one eye has wept moss for a century: the only green on the face, and a way up it
+    tears = [([(-ex, ey - .5, 1.5), (-ex - .1, ey - 1.2, 1.75), (-ex + .1, ey - 2.2, 1.8), (-ex - .05, ey - 3.0, 1.5)], .62)]
     ropes = [(FACE + s, .3, 4) for s in (spline([(2.6, -3.6, -1.6), (4.6, -2.8, -1.4), (5.3, -.6, -1.7), (4.9, 1.6, -2.2)], 14), spline([(-2.8, -3.4, -1.6), (-4.7, -2.4, -1.5), (-5.3, -.2, -1.8), (-4.6, 2.0, -2.3)], 14))]
     beard = [(FACE + spline([(x, -4.1, -.3), (x * 1.04, -4.9, -.2), (x * 1.0 + .2 * np.sin(x * 9), -5.5 - k, -.7), (x * .9, -6.0 - 1.7 * k, -.9)], 12), np.linspace(.2, .06, 12), 3) for x, k in ((-1.8, .3), (-1.0, .9), (-.25, .5), (.6, 1.1), (1.35, .6), (2.1, .2))]
     def root(p): return np.minimum.reduce([rope(p, path, r, n, 1.0) for path, r, n in ropes + beard]) + .02 * noise(p, .3, seed)
-    return Piece("head", "head", [-6.5, 41.8, 5.4], [6.5, 57.6, 14.2], stone, bronze, root, seed=seed, moss=.42, voxel=.085, collision_voxel=.25, cushion=.08)
+    return Piece("head", "head", [-6.5, 41.8, 5.4], [6.5, 57.6, 14.2], stone, bronze, root, seed=seed, moss=.42, voxel=.064, collision_voxel=.25, cushion=.07, share=.3,
+        trails=[(spline([tuple(k) for k in FACE + np.array(path, float) @ TILT.T], 14), radius) for path, radius in tears], bare=lambda p: (lambda q: smoothstep(3.7, 3.4, np.hypot(q[:, 0], q[:, 1])) * smoothstep(.6, 1.0, q[:, 2]))(face_space(p)))
 
 def build_lid(side, seed):
     """Optional: a stone eyelid. Rotate about local X to blink; origin is the eye."""

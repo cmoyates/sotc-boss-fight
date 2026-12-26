@@ -77,7 +77,7 @@ def bake(quality, names):
     global POOL
     PIECES.update(all_pieces()); names = names or list(PIECES); folder = CACHE / quality; folder.mkdir(parents=True, exist_ok=True); draft = quality == "draft"; jobs = []; start = time.time()
     for name in names:
-        q = PIECES[name]; size = float(np.prod(np.array(q.hi) - q.lo)); fine = min(q.voxel * 2.4, .26) if draft else q.voxel; jobs.append((size / fine ** 2, (name, "", fine, True, 1 if draft else SHARE, folder)))
+        q = PIECES[name]; size = float(np.prod(np.array(q.hi) - q.lo)); fine = min(q.voxel * 2.4, .26) if draft else q.voxel; jobs.append((size / fine ** 2, (name, "", fine, True, 1 if draft else q.share or SHARE, folder)))
         if not draft: jobs.append((size / q.collision_voxel ** 2, (name, "#c", q.collision_voxel, False, .5, folder)))
     jobs.sort(key=lambda j: -j[0]); large = [j for size, j in jobs if size > 300000]
     with multiprocessing.get_context("fork").Pool(kit.WORKERS) as pool:       # forked once, after every field exists

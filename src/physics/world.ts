@@ -85,6 +85,8 @@ export class Collider {
   readonly localBox: Box3;
   readonly worldBox = new Box3();
   enabled = true;
+  /** The last broad-phase query that looked at this collider. */
+  stamp = 0;
   constructor(readonly geometry: BufferGeometry, options: ColliderOptions = {}) {
     this.bvh = options.bvh ?? new MeshBVH(geometry, { maxLeafSize: 8 } as never);
     this.frame = options.frame ?? null;
@@ -109,6 +111,8 @@ const boxTarget = new Vector3();
 const closestInfo = { point: new Vector3(), distance: 0, faceIndex: 0 };
 
 const CELL = 24;
+const overlaps = ({ min, max }: Box3, minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): boolean =>
+  min.x <= maxX && max.x >= minX && min.y <= maxY && max.y >= minY && min.z <= maxZ && max.z >= minZ;
 
 export class World implements PhysicsWorld {
   terrain: TerrainSource | null = null;
@@ -120,7 +124,6 @@ export class World implements PhysicsWorld {
   private readonly scratch = makeHit();
   private readonly candidates: Collider[] = [];
   private stamp = 0;
-  private readonly stamps = new WeakMap<Collider, number>();
 
   add(collider: Collider): Collider {
     if (collider.frame) { this.movers.push(collider); return collider; }
@@ -153,19 +156,13 @@ export class World implements PhysicsWorld {
   waterHeight(x: number, z: number): number { return this.terrain?.water(x, z) ?? -Infinity; }
 
   private gather(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): Collider[] {
-    const found = this.candidates; found.length = 0; this.stamp++;
-    const test = (c: Collider) => {
-      if (!c.enabled || this.stamps.get(c) === this.stamp) return;
-      this.stamps.set(c, this.stamp);
-      const b = c.worldBox;
-      if (b.min.x <= maxX && b.max.x >= minX && b.min.y <= maxY && b.max.y >= minY && b.min.z <= maxZ && b.max.z >= minZ) found.push(c);
-    };
+    const found = this.candidates, stamp = ++this.stamp; found.length = 0;
     for (let i = Math.floor(minX / CELL); i <= Math.floor(maxX / CELL); i++)
       for (let j = Math.floor(minZ / CELL); j <= Math.floor(maxZ / CELL); j++) {
         const list = this.grid.get(i * 4096 + j);
-        if (list) for (const c of list) test(c);
+        if (list) for (const c of list) if (c.stamp !== stamp) { c.stamp = stamp; if (c.enabled && overlaps(c.worldBox, minX, minY, minZ, maxX, maxY, maxZ)) found.push(c); }
       }
-    for (const c of this.movers) test(c);
+    for (const c of this.movers) if (c.enabled && overlaps(c.worldBox, minX, minY, minZ, maxX, maxY, maxZ)) found.push(c);
     return found;
   }
 

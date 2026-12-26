@@ -26,7 +26,9 @@ export class WorldSounds {
     const { mixer } = this;
     const { player, dt } = state;
     this.wind = approach(this.wind, state.wind, dt, 0.5);
-    const { wind } = this;
+    const wind = Math.abs(this.wind);
+    // Below zero the air runs the other way: at the very end the valley breathes in, towards the eye.
+    const indraught = Math.max(0, -this.wind);
     const speed = player.velocity.length();
     const height = Math.max(player.heightAboveGround, mixer.listener.y - 25);
     const high = ramp(height, 8, 50);
@@ -36,7 +38,7 @@ export class WorldSounds {
 
     mixer.loop('windOpen', wind * (1 - 0.35 * high) * exposed, { rate: 0.94 + 0.12 * wind, time: 0.6 });
     mixer.loop('windGrass', wind ** 1.4 * state.grassNearby * (1 - high), { rate: 0.92 + 0.16 * wind, time: 0.4 });
-    mixer.loop('windHigh', Math.min(1.3, wind * high + 0.9 * rush) * exposed, { rate: 0.88 + 0.3 * Math.max(wind * high, rush), time: 0.35 });
+    mixer.loop('windHigh', Math.min(1.3, wind * high + 0.9 * rush + 1.1 * indraught ** 1.5) * exposed, { rate: 0.88 + 0.3 * Math.max(wind * high, rush) + 0.35 * indraught, time: 0.35 });
     mixer.loop('windRuins', wind ** 1.6 * this.ruinsNearby() * (1 - mixer.contact), { rate: 1, time: 1 });
     // Clinging to something that moves: the gusts are its movement.
     this.carried = approach(this.carried, ramp(speed, 0.4, 7), dt, 0.45);

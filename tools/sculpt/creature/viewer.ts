@@ -53,7 +53,7 @@ surface.onBeforeCompile = (shader) => {
     if (id==8) { tint = mix(vec3(.13,.24,.21), vec3(.27,.41,.35), mid*.6+fine*.4); tint = mix(tint, vec3(.20,.13,.065), smoothstep(.45,.75,large*.5+fine*.3+vnoise(vRest*vec3(2.,.4,2.))*.35)*.8); tint = mix(tint, vec3(.42,.29,.13), smoothstep(.72,.98,cavity)*.45); }
     if (id==9) tint = mix(vec3(.055,.045,.04), vec3(.15,.12,.09), fine);
     if (id==10) tint = mix(vec3(.17,.13,.10), vec3(.33,.27,.21), fine);
-    if (id==11) tint = mix(vec3(.80,.74,.62), vec3(.90,.86,.76), fine);
+    if (id==11) tint = mix(vec3(.78,.58,.36), vec3(.90,.74,.52), fine);
     tint *= mix(.45,1.12,smoothstep(.1,.75,cavity));
     vec3 green = mix(vec3(.13,.16,.045), vec3(.30,.30,.10), fine*.7+mid*.3); tint = mix(tint, green, smoothstep(.3,.7,moss+(fine-.5)*.5));
     diffuseColor.rgb = tint;`)

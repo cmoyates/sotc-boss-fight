@@ -67,7 +67,8 @@ export class Engine implements AudioEngine {
     mixer.insideChest = approach(mixer.insideChest, parts.creature.chestAmount(mixer.listener), dt, 0.5);
 
     this.silenceFor = stage === 'silence' || stage === 'choice' || stage === 'leave' ? this.silenceFor + dt : 0;
-    const life = stage === 'choice' || stage === 'leave' ? 0 : ramp(this.silenceFor, DYING_AWAY[1], DYING_AWAY[0]);
+    // Nothing sounds after the end, until the last breath, which is drawn the other way.
+    const life = stage === 'leave' ? clamp01(-state.wind * 1.5) : stage === 'choice' ? 0 : ramp(this.silenceFor, DYING_AWAY[1], DYING_AWAY[0]);
     mixer.life = approach(mixer.life, life, dt, stage === 'remain' ? 4 : 0.8);
     if (mixer.life < 0.001) mixer.life = 0;
 

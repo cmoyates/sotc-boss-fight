@@ -33,7 +33,7 @@ export const VIEWS: Record<string, { eye: number[]; at: number[]; fov?: number }
   stay: { eye: [-14, 15.6, -10], at: [-6.8, 14, -3], fov: 40 },
   stayShoulder: { eye: [11, 50, -17], at: [5.2, 45.6, -7], fov: 38 },
   stayCrown: { eye: [5, 60, -14], at: [0, 56.4, -5.5], fov: 45 },
-  scar: { eye: [-16, 15, 16], at: [-6.8, 9.5, 2], fov: 36 },
+  scar: { eye: [-2.5, 12, 15], at: [-6.8, 9.6, 2], fov: 42 },
   spineBare: { eye: [-6, 45, -20], at: [0, 42, -7], fov: 45 },
   near: { eye: [11.6, 10.2, 5.6], at: [8.2, 9.6, 1.2], fov: 60 },
   nearBack: { eye: [-10.5, 14.6, -5.4], at: [-6.8, 13.4, -1.4], fov: 65 },

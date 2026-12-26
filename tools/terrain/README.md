@@ -4,11 +4,13 @@ From the root on Python 3.12 and Bun, with project dependencies installed
 
 ```sh
 uv venv --python 3.12 .venv
-uv pip install --python .venv numpy==2.5.5 scipy==1.18.1 pillow==12.3.0
+uv pip install --python .venv numpy==2.5.5 scipy==1.18.1 pillow==13.0.0
+.venv/bin/python tools/terrain/plinth.py
 .venv/bin/python tools/terrain/generate.py
 .venv/bin/python tools/terrain/review.py
 bun test tests/terrain
 bun run typecheck
+bun tools/terrain/walk.ts > tools/terrain/WALKS.md
 ```
 
 The generator writes both grids, surface channels, metadata and layout together.
@@ -16,6 +18,23 @@ Review reads the compressed results. The white strokes in the four CPU views are
 height references at the pylon centres, tower and southernmost pair of columns.
 The maps use cyan for the straight circuit. Tests also sweep a closed Three.js
 Catmull–Rom spline with a 7.5 m radius to allow for turning feet.
+
+## First climb and return
+
+The approach runs from the palm toward (23, 223), about 29° east of north.
+The plinth has a 3.46 m climb and a level socket. Its grippable moss strip
+faces the hand. The fingers align with a broken arch behind the terrace when
+looking back along the drowned road. See [the three camera views](../../progress/terrain-return.png).
+
+The lead can consume `layout.practiceStay.position` and `.direction` as world
+coordinates in metres and a unit outward vector. Use a static stay with
+`frame: null`. The controller rehearsal uses a temporary 0.48 m stroke.
+The game still needs the loose stay mesh, a typed layout field in
+`src/world/valley.ts` and a separate draw handler. The current encounter
+looks up every draw as a creature stay. Keep the practice draw out of that list.
+
+[The walk report](WALKS.md) measures first sightings and reveals using
+static sightlines. Run it again after placing new props or moving the bell.
 
 ## Integration assumptions
 
@@ -45,7 +64,7 @@ Catmull–Rom spline with a 7.5 m radius to allow for turning feet.
 `progress/terrain-places.png` shows the real spawn, road and lake cameras from
 `tools/scenarios/places.ts`. For Linux software WebGL the local capture harness
 used system Chromium with SwiftShader and advanced one frame per view.
-The red capsule is the current player proxy.
+That earlier pass used a capsule player proxy. The return views use the merged player model.
 
 `progress/terrain-strata.png` compares the original ranges after the hand turn.
 The top row uses the production terrain shader. The bottom row holds the strata
