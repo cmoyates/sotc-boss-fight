@@ -35,7 +35,11 @@ void main() {
   // Silt takes the colour out of the transmitted light on long, shallow paths.
   vec3 absorb = exp(-(depth * 1.05 + thickness * 0.38) * vec3(1.28, 0.88, 0.83)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   vec3 scatter = vec3(0.048, 0.057, 0.052) * (uSunColor * 0.16 * shadow + ambientLight(vec3(0, 1, 0)) * 0.9); vec3 body = mix(under.rgb, vec3(luminance(under.rgb)), 0.28 * smoothstep(0.1, 1.1, depth)) * absorb * 0.89 + scatter * (1.0 - absorb);
-  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5; ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998); vec3 reflection = textureLod(uReflection, ruv, 0.0).rgb;
+  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5, bank = ruv - vec2(0.0, 11.0 / uResolution.y); ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998); vec4 seen = textureLod(uReflection, ruv, 0.0);
+  // The last metres before a distant shore mirror the wet beach edge-on, as one glaring row of pixels. There the bank above it is shown instead.
+  float rim = smoothstep(45.0, 12.0, thickness) * smoothstep(30.0, 70.0, eye);
+  if (rim > 0.0) { vec3 above = textureLod(uReflection, bank, 0.0).rgb; seen.rgb = mix(seen.rgb, min(seen.rgb, above), rim); }
+  vec3 reflection = seen.rgb;
   float nv = saturate(dot(n, view)); float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0); fresnel = mix(fresnel, fresnel * 0.86, saturate(length(slope) * 3.0)); vec3 h = normalize(view + uSunDirection); float glint = ggxD(saturate(dot(n, h)), 0.055 + 0.05 * g) * 0.030;
   vec3 specular = uSunColor * min(glint, 9.0) * shadow * fresnel * 1.6;
   vec3 color = mix(body, reflection, fresnel) + specular;
@@ -48,6 +52,8 @@ void main() {
              + texture(uDetail, vWorld.zx * 2.37 - slope * 0.23).b * 0.42;
   float edge = depth - 0.062 * wash - 0.022 * ripple.r;
   float shore = (1.0 - smoothstep(0.0, 0.042, abs(edge))) * smoothstep(0.32, 0.68, wash);
+  // From afar the lace would run together into one white stroke along the whole shore.
+  shore *= 1.0 - 0.94 * smoothstep(18.0, 70.0, eye);
   float froth = saturate(ripple.b * 1.2 + shore * 0.67);
   float gate = mix(0.73, 0.475, sqrt(froth));
   float foam = smoothstep(gate, gate + 0.095, lace) * froth * 0.46;

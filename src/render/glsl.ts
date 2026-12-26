@@ -103,7 +103,10 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 direct = sun * nl * microShadow * (diffuseColor / PI * (1.0 - fresnel) + specular);
   if (s.translucency > 0.0) {
     float back = saturate(-nlRaw * 0.65 + 0.35) * (0.35 + 1.4 * pow(saturate(dot(-view, l)), 5.0));
-    direct += sun * s.transmission * back * s.translucency / PI;
+    // The light of the eye does not feed anything: what glows green in the sun turns ashen in it. Cloth keeps its colour.
+    float wan = saturate((uSunColor.g - uSunColor.r) / max(uSunColor.g, 0.001) * 6.0) * step(s.transmission.r, s.transmission.g * 1.6);
+    vec3 through = mix(s.transmission, luminance(s.transmission) * vec3(0.60, 0.76, 0.73), 0.75 * wan);
+    direct += sun * through * back * s.translucency / PI;
   }
   if (s.sheen > 0.0) direct += sun * diffuseColor * s.sheen * pow(1.0 - nv, 3.0) * (0.3 + 0.7 * saturate(nlRaw + 0.5)) * 0.6;
   vec3 bounced = max(vec3(0.0), vec3(1.0) - 0.54 * (1.0 - s.ao)) ; // cheap multi-bounce lift

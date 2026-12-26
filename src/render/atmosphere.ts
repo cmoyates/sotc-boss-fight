@@ -22,7 +22,7 @@ export class Atmosphere {
     // Follow the eased encounter, including partial clearing between the last bell strikes.
     this.pipeline.grade.set(
       mix(1.17, 1.12, cloud) - 0.20 * eye,
-      mix(1.18, 1.13, cloud) + 0.035 * eye,
+      mix(1.18, 1.25, cloud),
       warmth, eye,
     );
 
