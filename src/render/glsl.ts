@@ -82,6 +82,7 @@ struct Surface {
 Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; return s; }
 vec3 ambientLight(vec3 n) {
   vec3 sky = sampleSky(normalize(vec3(n.x, max(n.y, 0.0) * 0.8 + 0.35, n.z)), 6.5).rgb;
+  sky = mix(sky, luminance(sky) * vec3(1.06, 1.0, 0.90), 0.32); // the lit walls of the valley answer the blue
   float up = n.y * 0.5 + 0.5;
   return mix(uGroundBounce, sky, up * up * (3.0 - 2.0 * up)) * uAmbientScale;
 }
