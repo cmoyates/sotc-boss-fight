@@ -24,6 +24,8 @@ export type VaultKind = 'vault' | 'mantle' | 'step' | 'lip';
 /** Finer-grained description of what the body is doing in the air, for animation. */
 /** Seconds of pushing without moving, and of moving without getting anywhere, before the climber looks for another way. */
 const STALL_PATIENCE = 0.35, DETOUR_PATIENCE = 1.5;
+/** Where the hook takes the shaft, measured out from the wall, and how thick the shaft is there. */
+const DRAW_REACH_OUT = 0.95, SHAFT = 0.27;
 export type AirKind = 'jump' | 'fall' | 'scramble' | 'wallJump' | 'leap' | 'thrown';
 
 /** Pelvis height above the feet: the point the body pivots about. */
@@ -1350,8 +1352,15 @@ export class PlayerController {
     this.centreOf(centreScratch);
     this.anchorWorld(v4); v5.copy(this.position);
     this.position.copy(this.input.moveY < -0.3 ? v5 : v4); this.position.y += 0.1;
-    if (!this.probeGround(0.6)) { this.position.copy(v5); return false; }
-    this.position.y = rayHit.point.y;
+    if (!this.probeGround(0.6) || rayHit.normal.y < Math.cos((this.params.walkableDegrees - 2) * DEGREES)) { this.position.copy(v5); return false; }
+    copyHit(rayHit, probeHit);
+    if (this.world.raycast(v1.copy(probeHit.point).addScaledVector(WORLD_UP, 0.3), WORLD_UP, 1, rayHit2)) { this.position.copy(v5); return false; }
+    // A knob that falls away again within a step is crawled over: getting up on it would only mean sliding off.
+    flatten(v2.copy(this.climbVelocity), WORLD_UP); if (v2.lengthSq() < 0.01) flatten(v2.copy(this.cameraForward), WORLD_UP);
+    v1.copy(probeHit.point).addScaledVector(v2.normalize(), 0.45).y += 0.6;
+    if (!this.world.raycast(v1, DOWN, 1.3, rayHit2) || rayHit2.normal.y < Math.cos(this.params.walkableDegrees * DEGREES)) { this.position.copy(v5); return false; }
+    copyHit(probeHit, rayHit);
+    this.position.y = rayHit.point.y; this.regrabDelay = Math.max(this.regrabDelay, 0.2);
     this.takeSupport();
     this.smoothing.add(v1.copy(centreScratch).sub(this.centreOf(v4)));
     this.facing.setY(0); if (this.facing.lengthSq() < 0.02) this.facing.copy(this.cameraForward); this.facing.normalize();
@@ -1748,31 +1757,52 @@ export class PlayerController {
   }
 
   /**
-   * Feet braced on the surface, body leaning out along the spike, hands on its ring. The hands travel with the spike as it
-   * comes; the body throws its weight back with each heave.
+   * A tug of war with the spike: hook over the shaft outside its collar, body beside it, thrown back with each heave. Between
+   * heaves the hook is slid back along the shaft. Where there is a floor the feet stand on it, otherwise they brace on the wall.
    */
   private poseForDraw(dt: number, keep: Vector3 | null): void {
     const stay = this.drawing!;
     this.stayWorld(stay, v1, this.drawAxis);
-    const axis = this.drawAxis;
-    this.drawGrip.copy(v1).addScaledVector(axis, 0.12 + stay.length * stay.progress);
+    const axis = this.drawAxis, effort = this.drawEffort;
     // Up along the surface; on level ground, the side away from where we face.
     v3.copy(WORLD_UP); flatten(v3, axis);
     if (v3.length() < 0.35) { v3.copy(this.facing).multiplyScalar(-1); flatten(v3, axis); }
     if (v3.lengthSq() < 1e-4) v3.set(1, 0, 0);
     v3.normalize();
+    v2.crossVectors(axis, v3);
+    if (keep) { this.drawSide = v0.copy(keep).sub(v1).dot(v2) < 0 ? -1 : 1; this.drawTravel = 0; this.drawFloor = NaN; }
     const flat = smoothstep(0.55, 0.9, axis.y);
-    // On a wall the body hangs out from it, feet below the hands; on a floor it stands beside the spike.
-    const lean = 0.35 + 0.3 * this.drawEffort, blend = keep ? 0.3 : approach(10, dt);
-    v4.copy(v3).multiplyScalar(1 - flat * 0.75).addScaledVector(axis, lerp(lean, 1, flat)).normalize();
+    v2.multiplyScalar(this.drawSide);
+    const shaft = v5.copy(v1).addScaledVector(axis, DRAW_REACH_OUT + this.drawTravel);
+    this.drawGrip.copy(shaft).addScaledVector(v2, SHAFT * 0.75 * (1 - flat)).addScaledVector(v3, SHAFT * (0.7 - flat * 1.7));
+    // Is there a floor to stand on under the place beside the shaft?
+    if (axis.y < 0.55) {
+      v0.copy(shaft).addScaledVector(v2, 0.5).addScaledVector(axis, 0.1);
+      const floor = this.world.raycast(v0, DOWN, 1.75, rayHit) && rayHit.normal.y > 0.6 && rayHit.distance > 0.55 ? rayHit.point.y : NaN;
+      this.drawFloor = Number.isNaN(floor) || Number.isNaN(this.drawFloor) ? floor : lerp(this.drawFloor, floor, approach(8, dt));
+    } else this.drawFloor = NaN;
+    this.drawStanding = !Number.isNaN(this.drawFloor);
+    const lean = (this.drawStanding ? 0.12 + 0.5 * effort : 0.4 + 0.3 * effort), blend = keep ? 0.3 : approach(10, dt);
+    v4.copy(this.drawStanding ? WORLD_UP : v3).multiplyScalar(1 - flat * 0.75).addScaledVector(axis, lerp(lean, 1, flat)).normalize();
     this.up.lerp(v4, blend).normalize();
-    this.facing.lerp(v5.copy(axis).multiplyScalar(flat - 1).addScaledVector(v3, -flat), blend);
+    v4.copy(axis).multiplyScalar(flat - 1).addScaledVector(v3, -flat); if (this.drawStanding) v4.setY(0).normalize().addScaledVector(v2, -0.35);
+    this.facing.lerp(v4, blend);
     flatten(this.facing, this.up); if (this.facing.lengthSq() < 1e-4) this.facing.copy(this.cameraForward); this.facing.normalize();
-    v5.copy(this.drawGrip).addScaledVector(v3, lerp(-0.42, 0.42 + 0.1 * this.drawEffort, flat))
-      .addScaledVector(axis, lerp(0.34 + 0.14 * this.drawEffort, 0.62 + 0.12 * this.drawEffort - 0.6 * stay.length * stay.progress, flat));
+    if (this.drawStanding) {
+      v4.copy(shaft).addScaledVector(v2, 0.5).addScaledVector(axis, 0.12 - this.drawTravel * 0.45); v4.y = this.drawFloor;
+      v5.copy(v4).addScaledVector(this.up, CENTRE);
+    } else {
+      v5.copy(shaft).addScaledVector(v2, lerp(0.34, 0, flat)).addScaledVector(v3, lerp(-0.5, 0.6 + 0.1 * effort, flat))
+        .addScaledVector(axis, lerp(0.05 + 0.3 * effort, -0.1 + 0.16 * effort, flat));
+    }
     if (keep) this.smoothing.add(v0.copy(keep).sub(v5));
     this.position.copy(v5).addScaledVector(this.up, -CENTRE);
   }
+  private drawSide = 1; private drawFloor = NaN;
+  /** How far the hook has come with the spike since it was last seated. */
+  private drawTravel = 0;
+  /** Whether both feet are on a floor beside the spike rather than braced on the wall. */
+  drawStanding = false;
 
   private stepDraw(dt: number): void {
     const stay = this.drawing, p = this.params;
@@ -1793,8 +1823,8 @@ export class PlayerController {
       const give = smoothstep(0.24, 0.64, cycle) - smoothstep(0.24, 0.64, Math.max(0, cycle - dt / p.drawPulse));
       if (give > 0) {
         const delta = Math.min((give * (0.74 + 0.55 * stay.progress)) / p.drawPulses, 1 - stay.progress);
-        stay.progress += delta; this.onDraw(stay.name, delta);
-      }
+        stay.progress += delta; this.drawTravel += delta * stay.length; this.onDraw(stay.name, delta);
+      } else if (cycle > 0.7) this.drawTravel = lerp(this.drawTravel, 0, approach(9, dt));
     }
     this.poseForDraw(dt, null);
     this.velocity.copy(this.frameVelocityNow); this.relativeVelocity.set(0, 0, 0);
