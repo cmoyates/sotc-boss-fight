@@ -102,13 +102,13 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
     direct += sun * s.transmission * back * s.translucency / PI;
   }
   if (s.sheen > 0.0) direct += sun * diffuseColor * s.sheen * pow(1.0 - nv, 3.0) * (0.3 + 0.7 * saturate(nlRaw + 0.5)) * 0.6;
-  vec3 bounced = max(vec3(0.0), vec3(1.0) - 0.85 * (1.0 - s.ao)) ; // cheap multi-bounce lift
+  vec3 bounced = max(vec3(0.0), vec3(1.0) - 0.54 * (1.0 - s.ao)) ; // cheap multi-bounce lift
   vec3 ambient = ambientLight(n) * s.ao * bounced * (diffuseColor + s.translucency * 0.25 * s.transmission);
   vec3 r = reflect(-view, n);
   vec3 environmentFresnel = f0 + (max(vec3(1.0 - s.roughness), f0) - f0) * pow(1.0 - nv, 5.0) * (1.0 - s.matte);
   ambient += sampleSky(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)), 1.0 + 6.0 * s.roughness).rgb * environmentFresnel * s.ao * s.ao * mix(0.35, 1.0, max(s.metallic, s.gloss)) * saturate(1.0 + r.y);
   vec3 total = direct + ambient + s.emission;
-  ambientRatio = saturate(luminance(ambient) / max(luminance(total), 1e-4));
+  ambientRatio = saturate(luminance(ambient + s.emission) / max(luminance(total), 1e-4));
   return total;
 }
 `;

@@ -1,5 +1,5 @@
 import {
-  DepthFormat, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, PerspectiveCamera, Plane, RedFormat, RGBAFormat, Scene,
+  DepthFormat, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, PerspectiveCamera, Plane, RGFormat, RGBAFormat, Scene,
   UnsignedByteType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { COMMON, FULL_FRAGMENT, HEADER } from './glsl';
@@ -16,6 +16,27 @@ vec3 worldFromDepth(vec2 uv, float depth) { vec4 p = uInverseViewProjection * ve
 /** Horizon-based ambient occlusion in two radii: contact detail and architectural mass. */
 const OCCLUSION = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; uniform vec2 uProjectionScale;
+// The cascades miss thin ledges and the final centimetres under a boot.
+// Reject deep crossings so a foreground silhouette cannot shadow the valley.
+float contactLight(vec3 origin, float eye, float jitter) {
+  if (eye > 48.0) return 1.0;
+  vec4 start = uViewProjection * vec4(origin, 1.0);
+  vec4 stepClip = uViewProjection * vec4(uSunDirection * (0.23 + eye * 0.015), 0.0);
+  float blocked = 0.0;
+  for (int i = 0; i < 7; ++i) {
+    float t = (float(i) + 0.5 + jitter) / 7.5;
+    vec4 probe = start + stepClip * t;
+    vec2 uv = probe.xy / probe.w * 0.5 + 0.5;
+    if (probe.w <= 0.0 || any(greaterThan(abs(uv - 0.5), vec2(0.5)))) break;
+    float depth = textureLod(uDepth, uv, 0.0).r;
+    vec4 hit = uInverseViewProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    float gap = probe.w - 1.0 / hit.w;
+    float bias = 0.005 + eye * 0.0016;
+    float occluder = smoothstep(bias, bias * 2.0, gap) * (1.0 - smoothstep(0.065 + bias, 0.14 + bias, gap));
+    blocked = max(blocked, occluder * (1.0 - t * t));
+  }
+  return 1.0 - 0.72 * blocked * (1.0 - smoothstep(24.0, 48.0, eye));
+}
 void main() {
   float depth = textureLod(uDepth, vUv, 0.0).r; if (depth >= 1.0) { outColor = vec4(1.0); return; }
   vec3 p = worldFromDepth(vUv, depth), n = octDecode(textureLod(uNormalVelocity, vUv, 0.0).rg); float eye = distance(p, uCameraPosition); p += n * eye * 0.0015;
@@ -30,13 +51,13 @@ void main() {
       sum += best0 + best1; }
     result *= 1.0 - saturate(sum / float(2 * DIRECTIONS) - 0.03) * (scale == 0 ? 0.95 : 0.85);
   }
-  outColor = vec4(result, 0.0, 0.0, 1.0);
+  outColor = vec4(result, contactLight(p, eye, dither), 0.0, 1.0);
 }`;
 
 const OCCLUSION_BLUR = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
 in vec2 vUv; out vec4 outColor; uniform sampler2D uSource; uniform vec2 uDirection;
 float eyeDepth(vec2 uv) { vec3 p = worldFromDepth(uv, textureLod(uDepth, uv, 0.0).r); return distance(p, uCameraPosition); }
-void main() { float centre = eyeDepth(vUv), sum = 0.0, weight = 0.0; for (int i = -3; i <= 3; i++) { vec2 uv = vUv + uDirection * float(i); float w = exp(-float(i * i) * 0.16) * exp(-abs(eyeDepth(uv) - centre) / (0.02 * centre + 0.02)); sum += textureLod(uSource, uv, 0.0).r * w; weight += w; } outColor = vec4(sum / max(weight, 1e-4)); }`;
+void main() { float centre = eyeDepth(vUv), weight = 0.0; vec2 sum = vec2(0.0); for (int i = -3; i <= 3; i++) { vec2 uv = vUv + uDirection * float(i); float w = exp(-float(i * i) * 0.16) * exp(-abs(eyeDepth(uv) - centre) / (0.02 * centre + 0.02)); sum += textureLod(uSource, uv, 0.0).rg * w; weight += w; } outColor = vec4(sum / max(weight, 1e-4), 0.0, 1.0); }`;
 
 /** Ray-marched haze lit through the shadow cascades: shafts between ribs, the creature's shadow hanging in the air. */
 const VOLUME = /* glsl */ `${FULL_FRAGMENT}${RECONSTRUCT}
@@ -66,9 +87,12 @@ float rainCurtains(vec3 d, float eye) {
 void main() {
   vec4 c = textureLod(uColor, vUv, 0.0); float depth = textureLod(uDepth, vUv, 0.0).r; vec3 p = worldFromDepth(vUv, min(depth, 0.9999999)); float eye = distance(p, uCameraPosition);
   // Depth-aware upsample of the half-resolution buffers.
-  vec4 volume = vec4(0.0); float ao = 0.0, weight = 0.0; for (int i = 0; i < 4; i++) { vec2 uv = vUv + (vec2(i & 1, i >> 1) - 0.5) * uHalfTexel; float d = textureLod(uDepth, uv, 0.0).r; float e = distance(worldFromDepth(uv, min(d, 0.9999999)), uCameraPosition); float w = 1.0 / (0.02 + abs(e - eye) / (eye + 0.1)); volume += textureLod(uVolume, uv, 0.0) * w; ao += textureLod(uOcclusion, uv, 0.0).r * w; weight += w; }
-  volume /= weight; ao /= weight; vec3 color = c.rgb;
-  if (depth < 1.0) { vec3 tint = mix(vec3(ao), vec3(1.0), 0.0); tint = pow(tint, vec3(0.92, 1.0, 1.06)); color *= mix(vec3(1.0), tint, saturate(c.a * 0.85 + 0.22));
+  vec4 volume = vec4(0.0); vec2 occlusion = vec2(0.0); float weight = 0.0; for (int i = 0; i < 4; i++) { vec2 uv = vUv + (vec2(i & 1, i >> 1) - 0.5) * uHalfTexel; float d = textureLod(uDepth, uv, 0.0).r; float e = distance(worldFromDepth(uv, min(d, 0.9999999)), uCameraPosition); float w = 1.0 / (0.02 + abs(e - eye) / (eye + 0.1)); volume += textureLod(uVolume, uv, 0.0) * w; occlusion += textureLod(uOcclusion, uv, 0.0).rg * w; weight += w; }
+  volume /= weight; occlusion /= weight; vec3 color = c.rgb;
+  if (depth < 1.0) {
+    // Scene alpha stores the indirect share. Preserve bounce and emission under contact shadows.
+    vec3 tint = pow(vec3(occlusion.r), vec3(0.84, 0.93, 1.01));
+    color *= mix(vec3(occlusion.g), tint, c.a);
     vec3 dir = (p - uCameraPosition) / eye; float beyond = max(eye - 640.0, 0.0); float far = beyond > 0.0 ? opticalDepth(uCameraPosition + dir * 640.0, p) * 0.6 : 0.0; vec3 extinction = exp(-uFog.x * vec3(0.55, 1.0, 1.75) * eye - far); color = mix(hazeColor(dir), color, extinction); }
   color = color * volume.a + volume.rgb; float curtain = 0.0;
   if (uWeather.y > 0.01 && uRainMotion.z > 0.01) { vec3 d = normalize(p - uCameraPosition); curtain = saturate(rainCurtains(d, depth < 1.0 ? eye : 1e5) * 0.26 * uWeather.y * uRainMotion.z); color = mix(color, sampleSky(normalize(vec3(d.x, 0.4, d.z)), 6.5).rgb * 1.15 + uSunColor * 0.02 * pow(saturate(dot(d, uSunDirection)), 8.0), curtain); }
@@ -206,7 +230,7 @@ export class Pipeline {
     const depth = new DepthTexture(w, h, FloatType); depth.format = DepthFormat; depth.minFilter = depth.magFilter = NearestFilter; this.main.depthTexture = depth;
     this.composite = colour(w, h); this.opaque = colour(w / 2, h / 2);
     this.reflection = new WebGLRenderTarget(w / 2, h / 2, { count: 2, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
-    const small = { type: UnsignedByteType, format: RedFormat }; this.occlusionA = colour(w / 2, h / 2, small); this.occlusionB = colour(w / 2, h / 2, small);
+    const small = { type: UnsignedByteType, format: RGFormat }; this.occlusionA = colour(w / 2, h / 2, small); this.occlusionB = colour(w / 2, h / 2, small);
     this.volume = colour(w / 2, h / 2); this.history = [colour(w, h), colour(w, h)];
     this.bloomDown = []; this.bloomUp = [];
     for (let i = 1; i <= 6; i++) { const bw = Math.max(2, w >> i), bh = Math.max(2, h >> i); this.bloomDown.push(colour(bw, bh)); if (i < 6) this.bloomUp.push(colour(bw, bh)); }

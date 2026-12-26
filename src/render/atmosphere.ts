@@ -33,7 +33,7 @@ export class Atmosphere {
 
     // Light thrown back by the ground follows the light that falls on it.
     const { x, y, z } = globals.uSunColor.value, lit = (1 - 0.86 * smooth(0.15, 0.95, cloud)) * (1 - eye) + eye;
-    globals.uGroundBounce.value.set(0.055 + (x * 0.285 * lit) / 8.6, 0.058 + (y * 0.242 * lit) / 6.5, 0.050 + (z * 0.140 * lit) / 4.25).multiplyScalar(mix(1, 0.55, eye));
+    globals.uGroundBounce.value.set(0.094 + (x * 0.37 * lit) / 8.6, 0.082 + (y * 0.269 * lit) / 6.5, 0.066 + (z * 0.155 * lit) / 4.25).multiplyScalar(mix(1, 0.55, eye));
     globals.uFog.value.set(0.00016 * mix(1, 1.5, rain), 0.00085 * haze * (1 + 0.55 * rain + 0.2 * squall), mix(0.028, 0.016, rain), 1 + 0.6 * wetness);
   }
 }
