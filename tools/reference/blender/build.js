@@ -18,11 +18,14 @@ const HAZE = { dust: 0.6, blue: 1.6, height: 700 };
 /**
  * The game's sky as it must be behind the haze box to look the same through it: the dome has the whole atmosphere painted in already,
  * so what the box adds on the way is taken out and what it swallows is given back.
+ * `colour` turns the sky's own light into what should be seen there, for the moon, and
+ * `distance` is where it stands when that is not beyond all the air.
  */
-export function skyBehindHaze(g, { absolute, data, scene }, direction) {
+export function skyBehindHaze(g, { absolute, data, scene }, direction, colour = (sky) => sky, distance = Infinity) {
   const load = (name) => D.images.load(`${absolute}/${data}/${name}`, { check_existing: true }), sample = (name) => g.node('ShaderNodeTexEnvironment', { image: load(name), interpolation: 'Cubic' }, { 0: direction }).outputs[0], [rayleigh, mie, falloff] = scene.fog;
-  const path = g.math('DIVIDE', -1, g.max(g.split(direction)[2], 0.05)), left = g.combine(...[0.55, 1, 1.75].map((tint) => g.math('EXPONENT', g.mul(path, (mie * HAZE.dust) / falloff + rayleigh * HAZE.blue * HAZE.height * tint)))), added = g.vec('MULTIPLY', sample('haze.hdr'), g.vec('SUBTRACT', [1, 1, 1], left));
-  return g.vec('MAXIMUM', g.vec('DIVIDE', g.vec('SUBTRACT', sample('sky.hdr'), g.scale(added, 0.7)), left), g.scale(sample('sky.hdr'), 0.35));
+  const rise = g.max(g.split(direction)[2], 0.05), path = g.math('DIVIDE', distance === Infinity ? -1 : g.sub(g.math('EXPONENT', g.mul(rise, -distance / HAZE.height)), 1), rise), left = g.combine(...[0.55, 1, 1.75].map((tint) => g.math('EXPONENT', g.mul(path, (mie * HAZE.dust) / falloff + rayleigh * HAZE.blue * HAZE.height * tint)))), added = g.vec('MULTIPLY', sample('haze.hdr'), g.vec('SUBTRACT', [1, 1, 1], left));
+  const seen = colour(sample('sky.hdr'));
+  return g.vec('MAXIMUM', g.vec('DIVIDE', g.vec('SUBTRACT', seen, g.scale(added, 0.7)), left), g.scale(seen, distance === Infinity ? 0.35 : 0.05));
 }
 
 export async function buildView({ fs, bulk, params }) {

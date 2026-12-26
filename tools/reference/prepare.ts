@@ -106,6 +106,13 @@ const buildGround = async () => {
     for (let i = 1; i < samples; i++) { const r = radius[i]!, h = height(eye[0] + sx * r, eye[2] + sz * r), run = (r - radius[i - 1]!) * clamp(Math.abs(eye[1] - h) / r, 0.06, 1); total += Math.hypot(run, h - before) / r + 0.00012; cumulative[c * samples + i] = total; before = h; }
     for (let i = 1; i < samples; i++) cumulative[c * samples + i]! /= total;
   }
+  // Close by, every direction has its rows at the same distances: a ridge far behind must not shear the sand in front of it.
+  const near = radius.findIndex((r) => r > 45), shared = new Float64Array(near + 1);
+  for (let c = 0; c < columns; c++) for (let i = 0; i <= near; i++) shared[i]! += cumulative[c * samples + i]! / columns;
+  for (let c = 0; c < columns; c++) {
+    const from = c * samples, split = cumulative[from + near]!, stretch = (1 - shared[near]!) / (1 - split);
+    for (let i = 0; i < samples; i++) cumulative[from + i] = i <= near ? shared[i]! : shared[near]! + (cumulative[from + i]! - split) * stretch;
+  }
   const count = columns * rows, positions = new Float32Array(count * 3), masks = new Float32Array(count * 4), more = new Float32Array(count * 4), colours = new Float32Array(count * 4), blurred = new Float32Array(samples);
   for (let c = 0; c < columns; c++) {
     // Neighbouring columns must agree on where their rows lie, or the quads shear at every ridge.

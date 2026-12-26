@@ -96,9 +96,9 @@ export function createMaterials({ textures, eye }) {
     stone = g.tint(stone, [0.215, 0.185, 0.135], g.mul(g.smooth(0.45, 0.62, scree), g.smooth(0.55, 0.2, steep))); colour = g.tint(colour, stone, rock);
     // Under water the light has a way down and a way back up, and the silt in it gives a little of its own.
     const [deepRed, deepGreen, deepBlue] = [1.7, 0.6, 0.66].map((rate) => g.math('EXPONENT', g.mul(g.min(altitude(g), 0), rate)));
-    const height = g.mix(g.sum(g.mul(soil.height, 0.02), g.mul(fine, 0.012)), g.sum(g.mul(beds.height, 0.9), g.mul(blocks.height, 0.35), g.mul(fine, 0.02)), rock), damp = g.sat(wet), shine = g.smooth(0.86, 1, damp);
+    const height = g.mix(g.sum(g.mul(soil.height, 0.02), g.mul(fine, 0.012)), g.sum(g.mul(beds.height, 0.9), g.mul(blocks.height, 0.35), g.mul(fine, 0.02)), rock), damp = g.sat(wet), shine = g.mul(g.smooth(0.86, 1, damp), g.smooth(0.09, 0.02, altitude(g)));
     colour = g.scale(colour, g.mix(1, 0.36, damp)); colour = g.vec('ADD', g.vec('MULTIPLY', colour, g.combine(deepRed, deepGreen, deepBlue)), g.vec('MULTIPLY', [0.016, 0.066, 0.06], g.combine(g.not(deepRed), g.not(deepGreen), g.not(deepBlue))));
-    g.surface(g.principled({ 'Base Color': colour, Roughness: g.mix(g.mix(0.93, 0.5, damp), 0.12, g.mul(shine, g.smooth(-0.1, 0, altitude(g)))), Normal: g.bump(height, 1, g.mix(0.9, 0.25, shine)), 'Specular IOR Level': g.mix(0.3, 0.5, damp), 'Diffuse Roughness': 0.7 })); return material;
+    g.surface(g.principled({ 'Base Color': colour, Roughness: g.mix(g.mix(0.93, 0.78, damp), 0.12, g.mul(shine, g.smooth(-0.1, 0, altitude(g)))), Normal: g.bump(height, 1, g.mix(0.9, 0.25, shine)), 'Specular IOR Level': g.mix(0.22, 0.5, shine), 'Diffuse Roughness': 0.7 })); return material;
   };
 
   /** The lake's surface. Colour with depth is in the ground's material, so light needs no caustics to reach the bed. */
