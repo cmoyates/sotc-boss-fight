@@ -351,7 +351,7 @@ export class PlayerAnimator {
 
   /** The poses are drawn for a stance of 3/8 of the cycle; squeeze or stretch time so the real stance fits them. */
   private canonicalPhase(phase: number): number {
-    const half = phase < 0.5 ? 0 : 0.5, x = (phase - half) * 2, knee = clamp(this.duty * 2, 0.3, 0.95), drawn = lerp(0.95, 0.68, this.runBlend);
+    const half = phase < 0.5 ? 0 : 0.5, x = (phase - half) * 2, knee = clamp(this.duty * 2, 0.55, 0.95), drawn = lerp(0.95, 0.68, this.runBlend); // any shorter and the free leg would whip forward in two frames
     const warped = x < knee ? (x / knee) * drawn : drawn + ((x - knee) / (1 - knee)) * (1 - drawn);
     return half + warped * 0.5;
   }
@@ -1139,6 +1139,7 @@ export class PlayerAnimator {
     if (weight < 1) { ankle.lerp(rig.position[leg.foot]!, 1 - weight); footRotation.slerp(rig.rotation[leg.foot]!, 1 - weight); }
     // Knee follows the keyed thigh, steadied by the direction of the toes.
     a4.set(0, 0, 1).applyQuaternion(rig.rotation[leg.thigh]!); a4.addScaledVector(foot.forward, 0.55 * weight);
+    if (this.body.mode === 'ground') this.planner.drawn[2 + s]!.steer(rig, ankle, a4, this.frameTime); // a heel drawn up under the hip leaves the knee without a direction for a moment
     solveTwoBone(rig, leg.thigh, leg.shin, leg.foot, THIGH, SHIN, ankle, a4, false);
     rig.rotation[leg.foot]!.copy(footRotation);
     rig.position[leg.toe]!.copy(BALL_OFFSET).applyQuaternion(footRotation).add(rig.position[leg.foot]!);
