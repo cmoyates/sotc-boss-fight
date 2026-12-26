@@ -15,6 +15,7 @@ export const SCAN_LAYERS = [
   { name: 'mud_cracked_dry_03', metres: 2.0, flatten: 0.6 },
   { name: 'marble_cliff_03', metres: 5.7, flatten: 0.4 },
   { name: 'marble_cliff_04', metres: 12.7, flatten: 0.4 },
+  { name: 'moss_mat', metres: 1.0, flatten: 0.7 }, // laid by tools/scans.py from the sprigs of moss_01
 ] as const;
 export type ScanName = (typeof SCAN_LAYERS)[number]['name'];
 export const SCAN_SIZE = 2048;
