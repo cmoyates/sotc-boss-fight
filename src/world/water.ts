@@ -33,7 +33,7 @@ void main() {
   float behind = textureLod(uOpaque, screen, 0.0).a; float thickness = max(behind - eye, 0.0); vec2 bent = screen + n.xz * vec2(0.55, -0.55) * min(thickness, 1.0) * 0.35 / max(eye * 0.12, 1.0); vec4 under = textureLod(uOpaque, bent, 0.0); if (under.a < eye - 0.02) under = textureLod(uOpaque, screen, 0.0); thickness = max(under.a - eye, 0.0);
   float depth = thickness * max(view.y, 0.06);
   // Silt takes the colour out of the transmitted light on long, shallow paths.
-  vec3 absorb = exp(-(depth * 1.05 + thickness * 0.38) * vec3(1.28, 0.88, 0.83)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
+  vec3 absorb = exp(-(depth * 1.05 + thickness * 0.38) * vec3(1.14, 0.90, 0.92)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   vec3 scatter = vec3(0.048, 0.057, 0.052) * (uSunColor * 0.16 * shadow + ambientLight(vec3(0, 1, 0)) * 0.9); vec3 body = mix(under.rgb, vec3(luminance(under.rgb)), 0.28 * smoothstep(0.1, 1.1, depth)) * absorb * 0.89 + scatter * (1.0 - absorb);
   vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5, bank = ruv - vec2(0.0, 11.0 / uResolution.y); ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998); vec4 seen = textureLod(uReflection, ruv, 0.0);
   // The last metres before a distant shore mirror the wet beach edge-on, as one glaring row of pixels. There the bank above it is shown instead.

@@ -84,7 +84,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 grassMass = meadow * (0.72 + 0.32 * sheen + 0.12 * (fine.b - 0.5)) * mix(0.50, 0.94, grassFar);
 
   // Bare earth: dust over darker soil, cracked where water stood, trodden smooth along the ways people took.
-  float trodden = smoothstep(0.46, 0.66, folded.b * 0.2 + broad.b * 0.4 + medium.a * 0.4 + 0.25 * smoothstep(0.02, 0.3, splat.b)); vec3 soil = mix(vec3(0.178, 0.142, 0.099), vec3(0.300, 0.252, 0.182), smoothstep(0.25, 0.75, medium.a * 0.6 + broad.a * 0.4 + 0.25 * trodden - 0.1)); vec3 soilTilt = vec3(0.0); float soilOpen = 1.0;
+  float trodden = smoothstep(0.46, 0.66, folded.b * 0.2 + broad.b * 0.4 + medium.a * 0.4 + 0.25 * smoothstep(0.02, 0.3, splat.b)); vec3 soil = mix(vec3(0.215, 0.176, 0.128), vec3(0.335, 0.286, 0.212), smoothstep(0.25, 0.75, medium.a * 0.6 + broad.a * 0.4 + 0.25 * trodden - 0.1)); vec3 soilTilt = vec3(0.0); float soilOpen = 1.0;
   float soilShare = (1.0 - rockAmount) * (1.0 - smoothstep(60.0, 110.0, distanceToEye)), earthScanned = uScanAmount[SCAN_DRY_GROUND_ROCKS]; vec3 stones = vec3(1.0);
   if (soilShare > 0.01 && earthScanned > 0.0) { // stony earth, cracked where water stood and only on the level, gravel where it slides or is trodden
     float parched = smoothstep(0.50, 0.66, broad.a * 0.35 + medium.b * 0.65) * smoothstep(0.45, 0.15, grade) * (1.0 - trodden), gravel = saturate(smoothstep(0.45, 0.62, medium.a * 0.6 + medium.b * 0.4) * 0.6 + screeAmount * 1.4 + trodden * 0.4);
@@ -104,14 +104,17 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec3 scree = mix(vec3(0.225, 0.205, 0.175), vec3(0.385, 0.340, 0.268), saturate(medium.b * 0.5 + fine.b * 0.7)) * (0.72 + 0.4 * medium.a) * mix(vec3(luminance(stones)), stones, 0.5);
   vec3 ground = mix(soil, grassMass, coverMask * mix(0.55, 1.0, grassFar)); ground = mix(ground, mix(scree, ground, core ? 0.45 : 0.25), screeAmount * mix(0.6, 1.0, grassFar));
   // Wet sand and paving.
-  float sandAmount = smoothstep(0.30, 0.70, splat.a + (medium.b - 0.5) * 0.35); vec3 sand = mix(vec3(0.340, 0.290, 0.205), vec3(0.245, 0.215, 0.160), medium.a) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); } float wet = smoothstep(0.42, 0.02, world.y + (medium.b - 0.5) * 0.18) * step(-3.0, world.y);
+  float beach = smoothstep(1.9, 0.6, world.y + (medium.b - 0.5) * 1.1) * step(-3.0, world.y); // the lake leaves pale silt where it has stood
+  float sandAmount = smoothstep(0.30, 0.70, max(splat.a, beach) + (medium.b - 0.5) * 0.35); vec3 sand = mix(vec3(0.395, 0.350, 0.270), vec3(0.300, 0.272, 0.218), medium.a) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); } float wet = smoothstep(0.26, 0.02, world.y + (medium.b - 0.5) * 0.18) * step(-3.0, world.y);
   ground = mix(ground, sand, sandAmount * 0.85);
   float turf = ledge * rockAmount; ground = mix(ground, mix(rock, meadow * 0.62, ledge * 0.85), rockAmount);
   // Peaks go pale.
   float snow = smoothstep(560.0, 900.0, world.y + 260.0 * (broad.b - 0.5)) * smoothstep(0.55, 0.80, rn.y); ground = mix(ground, vec3(0.62, 0.63, 0.64), snow * 0.85);
-  ground *= mix(vec3(1.0), vec3(0.36, 0.38, 0.41), wet * (1.0 - rockAmount * 0.4));
+  ground *= mix(vec3(1.0), vec3(0.50, 0.52, 0.54), wet * (1.0 - rockAmount * 0.4));
   vec3 gn = normalize(n + vec3((medium.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.4 * near, 0.0, (medium.g - 0.5) * 0.55 + (fine.g - 0.5) * 0.4 * near) * (0.35 + 0.4 * sandAmount + 0.9 * screeAmount) + soilTilt * mix(1.0, 0.45, max(sandAmount, coverMask * 0.6)));
   s.normal = normalize(mix(gn, rn, rockAmount)); s.albedo = ground; s.roughness = mix(0.95, 0.30, wet * 0.75);
+  // Pores and cracks hide little of the sky from level ground.
+  soilOpen = mix(1.0, soilOpen, 0.55 * (1.0 - 0.8 * sandAmount));
   s.ao = mix(min(soilOpen, 1.0), 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover)); s.ao = mix(s.ao * (0.75 + 0.25 * fine.b), mix(0.25, 1.0, smoothstep(0.15, 0.62, open)), rockAmount);
   s.hollow = clamp(hollow * 1.6 + 0.10 - grade * 2.4, -1.0, 1.0) - rockAmount * 0.5; // where rain will stand
   float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * (1.0 - 0.6 * screeAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = max(grassy * (0.55 + 0.7 * sheen), turf * 0.4); s.wrap = grassy * 0.4;
