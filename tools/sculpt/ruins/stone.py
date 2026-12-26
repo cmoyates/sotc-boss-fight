@@ -1,0 +1,64 @@
+"""Shared carving vocabulary. Distance helpers take metre coordinates."""
+from kit import *
+from numpy import minimum as mn, maximum as mx, hypot, sin, cos, pi, clip
+
+groups = {}
+notes = {}
+draft = os.getenv('DRAFT') == '1'
+
+
+def joint(u, period):
+    return abs(u - period*np.rint(u/period))
+
+
+def profile(t, knots):
+    return np.interp(t, *zip(*knots)).astype(F)
+
+
+def arch(x, y, radius, spring):
+    # Inward foot below the widest point, two intersecting circles above it.
+    h = (y-spring)/radius
+    return radius * (hypot(abs(x)/radius+.32, mx(h, -.48)) - 1.32)
+
+
+def disc(x,y,z,r):
+    radial = hypot(x,y)
+    rim = hypot(radial-.94*r, z)-.063*r
+    core = mx(radial-.83*r, abs(z)-.115*r+.055*radial)
+    return mn(rim, mx(core, .038*r-abs(y)))
+
+
+def damage(p, seed):
+    x,y,z = p.T
+    # Bedding, local losses and a wandering fracture across several courses.
+    grit = noise(p,.23,seed)
+    bed = noise(p,.83,seed+3)
+    fault = joint(x+.41*y-.57*z+.49*bed+.1*grit+seed, 7.7)
+    return .039*grit + .067*bed + .33*mx(0,bed+.38*grit-.44) + .17*smoothstep(.125,.016,fault)
+
+
+def bond(x,y,scale=1):
+    row = np.floor(y/(.82*scale))
+    seam = mn(joint(y,.82*scale), joint(x+row*1.37*scale,2.19*scale))
+    return .106*scale*smoothstep(.112*scale,.014*scale,seam)
+
+
+def plant(p,n,ao,cavity):
+    wet = noise(p,1.8,8)*.53 + noise(p,.38,7)*.31
+    moss = smoothstep(.27,.98,.79*n[:,1]+wet+.76*(1-ao)+.32*(.5-cavity))
+    return dict(moss=moss)
+
+
+def add(group,name,field,half,top,note,voxel=.1,bottom=-1.5,collision=.27,paint=plant,wear=1):
+    def stone(p):
+        d = field(p)
+        if wear and not draft:
+            near = abs(d)<.57*wear
+            d[near] += wear*damage(p[near],sum(map(ord,name)))
+        return d
+    width,depth = half
+    gap = max(.55,2*voxel)
+    part = Part(name,stone,[-width-gap,bottom-gap,-depth-gap],[width+gap,top+gap,depth+gap],
+                max(voxel*1.85,collision) if draft else voxel,collision,paint=paint)
+    groups.setdefault(group,[]).append(part)
+    notes[name] = note
