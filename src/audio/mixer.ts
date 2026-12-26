@@ -11,7 +11,7 @@
 import type { Vector3 } from '../contracts';
 import { Ducking, DUCKS, type DuckName } from './duck';
 import type { SoundLibrary } from './library';
-import { Muffle, OcclusionField, type SourceShape } from './occlusion';
+import { Muffle, OcclusionField, shapeOf, type SourceShape } from './occlusion';
 import { airCutoff, approach, crossfade, decibels, distanceGain, OCCLUDED_LEVEL, propagationDelay, reverbSend } from './propagation';
 import { LOOPS, SOUNDS, SPACES, type BusName, type LoopName, type LoopSpec, type SoundName, type SoundSpec } from './soundMap';
 import { VariantPicker } from './variation';
@@ -193,7 +193,7 @@ export class Mixer {
     const skip = options.skip ?? 0;
     const duration = clip.info.duration - skip;
     const id = this.pool.request(
-      { group: name, priority: spec.priority, loudness: heard, start, end: start + duration / rate, maxInGroup: spec.maxVoices, protected: spec.bus === 'toll' }, now);
+      { group: name, priority: spec.priority, loudness: heard, start, end: start + duration / rate, maxInGroup: spec.maxVoices, protected: spec.bus === 'toll' && spec.priority === 5 }, now);
     if (!id) return 0;
     this.lastStart.set(name, now);
 
@@ -213,7 +213,7 @@ export class Mixer {
     gain.connect(send).connect(this.spaces.valley.input);
     // Loudness normalisation, with a ceiling so that very peaky clips cannot leap out.
     const base = Math.min(decibels(level - clip.info.lufs), 1.6 / clip.info.peak);
-    const voice: Voice = { id, spec, source, filter, gain, send, panner, position, track: options.track, base, shape: shapeOf(spec, options.part), muffle: new Muffle() };
+    const voice: Voice = { id, spec, source, filter, gain, send, panner, position, track: options.track, base, shape: shapeOf(isLarge(spec), options.part), muffle: new Muffle() };
     this.voices.set(id, voice);
     this.placeVoice(voice, true);
     source.onended = () => this.forget(id);
@@ -334,8 +334,7 @@ export class Mixer {
 
 interface LoopOptions { rate?: number; position?: Point; cutoff?: number; time?: number; part?: string }
 
-/** Anything the creature does is metres across; anything the player does is a hand's breadth. */
-const shapeOf = (spec: { space?: { reference: number } }, part?: string): SourceShape => ({ part, clearance: part || (spec.space?.reference ?? 0) >= 14 ? 4 : 0.6 });
+const isLarge = (spec: { space?: { reference: number } }) => (spec.space?.reference ?? 0) >= 14;
 
 /** A looping bed whose level follows the game. The source exists only while it can be heard. */
 class Loop {
@@ -355,7 +354,7 @@ class Loop {
 
   constructor(private readonly mixer: Mixer, readonly spec: LoopSpec, bus: AudioNode, reverb: AudioNode) {
     const { context } = mixer;
-    this.shape = shapeOf(spec);
+    this.shape = shapeOf(isLarge(spec));
     this.filter = context.createBiquadFilter();
     this.filter.type = 'lowpass';
     this.filter.Q.value = 0.3;
@@ -375,7 +374,7 @@ class Loop {
   get playing(): boolean { return this.source !== null; }
 
   set(level: number, { rate = 1, position, cutoff = 20000, time = 0.25, part }: LoopOptions): void {
-    if (part !== this.shape.part) this.shape = shapeOf(this.spec, part);
+    if (part !== this.shape.part) this.shape = shapeOf(isLarge(this.spec), part);
     this.target = level;
     this.rate = rate;
     this.cutoff = cutoff;

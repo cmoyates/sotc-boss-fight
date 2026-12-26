@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { Vector3 } from 'three';
 import { Breathing } from '../../src/audio/breathing';
-import type { PhysicsWorld, SurfaceHit } from '../../src/contracts';
+import type { AudioState, PhysicsWorld, SurfaceHit } from '../../src/contracts';
+import type { Mixer } from '../../src/audio/mixer';
+import { WorldSounds } from '../../src/audio/worldSounds';
 import { Ducking, DUCKS } from '../../src/audio/duck';
 import { markerShift } from '../../src/audio/library';
 import { Muffle, OcclusionField } from '../../src/audio/occlusion';
@@ -80,26 +82,26 @@ describe('occlusion', () => {
   };
   const far = { x: 0, y: 0, z: 100 };
   test('walls hide; the part that sounds, the part that is held and the last metres do not', () => {
-    expect(field({ z: 50 }).result.blocked(far, { clearance: 1 })).toBe(true);
-    expect(field({ z: 50 }).result.blocked({ ...far, z: 40 }, { clearance: 1 })).toBe(false);
-    expect(field({ z: 97 }).result.blocked(far, { clearance: 4 })).toBe(false);
-    expect(field({ z: 50, part: 'head' }).result.blocked(far, { part: 'head', clearance: 1 })).toBe(false);
+    expect(field({ z: 50 }).result.blocked(far, { clearance: 1, lift: 0 })).toBe(true);
+    expect(field({ z: 50 }).result.blocked({ ...far, z: 40 }, { clearance: 1, lift: 0 })).toBe(false);
+    expect(field({ z: 97 }).result.blocked(far, { clearance: 4, lift: 0 })).toBe(false);
+    expect(field({ z: 50, part: 'head' }).result.blocked(far, { part: 'head', clearance: 1, lift: 0 })).toBe(false);
     const { result } = field({ z: 20, part: 'armL' }, { z: 60, part: 'chest' });
     result.held = 'armL';
-    expect(result.blocked(far, { clearance: 1 })).toBe(true);
+    expect(result.blocked(far, { clearance: 1, lift: 0 })).toBe(true);
     result.held = 'chest';
-    expect(result.blocked(far, { part: 'armL', clearance: 1 })).toBe(false);
+    expect(result.blocked(far, { part: 'armL', clearance: 1, lift: 0 })).toBe(false);
   });
   test('looks ten times a second at most and eases towards the answer', () => {
     const { result } = field();
     const wall = field({ z: 50 });
     const muffle = new Muffle();
-    expect(muffle.update(result, far, { clearance: 1 }, 0)).toBe(0);
+    expect(muffle.update(result, far, { clearance: 1, lift: 0 }, 0)).toBe(0);
     result.world = wall.result.world;
     let before = 0;
     for (let time = 1 / 60; time < 1; time += 1 / 60) {
       result.beginFrame();
-      const amount = muffle.update(result, far, { clearance: 1 }, time);
+      const amount = muffle.update(result, far, { clearance: 1, lift: 0 }, time);
       expect(amount - before).toBeLessThan(0.1);
       before = amount;
     }
@@ -209,6 +211,32 @@ test('a toll takes 4 dB from the music and 6 from the wind, and gives them back 
   expect(ducking.value('music', 0.84)).toBeCloseTo(0);
   expect([ducking.value('music', 1), ducking.value('world', 1)]).toEqual([-4, -6]);
   expect(ducking.value('world', 1 + DUCKS.toll.hold + 3)).toBeCloseTo(0);
+});
+
+test('wind that blows backwards at the very end is still wind, and no wind is none', () => {
+  const levels = new Map<string, number>();
+  const picker = new VariantPicker(() => 0.5);
+  const mixer = {
+    picker, contact: 0, insideChest: 0, listener: { x: 0, y: 2, z: 0 }, play: () => 1,
+    loop: (name: string, level: number, options: { rate?: number } = {}) => {
+      expect(Number.isFinite(level) && level >= 0 && Number.isFinite(options.rate ?? 1)).toBe(true);
+      levels.set(name, level);
+    },
+  } as unknown as Mixer;
+  const world = new WorldSounds(mixer, { on: () => () => {}, emit: () => {} });
+  const at = (wind: number) => {
+    const state = {
+      dt: 1 / 60, wind, grassNearby: 1, waterNearby: 1, stage: 'leave', creature: { drawn: {}, distress: 0 },
+      player: { velocity: new Vector3(), heightAboveGround: 0 },
+    } as unknown as AudioState;
+    for (let i = 0; i < 600; i++) world.update(state);
+    return Object.fromEntries(levels);
+  };
+  const outward = at(1), still = at(0), inward = at(-1.25);
+  expect(outward.windGrass).toBeGreaterThan(0.5);
+  expect(Object.values(still).every((level) => level < 1e-3)).toBe(true);
+  expect(inward.windGrass).toBeGreaterThan(0.5);
+  expect(inward.windHigh).toBeGreaterThan(outward.windHigh!);
 });
 
 test('decoder delay is measured from the click at the head of a bank', () => {

@@ -12,6 +12,7 @@ export const SCENES: Record<string, Scene> = {
   climb: { seconds: 70, cues: [[0, { onCreature: true, height: 12, stage: 'noticed', awareness: 0.6, distress: 0.2, stamina: 0.7 }], [2, 'grab stone'], [5, 'grab moss'], [12, { height: 34 }], [20, 'toll'], [34, { distress: 0.75, strain: 0.6, stamina: 0.25 }], [36, 'voice: alarm'], [40, 'hand sweep'], [44, 'joint strain'], [46.4, 'heave at 10%'], [47.55, 'heave at 10%'], [48.7, 'heave at 50%'], [49.85, 'heave at 50%'], [51, 'heave at 90%'], [52.15, 'heave at 90%'], [53, 'draw knee stay']] },
   notice: { seconds: 30, cues: [[0, { distance: 40, stage: 'indifference' }], [6, 'first notice'], [6.1, { awareness: 0.9, stage: 'noticed' }], [9, 'voice: curious']] },
   wounds: { seconds: 75, cues: [[0, { distance: 60, stage: 'struggle', wind: 0.4, walking: false }], [2, 'toll'], [18, 'draw knee stay'], [28, 'toll'], [42, 'draw shoulder stay'], [54, 'toll'], [66, 'draw crown stay']] },
+  leaving: { seconds: 26, cues: [[0, { distance: 60, stage: 'choice', wind: 0, walking: false, playerSpeed: 2, playerWalking: true }], [5, { stage: 'leave' }], [8, { wind: -0.3 }], [11, { wind: -0.8 }], [14, { wind: -1.25 }]] },
   ending: { seconds: 90, cues: [[0, { distance: 45, stage: 'surrender', wind: 0.3, walking: false }], [18, { stage: 'silence', wind: 0 }], [19, 'collapse'], [21, 'voice: lament'], [64, { stage: 'choice', playerSpeed: 2, playerWalking: true }], [72, 'strike the bell'], [73, { stage: 'remain', wind: 0.25 }]] },
 };
 

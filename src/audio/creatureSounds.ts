@@ -44,10 +44,10 @@ export class CreatureSounds {
   constructor(private readonly mixer: Mixer, events: EventBus) {
     const { picker } = mixer;
     this.unsubscribe = [
-      events.on('creature/footstep', ({ position, impact, material }) => {
+      events.on('creature/footstep', ({ position, foot, impact, material }) => {
         const throughBody = mixer.contact > 0.5;
         const gain = 20 * Math.log10(Math.max(0.12, Math.min(impact, 1.5)));
-        const at = { position, gain, throughBody };
+        const at = { position, gain, throughBody, part: `foot${foot}` };
         mixer.play('stepThump', at);
         if (material === 'water') mixer.play('stepWater', at);
         else {
@@ -58,8 +58,8 @@ export class CreatureSounds {
         const distance = mixer.distanceTo(position);
         if (distance < 9 && !throughBody) this.nearMiss(distance, 9);
       }),
-      events.on('creature/footLift', ({ position }) => {
-        mixer.play('footLift', { position, throughBody: mixer.contact > 0.5 });
+      events.on('creature/footLift', ({ position, foot }) => {
+        mixer.play('footLift', { position, part: `foot${foot}`, throughBody: mixer.contact > 0.5 });
         if (picker.between(0, 1) < 0.5) mixer.play('root', { position, delay: 0.4 });
       }),
       events.on('creature/handImpact', ({ position, impact }) => {

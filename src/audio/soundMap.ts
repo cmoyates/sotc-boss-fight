@@ -48,7 +48,7 @@ export const SOUNDS = {
   tollDistant: { group: 'bell/distant', bus: 'toll', loudness: -23, priority: 5, pitch: 0, level: 0, reverb: 0.1, maxVoices: 1, space: { reference: 300, rolloff: 0.6, maximum: 1200 } },
   bellClink: { group: 'bell/clink', bus: 'toll', loudness: -27, space: BODY, priority: 2, pitch: 0.3, level: 3, reverb: 0.4, maxVoices: 3, cooldown: 1.2 },
   bellBroken: { group: 'bell/broken', bus: 'toll', loudness: -10, space: HUGE, priority: 5, pitch: 0, level: 0, reverb: 0.4, maxVoices: 1 },
-  bellHuman: { group: 'bell/human', bus: 'toll', loudness: -21, space: BODY, priority: 5, pitch: 0, level: 0.5, reverb: 0.45, maxVoices: 3 },
+  bellHuman: { group: 'bell/human', bus: 'toll', loudness: -21, space: BODY, priority: 5, pitch: 0, level: 0.5, reverb: 0.45, maxVoices: 6 },
 
   stepThump: creature('step/thump', -15, LARGE, 3, { maxVoices: 4, pitch: 1.2 }),
   stepCrack: creature('step/crack', -20, LARGE, 3),

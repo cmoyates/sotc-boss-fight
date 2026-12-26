@@ -16,6 +16,19 @@ export interface SourceShape {
   part?: string;
   /** Hits this close to the source are the source. Metres. */
   clearance: number;
+  /** Metres above the given position at which the sound really leaves. */
+  lift: number;
+}
+
+/** The bell hangs six metres below its bone, and the open chest around it was built to let it out: only limbs, hips and hills hide it. */
+const BELL: SourceShape = { part: 'bell', clearance: 10, lift: -6 };
+
+/** `large`: made by the creature or its surroundings, metres across. Otherwise a hand's breadth. */
+export function shapeOf(large: boolean, part?: string): SourceShape {
+  if (part === 'bell') return BELL;
+  // Things on the ground are heard from a little above it, or every ripple of the meadow would hide them.
+  const onGround = !part || part.startsWith('foot');
+  return { part, clearance: large || part ? 4 : 0.6, lift: onGround ? (large || part ? 2.4 : 0.4) : 0 };
 }
 
 /** The state of one sound: how blocked it is, 0..1. */
@@ -56,13 +69,12 @@ export class OcclusionField {
     return this.raysLeft > 0;
   }
 
-  blocked(source: Point, { part, clearance }: SourceShape): boolean {
+  blocked(source: Point, { part, clearance, lift }: SourceShape): boolean {
     const { world, origin, direction, hit, ear } = this;
     if (!world) return false;
     this.raysLeft--;
     origin.set(ear.x, ear.y, ear.z);
-    // Large things on the ground are heard from a little above it, or every ripple of the meadow would hide them.
-    direction.set(source.x - ear.x, source.y + clearance * 0.6 - ear.y, source.z - ear.z);
+    direction.set(source.x - ear.x, source.y + lift - ear.y, source.z - ear.z);
     let left = direction.length() - clearance;
     if (left <= 0) return false;
     direction.normalize();
