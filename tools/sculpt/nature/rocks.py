@@ -19,12 +19,17 @@ def jointed(seed,height,depth,dip,stack=False):
     planes=[]
     for angle in np.arange(8)*np.pi/4+rng.uniform(-.3,.3,8):
         planes.append((np.cos(angle),np.sin(angle)/depth,rng.uniform(.39,.52),rng.uniform(-.12,.22)))
+    small=22<=seed<=25
+    ramp=19<=seed<=21
+    azimuth=rng.uniform(-3,3)
+    fracture=rng.uniform(-.21,.24)
+    tilt=rng.uniform(-.21,.21)
     def field(p):
         x,y,z=p.T
         fold=np.sin(x*9+z*7+seed)*.008+np.sin(z*23-x*17+y*12)*.004
         bed=y-dip*x-fold
         grit=np.sin(35*x+12*z-22*y)*np.cos(24*z+16*y)*.006
-        h=bed/height
+        h=bed/max(.48,height)
         # Ledges retreat on a spiral of alternating current-resistant beds.
         if stack:
             level=np.clip(h*8,0,7.99)
@@ -38,35 +43,51 @@ def jointed(seed,height,depth,dip,stack=False):
             u,v,loss=x,z,0
         side=-2.
         for a,b,c,rake in planes:
-            face=u*a+v*b-c+rake*h+loss
+            face=u*a+v*b-c+rake*h*(.28 if ramp else 1)+loss
             side=smax(side,face,.055)
             if not stack:
-                side=smax(side,(face+.51*(bed-height)+.081)*.88,.04)
-        # Weaker sediment weathers back. Thin outer sheets part along two steep joints.
-        layer=bed*(3.1 if stack else 5.8)+.12*np.sin(11*bed+seed)
-        seam=np.maximum(0,np.cos(6.283*layer))**5
-        side+=.028*seam+.014*np.sin(43*bed+seed)+.009*np.sin(92*bed+2*x)
-        d=smax(side,np.maximum(bed-height,-y-.16),.047)
-        joint=np.abs(x+.27*z-.095*y+.19+fold)
-        split=np.abs(z-.21*x+.12*y-.24+fold)
-        d=smax(d,.009-joint-.44*np.maximum(0,.08-z),.016)
-        d=smax(d,.006-split-.36*np.maximum(0,.13-x),.012)
-        return d+grit+.008*np.sin(13*x+seed+7*z)*np.sin(15*y-9*z)
+                # A few broad spalls cut back across bedding, leaving fresh faces.
+                bevel=.48+.26*np.sin(a*3+seed)
+                side=smax(side,(face+bevel*(bed-height)+.073)*.9,.032)
+        cross=x*np.cos(azimuth)+z*np.sin(azimuth)
+        along=z*np.cos(azimuth)-x*np.sin(azimuth)
+        layer=bed*(2.1 if stack else 3.5)+.19*np.sin(8*bed+seed)
+        weakness=smoothstep(-.28,.32,along+.14*np.sin(8*bed+seed))
+        seam=np.maximum(0,np.cos(6.283*layer))**4
+        if not small:
+            side+=weakness*(.037*seam+.005*np.sin(46*bed+seed))
+            side+=.006*np.sin(28*bed+seed+2*x)
+        crown=bed-height
+        if not (ramp or stack):
+            crown=smax(crown,bed-height+.53*(cross-.19),.032)
+            crown=smax(crown,bed-height-.36*(along+.17),.044)
+            side=smax(side,.76*along+.65*cross+.23*y-.43,.035)
+        d=smax(side,np.maximum(crown,-y-.16),.045)
+        # Inclined clefts open only on the exposed face.
+        joint=cross+tilt*y+fracture+fold
+        if not (small or ramp):
+            cleft=.019-abs(joint)-.39*np.maximum(0,.11-along)
+            d=smax(d,cleft,.026)
+            sheet=abs(bed-.63*height+.043*along)-.013
+            d=smax(d,-sheet-.48*np.maximum(0,.19+cross),.018)
+        d+=grit*.54+.012*np.sin(13*x+seed+7*z)*np.sin(15*y-9*z)
+        return d
     return field
 
 def scree(p):
     rng=np.random.default_rng(94)
     d=np.full(len(p),5.,np.float32)
     for i in range(86):
-        x,z=rng.uniform(-1.84,1.84,2)
+        x,z=rng.uniform(-1.9,1.9,2)
         r=.075+.27*(1-i/86)**3
         q=p-[x,0,z]
         dist=np.max(np.abs(q),axis=1)-1.4*r
         near=dist<.08
         local=q[near]@kit.euler(rng.uniform(-.5,.5),rng.uniform(-3,3),rng.uniform(-.4,.4))
         a,b,c=local.T/r
-        pebble=smax(np.maximum(abs(a),abs(c)*1.43)-.86,abs(b)-.39,.19)
+        pebble=smax(np.maximum(abs(a),abs(c)*rng.uniform(1.14,1.96))-.86,abs(b)-.39,.19)
         pebble=smax(pebble,abs(.68*a+.83*c+.38*b)-.78,.12)
+        pebble=smax(pebble,.75*a-.39*c+.58*b-.58,.12)
         dist[near]=pebble*r
         d=np.minimum(d,dist)
     return d
@@ -77,11 +98,11 @@ def parts():
             (4.5,.64,.63,.24),(5.3,.52,.94,-.11),
             (4.8,.17,.67,.43),(6.25,.18,.51,.49),(8.4,.13,.55,.35),
             (.26,.32,.68,.14),(.38,.52,.78,-.1),(.56,.26,.69,.08),(.72,.47,.9,.18),
-            (5.6,12/5.6,.91,.035)]):
+            (5.6,11.9/5.6,.91,.035)]):
         name=('boulder_'+chr(97+i) if i<5 else 'slab_'+chr(92+i) if i<8 else
               'rock_small_'+chr(89+i) if i<12 else 'outcrop_a')
         f=jointed(14+i,height,depth,dip,i==12)
-        voxel=width/(38 if i==12 else 13 if i>=8 else 63 if i>=5 else 55)
+        voxel=width/(48 if i==12 else 19 if i>=8 else 78 if i>=5 else 67)
         yield Part(name,lambda p,f=f,w=width:w*f(p/w),np.array([-.91,-.32,-.9])*width,
                    np.array([.91,height+.47,.9])*width,voxel,voxel*3,width*.36,pigment(width))
     yield Part('scree_patch',scree,[-2.5,-.55,-2.5],[2.5,.5,2.5],.032,.086,.22,pigment(.55))
