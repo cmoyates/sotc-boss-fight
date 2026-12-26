@@ -15,6 +15,11 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
   const bone = (name: string) => read<number[]>(`Array.from(g.creature.view.boneMatrix('${name}').elements).slice(12, 15)`);
   const birdAt = (i: number) => read<number[]>(`Array.from(w.birds.position).slice(${i * 3}, ${i * 3 + 3})`);
   const birdsIn = (mode: number) => read<number[]>(`Array.from(w.birds.mode).flatMap((m, i) => (m === ${mode} ? [i] : []))`);
+  /** Lets the game run on without drawing anything. */
+  const skip = (seconds: number) => page.evaluate((seconds) => {
+    const { game } = (window as any).__toll, { stage } = game, render = stage.render; stage.render = () => {};
+    for (let i = 0; i < seconds * 60; i++) game.frame(1 / 60); stage.render = render; stage.pipeline.cut();
+  }, seconds);
   await frames(90);
   console.log(await read<string>('JSON.stringify({ birds: w.birds.count, roosts: w.roosts.length, airborne: w.birds.airborne, strands: w.strands.count, fish: w.critters.fishCount, dragonflies: w.critters.dragonflyCount })'));
 
@@ -56,10 +61,12 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
     const p = await read<number[]>('Array.from(w.critters.fishPosition).slice(0, 3)'); await view(add(p, 1.6, 2.2, 1.8), p, 50); await frames(30); await shot(`${out}-fish0.png`);
     await page.evaluate((p) => { const { game } = (window as any).__toll; game.wildlife.critters.ripple(game.camera.position.clone().set(p[0]!, 0, p[2]!), 1); }, p); await frames(16); await shot(`${out}-fish1.png`);
   }
-  if (wanted('dragonfly')) { const p = await read<number[]>('Array.from(w.critters.dragonflyPosition).slice(0, 3)'); await view(add(p, 0.5, 0.3, 0.6), p, 45); for (let i = 0; i < 3; i++) { await frames(12); await shot(`${out}-dragonfly${i}.png`); } }
+  if (wanted('dragonfly')) { for (let i = 0; i < 3; i++) { const p = await read<number[]>(`Array.from(w.critters.dragonflyPosition).slice(${i * 3}, ${i * 3 + 3})`); await view(add(p, 0.35, 0.22, 0.45), p, 45); await frames(3); await shot(`${out}-dragonfly${i}.png`); } }
   if (wanted('insects')) {
-    const x = 40, z = 180, y = await read<number>(`g.stage.physics.terrainHeight(${x}, ${z})`); await view([x, y + 1.7, z + 3.2], [x, y + 0.9, z], 50); await frames(20);
+    const x = 40, z = 180, y = await read<number>(`g.stage.physics.terrainHeight(${x}, ${z})`); await view([x, y + 1.7, z + 3.2], [x, y + 1.1, z], 50); await frames(20);
     for (let i = 0; i < 4; i++) { await page.evaluate(([x, z]) => (window as any).__toll.game.wildlife.critters.burst(x, z, 0, -1, 6), [x, z]); await frames(14); await shot(`${out}-insects${i}.png`); }
+    const flying = await read<number[]>('Array.from(w.critters.insectActive).flatMap((on, i) => (on ? [i] : []))'); console.log(`insects ${flying.length}`);
+    for (const [k, i] of flying.slice(0, 2).entries()) { const p = await read<number[]>(`Array.from(w.critters.insectPosition).slice(${i * 3}, ${i * 3 + 3})`); await view(add(p, 0.3, 0.25, 0.4), p, 45); await frames(2); await shot(`${out}-insect-close${k}.png`); }
   }
   if (wanted('hare')) {
     const hare = (k: number) => read<number[]>(`Array.from(w.critters.harePosition).slice(${k * 3}, ${k * 3 + 3})`);
@@ -76,11 +83,11 @@ export default async ({ page, frames, shot, out }: CaptureContext) => {
   }
   if (wanted('silence') || wanted('breath')) {
     const c = await bone('chest'); await view(add(c, 50, -8, 60), add(c, 0, 12, 0), 60); await page.evaluate(() => (window as any).__toll.game.encounter.jump('silence'));
-    for (let i = 0; i < 6; i++) { await frames(600); await shot(`${out}-silence${i}.png`); console.log(await read<string>('JSON.stringify({ alive: w.birds.alive, airborne: w.birds.airborne, solved: w.strands.solved, wind: window.__toll.windState.strength })')); }
+    for (let i = 0; i < 5; i++) { await skip(i === 0 ? 5 : 11); await frames(10); await shot(`${out}-silence${i}.png`); console.log(await read<string>('JSON.stringify({ alive: w.birds.alive, airborne: w.birds.airborne, solved: w.strands.solved, wind: window.__toll.windState.strength })')); }
   }
   if (wanted('breath')) {
     await page.evaluate(() => { const { game } = (window as any).__toll; game.encounter.enter('choice'); game.encounter.enter('leave'); });
     const at = await bone('forearmR'); await view(add(at, 6, 2, 9), add(at, 0, -2, 0), 55);
-    for (let i = 0; i < 3; i++) { await frames(220); await shot(`${out}-breath${i}.png`); }
+    for (let i = 0; i < 3; i++) { await skip(3); await frames(12); await shot(`${out}-breath${i}.png`); }
   }
 };

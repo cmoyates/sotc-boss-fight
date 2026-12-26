@@ -14,11 +14,13 @@ import { Random } from '../world/wildlife/random';
 import { createCreatureRoosts, createFixedRoosts, snapRoosts, type Roost } from '../world/wildlife/roosts';
 import { WildlifeView } from '../world/wildlifeView';
 
-const CREATURE_STRANDS = 420, ROOSTS = 150;
+const CREATURE_STRANDS: Record<StrandKind, number> = { ribbon: 235, rope: 80, moss: 105 }, ROOSTS = 150;
+/** The most upward-facing stone each kind may be fixed to, as the y of its normal. */
+const STEEPEST: Record<StrandKind, number> = { ribbon: 1, rope: 0.2, moss: -0.15 };
 /** Where the two gate pylons stand, and what hangs on each: kind, amount, height above the ground, length, width. */
 const PYLONS = [[15, -262], [75, -250]] as const;
 const GATE_DRESSING: [kind: StrandKind, amount: number, height: [number, number], length: [number, number], width: [number, number]][] = [
-  ['ribbon', 13, [2.2, 6.5], [1.6, 3.4], [0.09, 0.2]], ['rope', 5, [14, 58], [5, 11], [0.06, 0.12]], ['moss', 9, [6, 50], [0.8, 2.2], [0.25, 0.5]],
+  ['ribbon', 22, [2.2, 6.5], [1.6, 3.4], [0.09, 0.2]], ['rope', 5, [14, 58], [5, 11], [0.06, 0.12]], ['moss', 9, [6, 50], [0.8, 2.2], [0.25, 0.5]],
 ];
 
 const origin = new Vector3(), direction = new Vector3(), hit = makeHit();
@@ -43,8 +45,11 @@ export class Wildlife {
       if (this.roosts.length < ROOSTS && sits(roost) && (round > 11 || this.hasView(roost)) && !this.roosts.some((other) => other.frame === roost.frame && other.point.distanceTo(roost.point) < 0.8)) this.roosts.push(roost);
     }
     // The body is open work: a strand that finds no stone where it was meant to hang is left out, and another takes its place.
-    const found = createCreatureStrands(frame, Math.round(CREATURE_STRANDS * 1.4), random).filter((spec) => snapStrands([spec], physics) === 1), step = Math.max(1, found.length / CREATURE_STRANDS);
-    for (let i = 0; i < found.length; i += step) this.specs.push(found[Math.floor(i)]!);
+    // Moss beards and roots want something to hang from: on an open face they would only lie flat against it.
+    const left: Record<StrandKind, number> = { ...CREATURE_STRANDS };
+    for (const spec of createCreatureStrands(frame, 2400, random).sort(() => random.next() - 0.5)) {
+      if (left[spec.kind] > 0 && snapStrands([spec], physics) === 1 && spec.normal.y < STEEPEST[spec.kind]) { this.specs.push(spec); left[spec.kind]--; }
+    }
     this.dressGate(random);
 
     this.birds = new Birds(physics, createCreatureCapsules(frame), this.roosts, { seed: 7 }); this.critters = new Critters(physics); this.strands = new Strands(this.specs, { terrain: physics });

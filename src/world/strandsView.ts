@@ -80,12 +80,12 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   vec4 age = texture(uDetail, vUv * vec2(1.1, 0.42) + seed * 7.3), slub = texture(uDetail, vUv * vec2(2.2, 19.0) + seed), stain = texture(uDetail, vUv * vec2(0.6, 0.23) + seed * 13.7); float crease = creases(vUv, seed);
   // The Ringer's own vermilion and its darker groove colour, only older: hand-woven bands, uneven thread, dark where rain and hands have been.
   float beat = vUv.y + 0.012 * (valueNoise(vec2(vUv.x * 14.0, vUv.y * 3.0 + seed * 9.0)) - 0.5), period = 0.46 + 0.5 * fract(seed * 7.0), from = abs(fract(beat / period + seed) - 0.5) * period, band = smoothstep(0.034, 0.029, from) + smoothstep(0.007, 0.004, abs(from - 0.052)) + 0.8 * smoothstep(0.005, 0.003, abs(from - 0.074));
-  vec3 cloth = mix(uRibbon, uRibbonGroove, saturate(band) * 0.72 + 0.20 * (1.0 - age.b)) * vec3(0.66, 0.42, 0.38) * (0.50 + 0.40 * age.b) * mix(1.0, 0.50 + 0.66 * weft, fine) * mix(1.0, 0.74 + 0.52 * slub.b, near);
+  vec3 cloth = mix(uRibbon, uRibbonGroove, saturate(band) * 0.72 + 0.20 * (1.0 - age.b)) * vec3(0.66, 0.42, 0.38) * (0.50 + 0.40 * age.b) * mix(1.0, 0.66 + 0.46 * weft, fine) * mix(1.0, 0.74 + 0.52 * slub.b, near);
   cloth = mix(cloth, cloth * vec3(0.60, 0.50, 0.46), smoothstep(0.48, 0.72, age.a) * 0.7); cloth = mix(cloth, mix(cloth, vec3(0.30, 0.115, 0.070), 0.5), smoothstep(0.52, 0.74, stain.a) * 0.6);
   cloth *= mix(1.0, 0.45, smoothstep(0.70, 0.05, remain) * (0.4 + 0.6 * age.b)); cloth *= mix(0.66, 1.0, smoothstep(0.0, 0.012, edge)); cloth *= 0.78 + 26.0 * crease;
   // A row of lozenges in thread that was once gold and has mostly gone.
   float lozenge = abs(fract(vUv.y / period + seed + 0.5) - 0.5) * period + abs(vUv.x), motif = smoothstep(0.0085, 0.0060, abs(lozenge - vLocal.x * 0.50)) + smoothstep(0.016, 0.013, lozenge); float gold = saturate(motif) * smoothstep(0.44, 0.58, 0.5 * slub.b + 0.5 * stain.b + 0.22 * (valueNoise(vUv * 130.0) - 0.5)) * near * smoothstep(0.25, 0.6, vUv.y) * step(0.055, vLocal.x);
-  s.albedo = mix(cloth, vec3(0.30, 0.165, 0.055), gold * 0.8); s.roughness = 0.97; s.sheen = 0.14; s.wrap = 0.06; s.ao = vSurface.r * (0.70 + 24.0 * crease);
+  s.albedo = mix(cloth, vec3(0.30, 0.165, 0.055), gold * 0.8); s.roughness = 0.97; s.matte = 0.92; s.sheen = 0.14; s.wrap = 0.06; s.ao = vSurface.r * (0.70 + 24.0 * crease);
   s.translucency = 0.24 * (1.0 - 0.8 * vSurface.g) * (1.0 - 0.6 * saturate(band)); s.transmission = vec3(0.62, 0.062, 0.016) * (0.45 + 0.6 * age.b) * mix(1.0, 0.6 + 0.6 * weft, fine);
   s.normal = normalize(bumped(s.normal, world, crease * near + 0.0011 * weft * fine) + (slub.rgr - 0.5) * 0.20 * near);
 }`;
@@ -118,13 +118,13 @@ void deform(inout vec3 p, inout vec3 n, float windTime) {
   if (deformPass++ == 0) { vUv = vec2(v, metres); vLocal = vec3(aShape.z, aStrip.z, seed); vSurface = vec4(mix(0.42, 1.0, smoothstep(0.0, 0.5, t)), t, 0.0, 0.0); }
 }`;
 const MOSS_CUT = /* glsl */ `
-float wispWave(float y, float seed, float k) { return 0.30 * sin(y * (9.0 + k * 2.0) + seed * 90.0 + k * 2.1) + 0.16 * sin(y * (23.0 + k * 5.0) + seed * 37.0 + k); }
-/** Coverage of five wandering filaments with short side hairs. */
+float wispWave(float y, float seed, float k) { float loose = smoothstep(0.0, 0.25, y); return loose * (0.42 * sin(y * (4.0 + fract(k * 0.618 + seed) * 7.0) + seed * 90.0 + k * 2.1) + 0.13 * sin(y * (19.0 + k * 3.0) + seed * 37.0 + k * 4.0)); }
+/** Coverage of seven wandering threads, each a thin stem with finer side hairs drooping off it. */
 float wisps(vec2 at, vec3 strip) {
-  float cover = 0.0, t = at.y / strip.y;
-  for (int i = 0; i < 5; i++) {
-    float k = float(i), line = (k - 2.0) * 0.40 + wispWave(at.y, strip.z + k * 0.17, k), reach = 0.55 + 0.45 * fract(strip.z * 47.0 + k * 0.37), thick = 0.15 * (1.0 - smoothstep(reach * 0.6, reach, t)); if (t > reach) continue;
-    float hairs = 0.24 * abs(fract(at.y * 38.0 + k * 0.4 + (at.x - line) * 1.6) - 0.5) * (1.0 - t); cover = max(cover, step(abs(at.x - line), thick * (0.55 + 0.45 * sin(at.y * 61.0 + k * 3.0)) + hairs));
+  float cover = 0.0, t = at.y / strip.y, seed0 = strip.z;
+  for (int i = 0; i < 7; i++) {
+    float k = float(i), line = (k - 3.0) * 0.27 + wispWave(at.y, strip.z + k * 0.17, k), reach = 0.30 + 0.70 * fract(strip.z * 47.0 + k * 0.37), thick = (0.030 + 0.035 * fract(seed0 * 19.0 + k * 0.73)) * (1.0 - smoothstep(reach * 0.5, reach, t)); if (t > reach) continue;
+    float beside = abs(at.x - line), hairs = step(beside, (0.12 + 0.20 * fract(floor(at.y * 52.0) * 0.618 + k * 0.37)) * (1.0 - 0.7 * t / reach)) * step(abs(fract(at.y * 52.0 - beside * 5.0) - 0.5), 0.13); cover = max(cover, max(step(beside, thick), hairs));
   }
   return cover;
 }`;
@@ -132,7 +132,7 @@ const MOSS_SURFACE = /* glsl */ `${MOSS_CUT}
 void surface(inout Surface s, vec3 world, vec3 view) {
   if (wisps(vUv, vLocal) < 0.5) discard;
   float seed = vLocal.z, t = vSurface.g; vec4 fine = texture(uDetail, vec2(vUv.x * 0.35, vUv.y * 2.2) + seed * 9.0); vec3 lichen = mix(vec3(0.235, 0.245, 0.150), vec3(0.330, 0.325, 0.225), fine.b), green = mix(vec3(0.085, 0.105, 0.030), vec3(0.205, 0.200, 0.070), fine.b);
-  s.albedo = mix(green, lichen, smoothstep(0.10, 0.75, t + 0.5 * (fract(seed * 13.0) - 0.4))) * (0.72 + 0.4 * fine.a); s.ao = vSurface.r; s.roughness = 0.95; s.translucency = 0.9; s.transmission = s.albedo * vec3(1.05, 1.0, 0.62); s.wrap = 0.35; s.sheen = 0.5;
+  s.albedo = mix(green, lichen, smoothstep(0.10, 0.75, t + 0.5 * (fract(seed * 13.0) - 0.4))) * (0.72 + 0.4 * fine.a) * (0.62 + 0.62 * fract(seed * 29.0)); s.ao = vSurface.r; s.roughness = 0.95; s.translucency = 0.9; s.transmission = s.albedo * vec3(1.05, 1.0, 0.62); s.wrap = 0.35; s.sheen = 0.5; s.matte = 0.8;
 }`;
 
 /** x -1..1 (or 0..1 round a tube), y 0..1 from root to tip, rows packed towards the root where the shape changes most. */
@@ -165,7 +165,7 @@ function dress(strands: Strands, s: number, random: Random, out: number[]): void
   } else if (type === StrandType.rope) {
     strip(1, 0, 0, width * 1.5);
     for (let i = random.integer(2, 4); i > 0; i--) { const angle = random.range(0, 6.28); strip(random.range(0.3, 0.9), Math.cos(angle) * width * 0.8, Math.sin(angle) * width * 0.8, width * random.range(0.25, 0.6)); }
-  } else for (let i = Math.round(14 + width * 40); i > 0; i--) strip(random.range(0.4, 1), random.range(-0.75, 0.75) * width * 1.3, random.range(-0.02, 0.12), random.range(0.09, 0.18));
+  } else for (let i = Math.round(14 + width * 40); i > 0; i--) strip(random.range(0.5, 1), random.range(-0.75, 0.75) * width * 1.2, random.range(0.0, 0.10), random.range(0.07, 0.13));
 }
 
 const normal = new Vector3(), side = new Vector3();
@@ -210,16 +210,21 @@ export class StrandsView {
   }
 
   private write(alpha: number): void {
-    const { strands } = this, out = this.textures[0].image.data as Float32Array, now = strands.positions, before = strands.previousPositions, { localNormal, attachFrameId, frames, nodeCount, seed } = strands;
+    const { strands } = this, out = this.textures[0].image.data as Float32Array, now = strands.positions, before = strands.previousPositions, { localNormal, attachFrameId, frames, nodeCount, seed, length } = strands;
     for (let s = 0; s < strands.count; s++) {
       const from = s * MAX_NODES * 4, to = s * COLUMNS * 4, nodes = nodeCount[s]!, id = attachFrameId[s]!;
       for (let k = 0; k < MAX_NODES * 4; k++) out[to + k] = before[from + k]! + (now[from + k]! - before[from + k]!) * alpha;
       // Width starts level along the surface it hangs from and is carried down the chain without twisting.
       normal.fromArray(localNormal, s * 3); if (id >= 0) normal.transformDirection(frames[id]!.matrix);
+      // The simulation knows the ground but not the wall a strand is fixed to: what the wind has pressed into it is drawn lying on it.
+      if (normal.y < 0.6) for (let i = 1; i < nodes; i++) {
+        const k = to + i * 4, along = i * length[s]! / (nodes - 1), inside = 0.05 + Math.min(0.05, along * 0.05) - ((out[k]! - out[to]!) * normal.x + (out[k + 1]! - out[to + 1]!) * normal.y + (out[k + 2]! - out[to + 2]!) * normal.z);
+        if (inside > 0) { const push = inside * Math.max(0, Math.min(1, (0.6 - normal.y) * 4)) * Math.max(0, 1 - along / 5); out[k]! += normal.x * push; out[k + 1]! += normal.y * push; out[k + 2]! += normal.z * push; }
+      }
       side.set(normal.z, 0, -normal.x); if (side.lengthSq() < 0.05) side.set(Math.cos(seed[s]! * 6.28), 0, Math.sin(seed[s]! * 6.28)); side.normalize();
       for (let i = 0; i < MAX_NODES; i++) {
         const a = to + Math.max(0, Math.min(i, nodes - 1) - 1) * 4, b = to + Math.min(nodes - 1, i + 1) * 4, x = out[b]! - out[a]!, y = out[b + 1]! - out[a + 1]!, z = out[b + 2]! - out[a + 2]!, along = (side.x * x + side.y * y + side.z * z) / (x * x + y * y + z * z + 1e-9);
-        const sx = side.x - x * along, sy = side.y - y * along, sz = side.z - z * along, length = Math.sqrt(sx * sx + sy * sy + sz * sz); if (length > 0.05) side.set(sx / length, sy / length, sz / length);
+        const sx = side.x - x * along, sy = side.y - y * along, sz = side.z - z * along, size = Math.sqrt(sx * sx + sy * sy + sz * sz); if (size > 0.05) side.set(sx / size, sy / size, sz / size);
         const q = to + (MAX_NODES + i) * 4; out[q] = side.x; out[q + 1] = side.y; out[q + 2] = side.z; if (i < 3) out[q + 3] = normal.getComponent(i);
       }
     }

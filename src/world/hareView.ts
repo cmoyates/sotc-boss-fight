@@ -14,27 +14,32 @@ const DEFORM = /* glsl */ `${DEFORM_PASS}
 uniform highp sampler2D uBones;
 mat4 boneAt(float joint, int row) { int x = int(joint) * 3; return transpose(mat4(texelFetch(uBones, ivec2(x, row), 0), texelFetch(uBones, ivec2(x + 1, row), 0), texelFetch(uBones, ivec2(x + 2, row), 0), vec4(0.0, 0.0, 0.0, 1.0))); }
 void deform(inout vec3 p, inout vec3 n, float windTime) {
-  int row = int(aHare.x) + ${HARES} * deformPass; if (deformPass++ == 0) vSurface = vec4(1.0, aHare.y, aHare.x, aHare.z);
+  int row = int(aHare.x) + ${HARES} * deformPass; if (deformPass++ == 0) vSurface = vec4(1.0, aHare.y, 0.0, aHare.z);
   // The coat is longest on the flanks, thin on the face, ears and feet, and lies towards the tail.
-  float coat = 0.011 * smoothstep(0.03, 0.16, p.y) * (1.0 - 0.72 * smoothstep(0.20, 0.26, p.z)) * (p.y > 0.43 ? 0.35 : 1.0); p += normalize(n * (1.0 - 0.45 * aHare.y) + vec3(0.0, -0.18, -0.75) * aHare.y) * coat * aHare.y;
+  float coat = 0.013 * smoothstep(0.03, 0.16, p.y) * (1.0 - 0.72 * smoothstep(0.20, 0.26, p.z)) * (p.y > 0.43 ? 0.35 : 1.0); if (deformPass == 1) vSurface.z = coat / 0.013; p += normalize(n * (1.0 - 0.45 * aHare.y) + vec3(0.0, -0.18, -0.75) * aHare.y) * coat * aHare.y;
   mat4 skin = boneAt(aJoints.x, row) * aWeights.x + boneAt(aJoints.y, row) * aWeights.y + boneAt(aJoints.z, row) * aWeights.z + boneAt(aJoints.w, row) * aWeights.w; p = (skin * vec4(p, 1.0)).xyz; n = normalize(mat3(skin) * n);
 }`;
 const SURFACE = /* glsl */ `
+/** Height of the hair growing at a place in the rest pose, 0..1, and how far from its middle this is. */
+vec2 hairAt(vec3 p, vec3 n) {
+  vec3 a = abs(n); vec2 at = a.x > a.y && a.x > a.z ? p.zy : a.y > a.z ? p.zx : p.xy; at *= vec2(300.0, 460.0); at.x += 0.5 * floor(mod(at.y, 2.0)); vec2 cell = floor(at);
+  return vec2(0.35 + 0.65 * hash12(cell), length(fract(at) - 0.5));
+}
 void surface(inout Surface s, vec3 world, vec3 view) {
-  vec3 p = vLocal, ln = normalize(vLocalNormal), w = triplanarWeights(ln); float depth = vSurface.y; if (vSurface.w > ditherNoise(gl_FragCoord.xy)) discard;
-  float hair = texture(uDetail, vec2(p.y + p.x * 0.4, p.z * 0.30) * 21.0).b * 0.6 + texture(uDetail, vec2(p.x * 1.3 - p.y * 0.4, p.z * 0.34) * 24.0 + 0.4).b * 0.4;
-  if (depth > 0.0 && hair < 0.36 + 0.34 * depth) discard;
-  float mottled = triplanar(p * 2.3, w).a, tick = triplanar(p * 15.0, w).b, belly = smoothstep(0.235, 0.185, p.y - 0.10 * abs(ln.x)) * smoothstep(-0.25, 0.12, 0.35 - ln.y) * smoothstep(0.10, 0.16, p.y);
-  vec3 coat = mix(vec3(0.165, 0.105, 0.052), vec3(0.265, 0.185, 0.098), mottled); coat = mix(coat, vec3(0.045, 0.034, 0.026), smoothstep(0.50, 0.66, tick) * 0.62 * smoothstep(0.16, 0.30, p.y)); // black-tipped guard hairs
-  coat = mix(coat, vec3(0.27, 0.165, 0.080), smoothstep(0.24, 0.10, p.y) * 0.7); coat = mix(coat, vec3(0.60, 0.545, 0.44), belly);
-  if (p.y > 0.425) { coat = mix(coat, vec3(0.30, 0.205, 0.145), smoothstep(0.3, 0.8, ln.z) * 0.8); coat = mix(coat, vec3(0.022, 0.019, 0.017), smoothstep(0.518, 0.535, p.y)); s.translucency = 0.7; s.transmission = vec3(0.55, 0.20, 0.10); }
-  if (p.z < -0.215 && p.y > 0.28) coat = mix(vec3(0.70, 0.66, 0.58), vec3(0.03), smoothstep(0.2, 0.6, ln.y + 0.5 * ln.z));
-  s.albedo = coat * mix(0.50, 1.12, depth) * (0.80 + 0.4 * hair); s.ao = mix(0.55, 1.0, depth); s.roughness = 0.92; s.sheen = 0.8; s.wrap = 0.3;
+  vec3 p = vLocal, ln = normalize(vLocalNormal), w = triplanarWeights(ln); float depth = vSurface.y, thick = vSurface.z; if (vSurface.w > ditherNoise(gl_FragCoord.xy)) discard;
+  vec2 hair = hairAt(p, ln); if (depth > 0.0 && (thick < 0.12 || hair.x < depth || hair.y > 0.62 - 0.40 * depth)) discard;
+  float mottled = triplanar(p * 2.3, w).a, tick = hash12(floor(vec2(p.z * 95.0, (p.y + p.x) * 130.0))), belly = smoothstep(0.235, 0.185, p.y - 0.10 * abs(ln.x)) * smoothstep(-0.25, 0.12, 0.35 - ln.y) * smoothstep(0.10, 0.16, p.y), backbone = smoothstep(0.24, 0.33, p.y);
+  // Sandy underfur shows between tawny hairs with black tips; russet on nape and legs, cream below.
+  vec3 coat = mix(vec3(0.31, 0.215, 0.120), vec3(0.42, 0.310, 0.185), 0.6 * mottled + 0.4 * hair.x); coat = mix(coat, vec3(0.070, 0.050, 0.036), step(0.62, tick) * smoothstep(0.35, 0.9, max(depth, 0.5 * (1.0 - thick))) * (0.25 + 0.55 * backbone));
+  coat = mix(coat, vec3(0.36, 0.215, 0.110), max(smoothstep(0.22, 0.10, p.y), smoothstep(0.32, 0.36, p.y) * smoothstep(0.24, 0.18, p.z) * step(0.10, p.z)) * 0.6); coat = mix(coat, vec3(0.66, 0.60, 0.49), belly);
+  if (p.y > 0.425) { coat = mix(coat, vec3(0.36, 0.255, 0.185), smoothstep(0.3, 0.8, ln.z) * 0.8); coat = mix(coat, vec3(0.030, 0.026, 0.023), smoothstep(0.518, 0.535, p.y)); s.translucency = 0.30 * smoothstep(0.43, 0.46, p.y); s.transmission = vec3(0.34, 0.155, 0.085); }
+  if (p.z < -0.215 && p.y > 0.28) coat = mix(vec3(0.74, 0.70, 0.62), vec3(0.04), smoothstep(0.3, 0.7, ln.y + 0.4 * ln.z));
+  float root = mix(1.0, mix(0.52, 1.10, depth), thick); s.albedo = coat * root * (0.86 + 0.24 * hash12(floor(p.zy * 700.0))); s.ao = mix(1.0, mix(0.66, 1.0, depth), thick); s.roughness = 0.94; s.matte = 0.8; s.sheen = 0.35; s.wrap = 0.35;
   // Eyes sit high on the side of the head and see almost all the way round.
   float eye = length((vec3(abs(p.x), p.yz) - vec3(0.0315, 0.398, 0.272)) * vec3(0.8, 1.1, 0.9));
-  if (eye < 0.0105) { if (depth > 0.25) discard; s.albedo = mix(vec3(0.010, 0.008, 0.007), vec3(0.19, 0.095, 0.022), smoothstep(0.0045, 0.0065, eye) * smoothstep(0.0100, 0.0080, eye)); s.roughness = 0.10; s.ao = 1.0; s.sheen = 0.0; }
+  if (eye < 0.0105) { if (depth > 0.25) discard; s.albedo = mix(vec3(0.010, 0.008, 0.007), vec3(0.19, 0.095, 0.022), smoothstep(0.0045, 0.0065, eye) * smoothstep(0.0100, 0.0080, eye)); s.roughness = 0.10; s.matte = 0.0; s.ao = 1.0; s.sheen = 0.0; }
   else if (eye < 0.017) s.albedo = mix(s.albedo, vec3(0.42, 0.33, 0.22), 0.5);
-  if (p.z > 0.349 && p.y > 0.352) { s.albedo = vec3(0.075, 0.045, 0.038); s.roughness = 0.5; }
+  if (p.z > 0.337 && p.y > 0.362) { s.albedo = vec3(0.075, 0.045, 0.038); s.roughness = 0.5; }
 }`;
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), tilt = new Quaternion(), turn = new Quaternion(), local = new Matrix4(), unit = new Vector3(1, 1, 1), place = new Vector3(), joint = new Vector3();
