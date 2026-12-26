@@ -15,8 +15,8 @@ const game = new Game(renderer, valley, {
   capture, places: { spawn: valley.spawn, spawnYaw: valley.spawnYaw }, circuit: valley.layout.circuit, obstacles: valley.layout.obstacles, roosts: valley.layout.birds, practiceStay: valley.layout.practiceStay,
 });
 const frame = (dt: number) => game.frame(dt);
-// A capture waits for the scanned surfaces; a player starts without them and they fade in.
-const ready = game.load().then(() => (capture ? game.stage.scans.load(true) : undefined));
+// A capture waits for the scanned surfaces and undergrowth; a player starts without them and they fade/grow in.
+const ready = game.load().then(() => (capture ? Promise.all([game.stage.scans.load(true), game.stage.loadAfterStart(true)]) : undefined));
 if (development) {
   Object.assign(window as never, { __toll: { ready, frame, game, windState, stage: game.stage } });
   // Arrive at a later part of the encounter: /?stage=struggle, surrender, silence or choice. With &drawn=knee,shoulder the struggle is at its worst.
@@ -28,7 +28,7 @@ if (!capture) {
   await ready;
   // Two hidden frames compile every shader, so the first visible one does not stutter.
   frame(1 / 60); frame(1 / 60);
-  loading!.finish(); game.fadeIn(3.2); void game.stage.scans.load(false);
+  loading!.finish(); game.fadeIn(3.2); void game.stage.scans.load(false); void game.stage.loadAfterStart(false);
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => { frame(Math.min(0.1, (now - last) / 1000)); last = now; });
 }
