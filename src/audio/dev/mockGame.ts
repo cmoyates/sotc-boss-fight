@@ -1,18 +1,18 @@
 /** A creature and a player made of numbers, so the audio can be driven without the rest of the game. */
 import { Matrix4, Object3D, Vector3 } from 'three';
-import type { AudioState, CreatureView, EventBus, GameStage, MovingFrame, PlayerView, SurfaceMaterial } from '../../contracts';
+import type { AudioState, CreatureView, EventBus, GameStage, MovingFrame, PhysicsWorld, PlayerView, SurfaceHit, SurfaceMaterial } from '../../contracts';
 import { BONES } from '../../creature/anatomy';
 
 export interface Dials {
   distance: number; bearing: number; playerSpeed: number; height: number; stamina: number; strain: number;
   awareness: number; distress: number; wind: number; grass: number; water: number;
-  onCreature: boolean; walking: boolean; playerWalking: boolean; paused: boolean;
+  onCreature: boolean; walking: boolean; playerWalking: boolean; paused: boolean; pillar: boolean;
   ground: SurfaceMaterial; stage: GameStage;
 }
 
 export const DEFAULT_DIALS: Dials = {
   distance: 90, bearing: 0, playerSpeed: 0, height: 0, stamina: 1, strain: 0, awareness: 0, distress: 0, wind: 0.6, grass: 0.8, water: 0,
-  onCreature: false, walking: true, playerWalking: false, paused: false, ground: 'grass', stage: 'arrival',
+  onCreature: false, walking: true, playerWalking: false, paused: false, pillar: false, ground: 'grass', stage: 'arrival',
 };
 
 class MockFrame implements MovingFrame {
@@ -24,6 +24,40 @@ class MockFrame implements MovingFrame {
   velocityAt(_point: Vector3, out: Vector3) { return out.set(0, 0, 0); }
 }
 
+/** Flat ground, the creature's trunk, and a pillar that can be put in front of the listener. */
+class MockWorld implements PhysicsWorld {
+  readonly posts: { x: number; z: number; low: number; high: number; radius: number; frame: MovingFrame | null }[] = [];
+  terrainHeight() { return 0; }
+  terrainNormal(_x: number, _z: number, out: Vector3) { return out.set(0, 1, 0); }
+  terrainMaterial() { return 'earth' as const; }
+  waterHeight() { return -Infinity; }
+  closestSurface() { return false; }
+  sphereContacts() { return { count: 0, hits: [] }; }
+  raycast(origin: Vector3, direction: Vector3, maxDistance: number, out: SurfaceHit): boolean {
+    let nearest = maxDistance;
+    let found = false;
+    for (const { x, z, low, high, radius, frame } of this.posts) {
+      const across = direction.x ** 2 + direction.z ** 2;
+      if (across < 1e-9) continue;
+      const dx = origin.x - x, dz = origin.z - z;
+      const half = dx * direction.x + dz * direction.z;
+      const inside = half * half - across * (dx * dx + dz * dz - radius * radius);
+      if (inside < 0) continue;
+      const distance = (-half - Math.sqrt(inside)) / across;
+      const y = origin.y + direction.y * distance;
+      if (distance < 0 || distance > nearest || y < low || y > high) continue;
+      nearest = distance;
+      found = true;
+      out.frame = frame;
+    }
+    if (found) {
+      out.distance = nearest;
+      out.point.copy(origin).addScaledVector(direction, nearest);
+    }
+    return found;
+  }
+}
+
 const STEP_SECONDS = 2.9;
 
 export class MockGame {
@@ -32,6 +66,7 @@ export class MockGame {
   readonly player: PlayerView;
   readonly creature: CreatureView;
   readonly state: AudioState;
+  private readonly world = new MockWorld();
   time = 0;
   /** Sudden swing of a hand: seconds left. */
   private swing = 0;
@@ -55,7 +90,7 @@ export class MockGame {
     };
     this.state = {
       dt: 0, time: 0, listenerPosition: zero(), listenerForward: new Vector3(0, 0, -1), listenerUp: new Vector3(0, 1, 0), player: this.player,
-      creature: this.creature, stage: 'arrival', wind: 0.6, grassNearby: 0, waterNearby: 0, paused: false,
+      creature: this.creature, stage: 'arrival', wind: 0.6, grassNearby: 0, waterNearby: 0, world: this.world, paused: false,
     };
   }
 
@@ -76,11 +111,16 @@ export class MockGame {
       const frame = this.frames.get(bone.name)!;
       frame.previousMatrix.copy(frame.matrix);
       const lean = bone.name.startsWith('hand') ? reach : 0;
-      frame.matrix.makeTranslation(origin.x + bone.head[0], origin.y + bone.head[1], origin.z + bone.head[2] + lean);
+      const stride = bone.name === `foot${this.left ? 'L' : 'R'}` && walk && this.lifted ? 6 * Math.sin(Math.PI * Math.min(1, (this.stepClock - 0.7) / (STEP_SECONDS - 0.7))) : 0;
+      frame.matrix.makeTranslation(origin.x + bone.head[0], origin.y + bone.head[1] + stride, origin.z + bone.head[2] + lean);
       const phase = (this.stepClock / STEP_SECONDS + (this.left ? 0 : 1)) * Math.PI + bone.head[1] * 0.05;
       const side = bone.name.endsWith('L') ? 1 : bone.name.endsWith('R') ? -1 : 0.25;
       frame.angularVelocity.set(walk * (0.1 + 0.5 * dials.distress + 0.35 * Math.abs(side)) * Math.sin(phase) * side * (bone.head[1] % 1 > 0.4 ? 1 : 0.6), 0, 0);
     }
+    const trunk = this.bone('spine2');
+    this.world.posts.length = 0;
+    this.world.posts.push({ x: trunk.x, z: trunk.z, low: 28, high: 42, radius: 4.5, frame: this.frames.get('spine2')! });
+    if (dials.pillar) this.world.posts.push({ x: 0, z: -5, low: 0, high: 60, radius: 2.5, frame: null });
     creature.headPosition.copy(this.bone('head'));
     creature.centreOfMass.copy(this.bone('spine1'));
     creature.awareness = dials.awareness;
@@ -155,14 +195,18 @@ export class MockGame {
     ...Object.fromEntries((['knee', 'shoulder', 'crown'] as const).map((name) => [`draw ${name} stay`, () => this.draw(name)])),
     'strike the bell': () => this.events.emit('world/bellStruck', { position: new Vector3(0, 1.5, -2) }),
     jump: () => this.events.emit('player/jump', { position: this.player.position, power: 0.8 }),
-    'land light': () => this.events.emit('player/land', { position: this.player.position, material: this.dials.ground, impact: 6, rolled: false }),
-    'land heavy': () => this.events.emit('player/land', { position: this.player.position, material: this.dials.ground, impact: 16, rolled: false }),
+    'land light': () => this.events.emit('player/land', { position: this.player.position, material: this.dials.ground, impact: 7.5, rolled: false }),
+    'land heavy': () => this.events.emit('player/land', { position: this.player.position, material: this.dials.ground, impact: 18, rolled: false }),
     roll: () => this.events.emit('player/land', { position: this.player.position, material: this.dials.ground, impact: 14, rolled: true }),
     'grab stone': () => this.events.emit('player/grab', { position: this.player.position, material: 'stone', oneHanded: false }),
     'grab moss': () => this.events.emit('player/grab', { position: this.player.position, material: 'moss', oneHanded: false }),
     'grab bronze': () => this.events.emit('player/grab', { position: this.player.position, material: 'bronze', oneHanded: true }),
-    'grip lost': () => this.events.emit('player/gripLost', { position: this.player.position }),
-    heave: () => this.events.emit('player/heave', { position: this.player.position, progress: 0.5 }),
+    ...Object.fromEntries((['slip', 'thrown', 'drawBroken', 'exhausted'] as const).map((cause) =>
+      [`grip lost: ${cause}`, () => this.events.emit('player/gripLost', { position: this.player.position, cause })])),
+    ...Object.fromEntries([0.1, 0.5, 0.9].map((progress) => [`heave at ${progress * 100}%`, () => {
+      this.player.mode = 'draw';
+      this.events.emit('player/heave', { position: this.player.position, progress });
+    }])),
     splash: () => this.events.emit('player/splash', { position: this.player.position, strength: 0.8 }),
     slide: () => {
       const active = this.player.mode !== 'slide';
@@ -173,6 +217,7 @@ export class MockGame {
 
   private draw(name: 'knee' | 'shoulder' | 'crown'): void {
     this.creature.drawn[name] = true;
+    this.player.mode = 'ground';
     this.creature.drawProgress[name] = 1;
     const bone = { knee: 'shinR', shoulder: 'chest', crown: 'yoke' }[name];
     this.events.emit('creature/stayDrawn', { name, position: this.bone(bone) });

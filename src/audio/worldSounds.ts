@@ -7,8 +7,10 @@ const RUINS: [number, number, number][] = [[-125, -98, 34], [107, 40, 26], [107,
 
 export class WorldSounds {
   private wind = 0;
+  private carried = 0;
   private birdTimer = 9;
   private birdsGone = 0;
+  private uneaseTimer = 40;
   private readonly unsubscribe: (() => void)[];
 
   constructor(private readonly mixer: Mixer, events: EventBus) {
@@ -36,19 +38,26 @@ export class WorldSounds {
     mixer.loop('windGrass', wind ** 1.4 * state.grassNearby * (1 - high), { rate: 0.92 + 0.16 * wind, time: 0.4 });
     mixer.loop('windHigh', Math.min(1.3, wind * high + 0.9 * rush) * exposed, { rate: 0.88 + 0.3 * Math.max(wind * high, rush), time: 0.35 });
     mixer.loop('windRuins', wind ** 1.6 * this.ruinsNearby() * (1 - mixer.contact), { rate: 1, time: 1 });
-    mixer.loop('windBody', mixer.contact * wind * (0.35 + 0.65 * high) * exposed, { rate: 0.92 + 0.2 * high, time: 0.5 });
-    mixer.loop('water', state.waterNearby * (0.35 + 0.65 * Math.min(1, wind)) * (1 - high), { time: 0.8 });
-    // The thing in the north. More of it the more has been taken from the bell.
-    const { drawn } = state.creature;
-    const wounds = Number(drawn.knee) + Number(drawn.shoulder) + Number(drawn.crown);
-    const awake = state.stage === 'remain' || state.stage === 'leave' || state.stage === 'choice' ? 0 : 1;
-    mixer.loop('unease', awake * (0.25 + 0.25 * wounds), { time: 4 });
-
+    // Clinging to something that moves: the gusts are its movement.
+    this.carried = approach(this.carried, ramp(speed, 0.4, 7), dt, 0.45);
+    mixer.loop('windBody', mixer.contact * wind * (0.35 + 0.65 * high) * exposed * (0.55 + 0.6 * this.carried), { rate: 0.92 + 0.2 * high, time: 0.5 });
+    mixer.loop('water', state.waterNearby * Math.min(1, wind) ** 0.6 * (1 - high), { time: 0.8 }); // no wind, no waves
+    this.unease(state);
     this.birds(state);
   }
 
   dispose(): void {
     this.unsubscribe.forEach((off) => off());
+  }
+
+  /** The thing in the north: one thin breath, minutes apart, once something has been taken from the bell. Never in the silence. */
+  private unease({ dt, stage, creature }: AudioState): void {
+    if (stage !== 'struggle' && stage !== 'surrender') return;
+    const wounds = Number(creature.drawn.knee) + Number(creature.drawn.shoulder) + Number(creature.drawn.crown);
+    if (!wounds || (this.uneaseTimer -= dt) > 0) return;
+    const { mixer } = this;
+    this.uneaseTimer = mixer.picker.between(70, 150) - 15 * wounds;
+    mixer.play('unease', { position: { x: mixer.listener.x + mixer.picker.between(-120, 120), y: 260, z: mixer.listener.z - 400 } });
   }
 
   private birds({ dt, creature, stage, wind }: AudioState): void {

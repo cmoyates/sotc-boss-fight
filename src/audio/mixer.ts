@@ -9,15 +9,15 @@
  *   sends --> valley / ribcage convolvers ----------+    music ---+
  */
 import type { Vector3 } from '../contracts';
-import { DuckEnvelope } from './duck';
+import { Ducking, DUCKS, type DuckName } from './duck';
 import type { SoundLibrary } from './library';
-import { airCutoff, approach, bodyOcclusion, crossfade, decibels, distanceGain, propagationDelay, reverbSend } from './propagation';
+import { Muffle, OcclusionField, type SourceShape } from './occlusion';
+import { airCutoff, approach, crossfade, decibels, distanceGain, OCCLUDED_LEVEL, propagationDelay, reverbSend } from './propagation';
 import { LOOPS, SOUNDS, SPACES, type BusName, type LoopName, type LoopSpec, type SoundName, type SoundSpec } from './soundMap';
 import { VariantPicker } from './variation';
 import { VoicePool } from './voicePool';
 
 export interface Point { x: number; y: number; z: number }
-export type OcclusionProbe = (from: Point, to: Point) => number;
 
 export interface PlayOptions {
   position?: Point;
@@ -34,6 +34,8 @@ export interface PlayOptions {
   /** Structure-borne: ignore the speed of sound in air. */
   throughBody?: boolean;
   variant?: number;
+  /** The bone that makes the sound, so that its own stone does not muffle it. */
+  part?: string;
 }
 
 interface Voice {
@@ -47,15 +49,20 @@ interface Voice {
   position: Point;
   track?: (out: Point) => void;
   base: number;
+  shape: SourceShape;
+  muffle: Muffle;
 }
 
-const CAPACITY = 44;
+/** One-shots and beds together. Beds are few and always matter, but they may not crowd out everything else. */
+const CAPACITY = 32;
+const MOST_RESERVED = 12;
 /** The browser's limiter adds make-up gain of its own; this takes it back out. */
 const LIMITER_TRIM = decibels(-1.7);
 
 export class Mixer {
   readonly picker: VariantPicker;
-  readonly duck = new DuckEnvelope();
+  readonly ducking = new Ducking();
+  readonly occlusion = new OcclusionField();
   readonly musicInput: GainNode;
   readonly listener: Point = { x: 0, y: 0, z: 0 };
   /** 0 = in the open, 1 = pressed against the creature. */
@@ -64,10 +71,6 @@ export class Mixer {
   insideChest = 0;
   /** 1 = the world sounds; 0 = it has stopped. */
   life = 1;
-  /** Something large that sound cannot pass through. */
-  readonly obstacle: { centre: Point; radius: number } = { centre: { x: 0, y: -1e4, z: 0 }, radius: 7 };
-  occlusionProbe: OcclusionProbe | null = null;
-
   private readonly buses: Record<BusName | 'inside', GainNode>;
   private readonly air: GainNode;
   private readonly body: GainNode;
@@ -163,6 +166,11 @@ export class Mixer {
     return Math.hypot(point.x - this.listener.x, point.y - this.listener.y, point.z - this.listener.z);
   }
 
+  /** Make room for something that owns the moment. `delay`: seconds until it is heard. */
+  duck(name: DuckName, amount = 1, delay = 0): void {
+    this.ducking.trigger(DUCKS[name], this.context.currentTime + delay, amount);
+  }
+
   /** Start a one-shot. Returns a handle for stop(), or 0 if it was not worth playing. */
   play(name: SoundName, options: PlayOptions = {}): number {
     const spec: SoundSpec = SOUNDS[name];
@@ -185,7 +193,7 @@ export class Mixer {
     const skip = options.skip ?? 0;
     const duration = clip.info.duration - skip;
     const id = this.pool.request(
-      { group: name, priority: spec.priority, loudness: heard, start, end: start + duration / rate, maxInGroup: spec.maxVoices }, now);
+      { group: name, priority: spec.priority, loudness: heard, start, end: start + duration / rate, maxInGroup: spec.maxVoices, protected: spec.bus === 'toll' }, now);
     if (!id) return 0;
     this.lastStart.set(name, now);
 
@@ -205,7 +213,7 @@ export class Mixer {
     gain.connect(send).connect(this.spaces.valley.input);
     // Loudness normalisation, with a ceiling so that very peaky clips cannot leap out.
     const base = Math.min(decibels(level - clip.info.lufs), 1.6 / clip.info.peak);
-    const voice: Voice = { id, spec, source, filter, gain, send, panner, position, track: options.track, base };
+    const voice: Voice = { id, spec, source, filter, gain, send, panner, position, track: options.track, base, shape: shapeOf(spec, options.part), muffle: new Muffle() };
     this.voices.set(id, voice);
     this.placeVoice(voice, true);
     source.onended = () => this.forget(id);
@@ -220,7 +228,7 @@ export class Mixer {
   }
 
   /** A continuous sound. `level` 0..1 scales amplitude; it starts and stops itself. */
-  loop(name: LoopName, level: number, options: { rate?: number; position?: Point; cutoff?: number; time?: number } = {}): void {
+  loop(name: LoopName, level: number, options: LoopOptions = {}): void {
     let loop = this.loops.get(name);
     if (!loop) {
       if (level <= 0.001) return;
@@ -234,22 +242,27 @@ export class Mixer {
   update(dt: number, forward: Vector3, up: Vector3, paused: boolean): void {
     const now = this.context.currentTime;
     this.pool.expire(now);
+    this.pool.reserved = Math.min(MOST_RESERVED, [...this.loops.values()].filter((loop) => loop.playing).length);
     this.frame++;
+    this.ducking.forget(now);
+    this.occlusion.beginFrame();
+    Object.assign(this.occlusion.ear, this.listener);
+    this.occlusion.strength = 1 - 0.6 * this.contact;
     setListener(this.context, this.listener, forward, up);
 
-    const duck = this.duck.value(now);
+    const duck = (target: Parameters<Ducking['value']>[0]) => decibels(this.ducking.value(target, now));
     const [airLevel, bodyLevel] = crossfade(this.contact * 0.8);
     const glide = (param: AudioParam, value: number, time = 0.08) => {
       if (Math.abs(param.value - value) > 0.0005) param.setTargetAtTime(value, now, time);
     };
     glide(this.pauseGate.gain, paused ? 0 : 1, 0.12);
-    glide(this.musicInput.gain, decibels(duck * 0.9) * (paused ? 0.35 : 1), 0.1);
+    glide(this.musicInput.gain, duck('music') * (paused ? 0.35 : 1), 0.03);
     glide(this.air.gain, airLevel);
     glide(this.body.gain, bodyLevel * 0.8);
-    glide(this.buses.creature.gain, decibels(duck * 0.6) * this.life);
-    glide(this.buses.inside.gain, this.contact * decibels(duck * 0.4) * this.life);
-    glide(this.buses.player.gain, decibels(duck * 0.45) * (1 - 0.15 * this.contact));
-    glide(this.buses.world.gain, decibels(duck) * this.life * (1 - 0.35 * this.contact));
+    glide(this.buses.creature.gain, duck('creature') * this.life, 0.03);
+    glide(this.buses.inside.gain, this.contact * duck('inside') * this.life, 0.03);
+    glide(this.buses.player.gain, duck('player') * (1 - 0.15 * this.contact), 0.03);
+    glide(this.buses.world.gain, duck('world') * this.life * (1 - 0.35 * this.contact), 0.03);
     // When the wind has stopped there is nothing left to carry an echo, only stone nearby.
     glide(this.spaces.valley.output.gain, (0.25 + 0.75 * this.life) * (1 - 0.55 * this.contact) * 0.5, 0.4);
     glide(this.spaces.ribcage.output.gain, 0.22 * Math.max(this.insideChest, this.contact * 0.35) * this.life, 0.2);
@@ -271,11 +284,6 @@ export class Mixer {
       .concat([...this.loops.values()].filter((loop) => loop.level > 0.02).map((loop) => `~${loop.spec.group} ${loop.level.toFixed(2)}`));
   }
 
-  occlusion(position: Point): number {
-    const own = bodyOcclusion(this.listener, position, this.obstacle.centre, this.obstacle.radius);
-    return this.occlusionProbe ? Math.max(own, this.occlusionProbe(this.listener, position)) : own;
-  }
-
   private placeVoice(voice: Voice, immediately: boolean): void {
     const { spec, position } = voice;
     if (!voice.panner) {
@@ -288,8 +296,8 @@ export class Mixer {
     if (voice.track) voice.track(position);
     const distance = this.distanceTo(position);
     const space = spec.space!;
-    const occlusion = this.occlusion(position);
-    const level = voice.base * distanceGain(distance, space.reference, space.rolloff, space.maximum) * (1 - 0.45 * occlusion);
+    const occlusion = voice.muffle.update(this.occlusion, position, voice.shape, this.context.currentTime);
+    const level = voice.base * distanceGain(distance, space.reference, space.rolloff, space.maximum) * (1 - (1 - OCCLUDED_LEVEL) * occlusion);
     const cutoff = Math.min(airCutoff(distance, occlusion), this.context.sampleRate * 0.45);
     const now = this.context.currentTime;
     if (immediately) {
@@ -324,6 +332,11 @@ export class Mixer {
   }
 }
 
+interface LoopOptions { rate?: number; position?: Point; cutoff?: number; time?: number; part?: string }
+
+/** Anything the creature does is metres across; anything the player does is a hand's breadth. */
+const shapeOf = (spec: { space?: { reference: number } }, part?: string): SourceShape => ({ part, clearance: part || (spec.space?.reference ?? 0) >= 14 ? 4 : 0.6 });
+
 /** A looping bed whose level follows the game. The source exists only while it can be heard. */
 class Loop {
   level = 0;
@@ -337,9 +350,12 @@ class Loop {
   private readonly gain: GainNode;
   private readonly panner: PannerNode | null;
   private quietFor = 0;
+  private shape: SourceShape;
+  private readonly muffle = new Muffle();
 
   constructor(private readonly mixer: Mixer, readonly spec: LoopSpec, bus: AudioNode, reverb: AudioNode) {
     const { context } = mixer;
+    this.shape = shapeOf(spec);
     this.filter = context.createBiquadFilter();
     this.filter.type = 'lowpass';
     this.filter.Q.value = 0.3;
@@ -356,7 +372,10 @@ class Loop {
     } else this.gain.connect(bus);
   }
 
-  set(level: number, { rate = 1, position, cutoff = 20000, time = 0.25 }: { rate?: number; position?: Point; cutoff?: number; time?: number }): void {
+  get playing(): boolean { return this.source !== null; }
+
+  set(level: number, { rate = 1, position, cutoff = 20000, time = 0.25, part }: LoopOptions): void {
+    if (part !== this.shape.part) this.shape = shapeOf(this.spec, part);
     this.target = level;
     this.rate = rate;
     this.cutoff = cutoff;
@@ -390,8 +409,8 @@ class Loop {
     let cutoff = this.cutoff;
     if (this.panner) {
       const distance = mixer.distanceTo(this.position);
-      const occlusion = mixer.occlusion(this.position);
-      level *= distanceGain(distance, spec.space!.reference, spec.space!.rolloff, spec.space!.maximum) * (1 - 0.45 * occlusion);
+      const occlusion = this.muffle.update(mixer.occlusion, this.position, this.shape, now);
+      level *= distanceGain(distance, spec.space!.reference, spec.space!.rolloff, spec.space!.maximum) * (1 - (1 - OCCLUDED_LEVEL) * occlusion);
       cutoff = Math.min(cutoff, airCutoff(distance, occlusion));
       setPosition(this.panner, this.position, now, false);
     }

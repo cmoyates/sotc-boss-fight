@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { DuckEnvelope } from '../../src/audio/duck';
+import { Vector3 } from 'three';
+import { Breathing } from '../../src/audio/breathing';
+import type { PhysicsWorld, SurfaceHit } from '../../src/contracts';
+import { Ducking, DUCKS } from '../../src/audio/duck';
 import { markerShift } from '../../src/audio/library';
-import { airCutoff, bodyOcclusion, crossfade, distanceGain, propagationDelay } from '../../src/audio/propagation';
+import { Muffle, OcclusionField } from '../../src/audio/occlusion';
+import { airCutoff, crossfade, distanceGain, propagationDelay } from '../../src/audio/propagation';
 import { Transport } from '../../src/audio/transport';
 import { VariantPicker } from '../../src/audio/variation';
 import { VoicePool, type VoiceRequest } from '../../src/audio/voicePool';
@@ -48,11 +52,83 @@ describe('propagation', () => {
       expect(a * a + b * b).toBeCloseTo(1, 9);
     }
   });
-  test('the body blocks what is behind it, not what is beside or on it', () => {
-    const centre = { x: 0, y: 30, z: 0 };
-    expect(bodyOcclusion({ x: 0, y: 30, z: 60 }, { x: 0, y: 30, z: -60 }, centre, 7)).toBe(1);
-    expect(bodyOcclusion({ x: 30, y: 30, z: 60 }, { x: 30, y: 30, z: -60 }, centre, 7)).toBe(0);
-    expect(bodyOcclusion({ x: 0, y: 30, z: 5 }, { x: 0, y: 30, z: -60 }, centre, 7)).toBe(0);
+  test('behind something solid little is left above 900 Hz, and what was already darker stays as it was', () => {
+    expect(airCutoff(10, 1)).toBeCloseTo(900, 6);
+    expect(airCutoff(10, 0.5)).toBeGreaterThan(2000);
+    expect(airCutoff(1000, 1)).toBeCloseTo(airCutoff(1000), 6);
+  });
+});
+
+describe('occlusion', () => {
+  /** Walls across the z axis, each perhaps part of something that moves. */
+  const field = (...walls: { z: number; part?: string }[]) => {
+    const result = new OcclusionField();
+    let rays = 0;
+    result.world = {
+      raycast(origin: Vector3, direction: Vector3, reach: number, out: SurfaceHit) {
+        rays++;
+        const ahead = walls.map((wall) => ({ wall, distance: (wall.z - origin.z) / direction.z }))
+          .filter(({ distance }) => distance > 0 && distance < reach).sort((a, b) => a.distance - b.distance)[0];
+        if (!ahead) return false;
+        out.distance = ahead.distance;
+        out.frame = ahead.wall.part ? { id: ahead.wall.part } as SurfaceHit['frame'] : null;
+        return true;
+      },
+    } as unknown as PhysicsWorld;
+    result.beginFrame();
+    return { result, rays: () => rays };
+  };
+  const far = { x: 0, y: 0, z: 100 };
+  test('walls hide; the part that sounds, the part that is held and the last metres do not', () => {
+    expect(field({ z: 50 }).result.blocked(far, { clearance: 1 })).toBe(true);
+    expect(field({ z: 50 }).result.blocked({ ...far, z: 40 }, { clearance: 1 })).toBe(false);
+    expect(field({ z: 97 }).result.blocked(far, { clearance: 4 })).toBe(false);
+    expect(field({ z: 50, part: 'head' }).result.blocked(far, { part: 'head', clearance: 1 })).toBe(false);
+    const { result } = field({ z: 20, part: 'armL' }, { z: 60, part: 'chest' });
+    result.held = 'armL';
+    expect(result.blocked(far, { clearance: 1 })).toBe(true);
+    result.held = 'chest';
+    expect(result.blocked(far, { part: 'armL', clearance: 1 })).toBe(false);
+  });
+  test('looks ten times a second at most and eases towards the answer', () => {
+    const { result } = field();
+    const wall = field({ z: 50 });
+    const muffle = new Muffle();
+    expect(muffle.update(result, far, { clearance: 1 }, 0)).toBe(0);
+    result.world = wall.result.world;
+    let before = 0;
+    for (let time = 1 / 60; time < 1; time += 1 / 60) {
+      result.beginFrame();
+      const amount = muffle.update(result, far, { clearance: 1 }, time);
+      expect(amount - before).toBeLessThan(0.1);
+      before = amount;
+    }
+    expect(before).toBeGreaterThan(0.95);
+    expect(wall.rays()).toBeLessThanOrEqual(10);
+    expect(wall.rays()).toBeGreaterThan(5);
+  });
+});
+
+describe('breath as the stamina display', () => {
+  const settle = (breathing: Breathing, stamina: number, seconds = 20) => {
+    for (let time = 0; time < seconds; time += 1 / 60) breathing.update(stamina, 0, 1 / 60);
+    return breathing.sounding;
+  };
+  test('changes stage at a half, a quarter and a tenth', () => {
+    const breathing = new Breathing();
+    expect([0.9, 0.51, 0.49, 0.26, 0.24, 0.11, 0.09].map((stamina) => settle(breathing, stamina, 0.1))).toEqual([0, 0, 1, 1, 2, 2, 3]);
+  });
+  test('stays heavy until recovery is finished', () => {
+    const breathing = new Breathing();
+    settle(breathing, 0.05);
+    expect(settle(breathing, 0.5)).toBe(2);
+    expect(settle(breathing, 0.9)).toBe(1);
+    expect(settle(breathing, 1)).toBe(0);
+  });
+  test('running is work, but does not sound like failing', () => {
+    const breathing = new Breathing();
+    for (let i = 0; i < 1200; i++) breathing.update(1, 1, 1 / 60);
+    expect(breathing.sounding).toBe(1);
   });
 });
 
@@ -82,6 +158,20 @@ describe('voice pool', () => {
     pool.request(request({ maxInGroup: 2, start: 2 }), 2);
     expect(evicted).toEqual([first]);
   });
+  test('the tail of a toll is never cut, however much arrives after it', () => {
+    const evicted: number[] = [];
+    const pool = new VoicePool(3, (id) => evicted.push(id));
+    const toll = pool.request(request({ group: 'toll', priority: 5, loudness: -70, end: 30, protected: true }), 0);
+    for (let i = 0; i < 20; i++) pool.request(request({ priority: 5, loudness: -5, start: 25 + i / 10, end: 31 }), 25 + i / 10);
+    expect(evicted).not.toContain(toll);
+    expect(pool.size).toBe(3);
+  });
+  test('continuous sounds take up places', () => {
+    const pool = new VoicePool(3, () => {});
+    pool.reserved = 2;
+    pool.request(request(), 0);
+    expect(pool.request(request({ priority: 1 }), 0)).toBe(0);
+  });
   test('finished voices free their place', () => {
     const pool = new VoicePool(1, () => { throw new Error('should not evict'); });
     pool.request(request({ priority: 5, end: 1 }), 0);
@@ -102,13 +192,23 @@ test('variants never repeat back to back and all get used', () => {
 });
 
 test('ducking waits for the sound to arrive, and the deepest dip wins', () => {
-  const duck = new DuckEnvelope();
-  duck.trigger(2, 10, 0.1, 1, 4);
-  duck.trigger(2, 4, 0.1, 1, 4);
-  expect(duck.value(1)).toBeCloseTo(0);
-  expect(duck.value(2.5)).toBe(-10);
-  expect(duck.value(5)).toBeCloseTo(-5, 5);
-  expect(duck.value(8)).toBe(0);
+  const ducking = new Ducking();
+  const shape = (depth: number) => ({ depth: { music: depth }, attack: 0.1, hold: 1, release: 4 });
+  ducking.trigger(shape(10), 2);
+  ducking.trigger(shape(4), 2);
+  expect(ducking.value('music', 1)).toBeCloseTo(0);
+  expect(ducking.value('music', 2.5)).toBe(-10);
+  expect(ducking.value('music', 5)).toBeCloseTo(-5, 5);
+  expect(ducking.value('music', 8)).toBeCloseTo(0);
+  expect(ducking.value('world', 2.5)).toBeCloseTo(0);
+});
+
+test('a toll takes 4 dB from the music and 6 from the wind, and gives them back in 3 seconds', () => {
+  const ducking = new Ducking();
+  ducking.trigger(DUCKS.toll, 1);
+  expect(ducking.value('music', 0.84)).toBeCloseTo(0);
+  expect([ducking.value('music', 1), ducking.value('world', 1)]).toEqual([-4, -6]);
+  expect(ducking.value('world', 1 + DUCKS.toll.hold + 3)).toBeCloseTo(0);
 });
 
 test('decoder delay is measured from the click at the head of a bank', () => {

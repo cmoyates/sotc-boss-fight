@@ -2,7 +2,7 @@ import type { AudioEngine, AudioState, CreatureMood, EventBus } from '../contrac
 import { BONE_BY_NAME } from '../creature/anatomy';
 import { CreatureSounds } from './creatureSounds';
 import { SoundLibrary } from './library';
-import { Mixer, type OcclusionProbe } from './mixer';
+import { Mixer } from './mixer';
 import { MusicPlayer } from './musicPlayer';
 import { PlayerSounds } from './playerSounds';
 import { approach, clamp01, ramp } from './propagation';
@@ -12,8 +12,6 @@ import { WorldSounds } from './worldSounds';
 export interface AudioOptions {
   /** Folder with manifest.json and the banks, ending in a slash. */
   baseUrl?: string;
-  /** 0..1 how blocked the line between two points is. Called about 20 times a second per voice: keep it cheap. */
-  occlusion?: OcclusionProbe;
   /** For offline renders. Defaults to a new AudioContext made in unlock(). */
   context?: BaseAudioContext;
   random?: () => number;
@@ -59,10 +57,11 @@ export class Engine implements AudioEngine {
     if (!mixer || !parts || !music) return;
     const { creature, player, dt, stage } = state;
     Object.assign(mixer.listener, { x: state.listenerPosition.x, y: state.listenerPosition.y, z: state.listenerPosition.z });
-    mixer.obstacle.centre = creature.centreOfMass;
 
     const frame = player.support?.frame;
     const onCreature = !!frame && frame.id in BONE_BY_NAME;
+    mixer.occlusion.world = state.world;
+    mixer.occlusion.held = onCreature ? frame.id : null;
     // A leap from limb to limb should not drop the listener out of the body.
     mixer.contact = approach(mixer.contact, onCreature ? 1 : 0, dt, onCreature ? 0.35 : 1.1);
     mixer.insideChest = approach(mixer.insideChest, parts.creature.chestAmount(mixer.listener), dt, 0.5);
@@ -108,7 +107,6 @@ export class Engine implements AudioEngine {
     await this.library.load(context, ESSENTIAL_BANKS);
     if (this.disposed) return;
     const mixer = new Mixer(context, this.library, this.options.random);
-    mixer.occlusionProbe = this.options.occlusion ?? null;
     mixer.openSpaces();
     mixer.setVolumes(this.volumes);
     const music = new MusicPlayer(context, mixer.musicInput, `${this.baseUrl}score/`, this.options.random);
@@ -118,7 +116,11 @@ export class Engine implements AudioEngine {
     this.music = music;
     creature.onNearMiss = () => music.director.notify('nearMiss');
     this.off.push(
-      this.events.on('creature/notice', ({ first }) => { if (first) music.director.notify('firstNotice'); }),
+      this.events.on('creature/notice', ({ first }) => {
+        if (!first) return;
+        music.director.notify('firstNotice');
+        mixer.duck('firstNotice', 1, 0.1);
+      }),
       this.events.on('creature/stayDrawn', ({ name }) => { if (name !== 'tongue') music.director.notify('stayDrawn'); }),
     );
     // The creature is 200 m away when the game begins: its sounds and the score can arrive a moment later.

@@ -12,7 +12,9 @@ export interface SoundSpec {
   loudness: number;
   /** Metres: reference distance, how quickly it falls beyond it, and where it is gone. Absent = at the listener. */
   space?: { reference: number; rolloff: number; maximum: number; hrtf?: boolean };
-  /** 0 background .. 5 must be heard. */
+  /**
+   * When places run out: 5 toll, voice, a stay coming free; 4 grip and breath; 3 the feet; 2 joints; 1 debris, cloth, birds.
+   */
   priority: number;
   /** Random spread: semitones and dB either side. */
   pitch: number;
@@ -30,7 +32,7 @@ const JOINT = { reference: 10, rolloff: 1.1, maximum: 180, hrtf: true };
 const SMALL = { reference: 4, rolloff: 1.2, maximum: 60, hrtf: true };
 
 const toll = (group: string): SoundSpec =>
-  ({ group: `bell/toll/${group}`, bus: 'toll', loudness: -10, space: HUGE, priority: 5, pitch: 0, level: 0, reverb: 0.5, maxVoices: 2 });
+  ({ group: `bell/toll/${group}`, bus: 'toll', loudness: -10, space: HUGE, priority: 5, pitch: 0, level: 0, reverb: 0.5, maxVoices: 4 });
 const creature = (group: string, loudness: number, space: SoundSpec['space'], priority: number, more: Partial<SoundSpec> = {}): SoundSpec =>
   ({ group: `creature/${group}`, bus: 'creature', loudness, space, priority, pitch: 1, level: 1.5, reverb: 0.35, maxVoices: 3, ...more });
 const player = (group: string, loudness: number, more: Partial<SoundSpec> = {}): SoundSpec =>
@@ -48,22 +50,22 @@ export const SOUNDS = {
   bellBroken: { group: 'bell/broken', bus: 'toll', loudness: -10, space: HUGE, priority: 5, pitch: 0, level: 0, reverb: 0.4, maxVoices: 1 },
   bellHuman: { group: 'bell/human', bus: 'toll', loudness: -21, space: BODY, priority: 5, pitch: 0, level: 0.5, reverb: 0.45, maxVoices: 3 },
 
-  stepThump: creature('step/thump', -15, LARGE, 4, { maxVoices: 4, pitch: 1.2 }),
+  stepThump: creature('step/thump', -15, LARGE, 3, { maxVoices: 4, pitch: 1.2 }),
   stepCrack: creature('step/crack', -20, LARGE, 3),
-  stepDebris: creature('step/debris', -27, BODY, 2, { pitch: 2 }),
-  stepAir: creature('step/air', -24, BODY, 3),
-  stepWater: creature('step/water', -17, LARGE, 4),
-  footLift: creature('lift', -23, BODY, 3, { maxVoices: 2 }),
+  stepDebris: creature('step/debris', -27, BODY, 1, { pitch: 2 }),
+  stepAir: creature('step/air', -32, BODY, 2),
+  stepWater: creature('step/water', -17, LARGE, 3),
+  footLift: creature('lift', -23, BODY, 2, { maxVoices: 2 }),
   handImpact: creature('hand', -15, LARGE, 4),
   handSweep: creature('sweep', -20, { ...BODY, reference: 8 }, 3, { cooldown: 1.1, maxVoices: 2 }),
   grind: creature('grind', -25, JOINT, 2, { pitch: 1.5, level: 2.5, maxVoices: 3, cooldown: 0.45 }),
   bronze: creature('bronze', -26, JOINT, 2, { pitch: 0.4, level: 3, maxVoices: 2 }),
   root: creature('root', -29, JOINT, 1, { pitch: 2.5, level: 3, maxVoices: 3 }),
-  groan: creature('voice/groan', -18, LARGE, 4, { maxVoices: 1 }),
-  curious: creature('voice/curious', -19, LARGE, 4, { maxVoices: 1, pitch: 0.2 }),
-  alarm: creature('voice/alarm', -15, LARGE, 4, { maxVoices: 1 }),
+  groan: creature('voice/groan', -18, LARGE, 5, { maxVoices: 1 }),
+  curious: creature('voice/curious', -19, LARGE, 5, { maxVoices: 1, pitch: 0.2 }),
+  alarm: creature('voice/alarm', -15, LARGE, 5, { maxVoices: 1 }),
   pain: creature('voice/pain', -12, LARGE, 5, { maxVoices: 1 }),
-  sigh: creature('voice/sigh', -20, LARGE, 4, { maxVoices: 1 }),
+  sigh: creature('voice/sigh', -20, LARGE, 5, { maxVoices: 1 }),
   lament: creature('voice/lament', -15, LARGE, 5, { maxVoices: 1, pitch: 0, level: 0 }),
   plateBreak: creature('plate', -13, LARGE, 4),
   collapse: creature('collapse', -9, HUGE, 5, { maxVoices: 1, pitch: 0, level: 0 }),
@@ -81,26 +83,27 @@ export const SOUNDS = {
   cloth: player('cloth', -38, { priority: 1, pitch: 2, level: 3, cooldown: 0.25 }),
   breathGentleIn: player('breath/gentle/in', -47, { priority: 2, maxVoices: 1, pitch: 0.4 }),
   breathGentleOut: player('breath/gentle/out', -46, { priority: 2, maxVoices: 1, pitch: 0.4 }),
-  breathEffortIn: player('breath/effort/in', -38, { maxVoices: 1, pitch: 0.4 }),
-  breathEffortOut: player('breath/effort/out', -37, { maxVoices: 1, pitch: 0.4 }),
-  breathExhaustedIn: player('breath/exhausted/in', -33, { maxVoices: 1, pitch: 0.4 }),
-  breathExhaustedOut: player('breath/exhausted/out', -31, { maxVoices: 1, pitch: 0.4 }),
-  effort: player('effort', -31, { maxVoices: 1, pitch: 0.6, cooldown: 0.8 }),
-  grabStone: player('grab/stone', -29),
-  grabSoft: player('grab/soft', -31),
-  grabBronze: player('grab/bronze', -28, { reverb: 0.16 }),
-  slip: player('slip', -27, { priority: 4 }),
-  landLight: player('land/light', -29),
-  landHeavy: player('land/heavy', -21, { priority: 4 }),
+  breathEffortIn: player('breath/effort/in', -38, { priority: 4, maxVoices: 1, pitch: 0.4 }),
+  breathEffortOut: player('breath/effort/out', -37, { priority: 4, maxVoices: 1, pitch: 0.4 }),
+  breathExhaustedIn: player('breath/exhausted/in', -33, { priority: 4, maxVoices: 1, pitch: 0.4 }),
+  breathExhaustedOut: player('breath/exhausted/out', -31, { priority: 4, maxVoices: 1, pitch: 0.4 }),
+  effort: player('effort', -31, { priority: 4, maxVoices: 1, pitch: 0.6, cooldown: 0.8 }),
+  grabStone: player('grab/stone', -29, { priority: 4 }),
+  grabSoft: player('grab/soft', -31, { priority: 4 }),
+  grabBronze: player('grab/bronze', -28, { reverb: 0.16, priority: 4 }),
+  slip: player('slip', -27, { priority: 4, maxVoices: 1 }),
+  landLight: player('land/light', -31),
+  landHeavy: player('land/heavy', -23, { priority: 4 }),
   roll: player('roll', -26),
   jump: player('jump', -33),
   splash: player('splash', -25),
-  heave: player('heave', -22, { priority: 4, maxVoices: 2 }),
+  heave: player('heave', -18, { priority: 5, maxVoices: 2, pitch: 0.4, level: 0.7 }),
   spikeFree: player('spike/free', -14, { priority: 5, pitch: 0.2, level: 0, reverb: 0.4, maxVoices: 1 }),
 
   rustle: { group: 'world/rustle', bus: 'player', loudness: -41, priority: 1, pitch: 2, level: 3, reverb: 0, maxVoices: 3 },
   bird: { group: 'world/bird', bus: 'world', loudness: -30, space: { reference: 25, rolloff: 0.9, maximum: 260, hrtf: true }, priority: 1, pitch: 0.8, level: 4, reverb: 0.5, maxVoices: 3 },
   wings: { group: 'world/wings', bus: 'world', loudness: -23, space: BODY, priority: 3, pitch: 1.5, level: 1, reverb: 0.25, maxVoices: 2 },
+  unease: { group: 'world/unease', bus: 'world', loudness: -47, space: { reference: 300, rolloff: 0.5, maximum: 1200 }, priority: 1, pitch: 0.5, level: 2, reverb: 0.3, maxVoices: 1 },
 } satisfies Record<string, SoundSpec>;
 export type SoundName = keyof typeof SOUNDS;
 
@@ -112,7 +115,6 @@ export const LOOPS = {
   windRuins: { group: 'world/wind/ruins', bus: 'world', loudness: -31 },
   windBody: { group: 'world/wind/body', bus: 'world', loudness: -28 },
   water: { group: 'world/water', bus: 'world', loudness: -32 },
-  unease: { group: 'world/unease', bus: 'world', loudness: -46 },
   breathIn: { group: 'creature/breath/in', bus: 'creature', loudness: -27, space: LARGE },
   breathOut: { group: 'creature/breath/out', bus: 'creature', loudness: -25, space: LARGE },
   grindHuge: { group: 'creature/grindLoop', variant: 0, bus: 'creature', loudness: -32, space: JOINT },
@@ -126,7 +128,7 @@ export const LOOPS = {
   slideGrass: { group: 'player/slide/grass', bus: 'player', loudness: -27 },
   slideSoft: { group: 'player/slide/soft', bus: 'player', loudness: -29 },
   slideWater: { group: 'player/slide/water', bus: 'player', loudness: -26 },
-  spikeSlide: { group: 'player/spike/slide', bus: 'player', loudness: -21 },
+  spikeSlide: { group: 'player/spike/slide', bus: 'player', loudness: -27 },
 } satisfies Record<string, LoopSpec>;
 export type LoopName = keyof typeof LOOPS;
 
