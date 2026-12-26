@@ -13,6 +13,9 @@ the game is better.
 6.3 became cheaper than planned: the height at which a far spot comes into the light is read per corner of the ground and compared per pixel.
 The adaptive resolution now gives way only after three slow seconds, and a whole game holds 58 to 60 fps at 2560 x 1440 in headless Chromium.
 Below 60 cm the stone turns soft and the bronze shows contour lines; the lens dissolves everything that near, so this stays.
+A third pass on 26 December gave the renderer light and mirrors filtered per roughness from the living sky, contact shadows, reflections of what stands nearby, occlusion with the
+colour of the bounce, air by depth and height, motion blur, and one camera for exposure, bloom and tone. The pictures in `progress/reference/` are older than that.
+Fine grass can still sparkle in a fast turn, and stone dissolving close to the lens smears when the creature shakes.
 Open: cards of whole tufts for the middle distance (1.4), light bounced from the ground that follows the sun (3.3), a map of its own for the bell (4.6), clover on the terrace (5.2).
 
 ## 1. Grass is a fence of identical blades

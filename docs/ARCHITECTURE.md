@@ -36,6 +36,13 @@ Read `VISION.md` first. Contracts live in `src/contracts/index.ts` (types), `src
   `versus.ts` compares the cost with an older copy.
 - `uRainMotion` carries metres fallen and drifted, fall speed and squall strength. Drops, wet streaks, rings,
   dust and mist stop with the fall. The first bell strike restarts lake waves before the drops descend.
+- Whatever draws into the main target writes three things: colour (alpha is the indirect share, plus 2 on dissolving stone), normal with velocity,
+  and `outSurface` (how much it mirrors, and how rough it is). The mirror pass and the composite rely on all three.
+- Half-size passes read the full picture at `fullPixel(vUv)`, never at `vUv`: the centre of a half-size pixel is a corner between four full ones,
+  and two passes would not agree on one. `passes/copy.ts` keeps the farthest of the four, so that the lake sees its bed and not what stands before it.
+- Dissolving stone is a dither that `passes/temporal.ts` makes smooth: stone and background are averaged and moved apart, then laid over one another.
+  Judge it in motion and on the frame before the filter; a still picture hides most faults.
+- Motion blur follows the velocity of every pixel, but never touches the Ringer. Negative alpha in the history marks what is protected.
 - The half-resolution occlusion pass stores ambient visibility in red and contact visibility in green.
   Scene alpha separates indirect from direct light. After fog, composite alpha controls temporal history for rain.
 - For matched views, run `tools/scenarios/weather.ts` through `tools/capture.ts` with `PLACES=spawn` or
