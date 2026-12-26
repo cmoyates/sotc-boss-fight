@@ -449,7 +449,19 @@ export class PlayerController {
     this.position.y = before;
     this.relativeVelocity.copy(this.velocity);
     this.velocity.add(this.frameVelocityNow);
+    if (this.frame && this.input.grip && this.stamina > 0.04 && this.catchEdge()) return;
     this.leaveGround();
+  }
+  /** Holding on means holding on: stepping over an edge with the grip held ends with the hands on the face below it, not in the air. */
+  private catchEdge(): boolean {
+    const walkable = Math.cos((this.params.walkableDegrees - 1) * DEGREES), ahead = v1.copy(this.relativeVelocity).setY(0);
+    if (ahead.lengthSq() < 0.04) ahead.copy(this.facing).setY(0); ahead.normalize();
+    for (const drop of [0.5, 0.95, 0.15]) {
+      v2.copy(this.position).addScaledVector(ahead, 0.4); v2.y -= drop;
+      if (!this.world.closestSurface(v2, 1.05, nearHit) || nearHit.frame === null || nearHit.grip <= this.params.minimumGrip || nearHit.normal.y > walkable || nearHit.normal.y < -0.6) continue;
+      this.attach(nearHit, this.relativeVelocity.length() > 5.5); return true;
+    }
+    return false;
   }
 
   private leaveGround(): void { this.regrabDelay = Math.max(this.regrabDelay, SETTLE); this.setMode('air'); this.airKind = 'fall'; this.rising = false; }

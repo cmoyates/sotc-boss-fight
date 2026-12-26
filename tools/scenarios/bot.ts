@@ -3,9 +3,9 @@
  * so what it can and cannot see, and where its stick points, is what a person would get.
  * Afterwards `__advance(seconds)` steps the game without drawing and reports what happened.
  */
-export interface BotOptions { order: string[]; ending: string; from: string; brace: boolean }
+export interface BotOptions { order: string[]; ending: string; from: string; brace: boolean; seed?: number }
 
-export function installBot({ order, ending, from, brace }: BotOptions): void {
+export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions): void {
   const toll = (window as any).__toll, { game } = toll, { player, creature, encounter, rig } = game, V = player.view.position.constructor;
   const probe = { point: new V(), normal: new V(), distance: 0, material: 'stone', grip: 0, frame: null as any };
   const target = new V(), socket = new V(), foot = new V(), away = new V(), before = new V();
@@ -17,6 +17,9 @@ export function installBot({ order, ending, from, brace }: BotOptions): void {
   game.events.on('creature/stayDrawn', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s drew ${e.name}`));
   game.events.on('game/stage', (e: any) => bot.milestones.push(`${game.time.toFixed(0)}s stage ${e.stage}`));
   if (from) { const names = order.slice(0, order.indexOf(from)); encounter.practice.stay.progress = 1; for (const name of names) { encounter.stays.find((s: any) => s.name === name).progress = 1; creature.setDrawn(name); } }
+  // No two people start alike: another spot, another first turn, quicker or slower to react.
+  const reaction = 0.33 + 0.05 * ((seed * 7) % 5 - 2) * +(seed > 0);
+  if (seed) { bot.side = seed % 2 ? 1 : -1; const at = player.view.position.clone(); at.x += Math.sin(seed * 2.4) * 3; at.z += Math.cos(seed * 2.4) * 3; at.y = game.stage.physics.terrainHeight(at.x, at.z); game.placePlayer(at, rig.yaw, 0); }
   const turned = (goal: number) => { const d = goal - rig.yaw; return d - Math.PI * 2 * Math.round(d / (Math.PI * 2)); };
   /** Turns the camera as a thumb would: at most 150 degrees a second, and not at all when it already points well enough. */
   const turn = (goal: number, rate: number, dt: number) => { const d = turned(goal); bot.look = Math.abs(d) < 0.04 ? 0 : -Math.max(-2.6, Math.min(2.6, d * rate)) * dt; };
@@ -40,7 +43,7 @@ export function installBot({ order, ending, from, brace }: BotOptions): void {
     bot.sideTime -= dt;
     // A person notices the shaking a third of a second late, holds still, and goes on a third of a second after it has passed.
     const shaking = player.controller.shaken > 0.25; bot.alarm = shaking === bot.tense ? 0 : bot.alarm + dt;
-    if (bot.alarm > 0.33) { bot.tense = shaking; bot.alarm = 0; }
+    if (bot.alarm > reaction) { bot.tense = shaking; bot.alarm = 0; }
     const calm = !brace || !bot.tense;
     if (encounter.stage === 'choice' || encounter.stage === 'remain') {
       if (ending === 'leave') { walkTo(game.options.places.spawn, 6); if (bot.stuck > 1) { input.jump = Math.floor(game.time * 2) % 2 === 0; input.grip = true; } }
@@ -65,8 +68,8 @@ export function installBot({ order, ending, from, brace }: BotOptions): void {
       // Run at whichever limb is planted and near, then grab it.
       let nearest = Infinity;
       // Once the knee is gone it leans on its left knuckles, and once the shoulder is gone that arm drags: a ramp that anyone would notice.
-      const { drawn } = creature.view, arm = drawn.knee && creature.view.boneMatrix('handL').elements[13]! - p.y < 7;
-      for (const bone of arm ? ['footL', 'footR', 'handL'] : ['footL', 'footR']) { away.setFromMatrixPosition(creature.view.boneMatrix(bone)); const d = away.distanceTo(p) - (bone === 'handL' ? 25 : 0); if (d < nearest) { nearest = d; foot.copy(away); } }
+      const { drawn } = creature.view, arm = drawn.knee && creature.view.boneMatrix('fingerB2L').elements[13]! - p.y < 7;
+      for (const bone of arm ? ['footL', 'footR', 'fingerB2L'] : ['footL', 'footR']) { away.setFromMatrixPosition(creature.view.boneMatrix(bone)); const d = away.distanceTo(p) - (bone === 'fingerB2L' ? 25 : 0); if (d < nearest) { nearest = d; foot.copy(away); } }
       const flat = walkTo(foot); input.grip = flat < 9; input.jump = (flat < 7.5 || bot.stuck > 1) && mode === 'ground' && Math.floor(game.time * 2) % 2 === 0; progress(flat, dt); return;
     }
     // On the body: rest where there is a floor, otherwise go for the stay by the straightest line.
