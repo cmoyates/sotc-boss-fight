@@ -28,13 +28,14 @@ async function pool<T>(items: T[], width: number, work: (item: T) => Promise<voi
 }
 
 const wanted: Wanted[] = [], credits: { name: string; id: string; authors: string; use: string }[] = [];
-await pool([...Object.entries(manifest.textures).map((entry) => ['textures', ...entry] as const), ...Object.entries(manifest.models).map((entry) => ['models', ...entry] as const)], 6, async ([kind, asset, { size, use }]) => {
+await pool([...Object.entries(manifest.textures).map((entry) => ['textures', ...entry] as const), ...Object.entries(manifest.models).map((entry) => ['models', ...entry] as const), ...Object.entries(manifest.hdris).map((entry) => ['hdris', ...entry] as const)], 6, async ([kind, asset, { size, use }]) => {
   const [listing, info] = await Promise.all([read<Listing>(`files/${asset}`), read<{ name: string; authors: Record<string, string> }>(`info/${asset}`)]);
   const add = (name: string, file: RemoteFile) => {
     const inside = normalize(name); if (isAbsolute(inside) || inside.startsWith('..')) throw new Error(`${asset}: unexpected path ${name}`);
     wanted.push({ asset, path: join(SOURCES, kind, asset, inside), file });
   };
   if (kind === 'textures') for (const [map, format] of MAPS) { const file = listing[map]?.[size]?.[format]; if (file) add(file.url.split('/').at(-1)!, file); }
+  else if (kind === 'hdris') { const file = listing.hdri?.[size]?.hdr; if (!file) throw new Error(`${asset}: no HDR at ${size}`); add(file.url.split('/').at(-1)!, file); }
   else {
     const model = listing.gltf?.[size]?.gltf; if (!model) throw new Error(`${asset}: no glTF at ${size}`);
     add(model.url.split('/').at(-1)!, model); for (const [name, file] of Object.entries(model.include ?? {})) add(name, file);
