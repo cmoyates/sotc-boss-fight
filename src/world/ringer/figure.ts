@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DataArrayTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3, type WebGLRenderer } from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { inflate } from '../../core/tmsh';
 import { createMaterial } from '../../render/materials';
@@ -80,10 +80,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   else if (kind == 7.0 || kind == 8.0) s.wrap = .22;
 }`;
 
-export function textileUniforms() {
-  return { uFibres: { value: new DataArrayTexture(new Uint8Array(12).fill(128), 1, 1, 3) }, uFibreAmount: { value: 0 } };
-}
-export type Textiles = ReturnType<typeof textileUniforms>;
+export const textiles = { uFibres: { value: new DataArrayTexture(new Uint8Array(12).fill(128), 1, 1, 3) }, uFibreAmount: { value: 0 } };
+export type Textiles = typeof textiles;
 
 export async function loadFibres(uniforms: Textiles) {
   const data = new Uint8Array(await binary('fibres'));
@@ -103,18 +101,21 @@ export async function loadFigure(renderer: WebGLRenderer, textiles: Textiles) {
       loader.loadAsync('/assets/player/figure-colour.ktx2'),
       loader.loadAsync('/assets/player/figure-relief.ktx2'),
     ]);
-    dye.anisotropy = relief.anisotropy = 4;
-    const breath = { value: 0 }, previousBreath = { value: 0 };
+    dye.anisotropy = relief.anisotropy = 2;
+    const breath = { value: new Vector3() }, previousBreath = { value: new Vector3() };
+    const sway = { value: new Vector3() }, previousSway = { value: new Vector3() };
     const material = (skinned: boolean) => createMaterial({
-      name: skinned ? 'ringer-wool' : 'ringer-crook', sculpted: true, skinned, side: DoubleSide, hasUv: true,
-      uniforms: { ...textiles, uDye: { value: dye }, uRelief: { value: relief }, uBreath: breath, uLastBreath: previousBreath },
-      vertexPars: 'in vec2 grain; uniform float uBreath, uLastBreath; int pass = 0;',
+      name: skinned ? 'ringer-wool' : 'ringer-crook', sculpted: true, skinned, hasUv: true,
+      uniforms: { ...textiles, uDye: { value: dye }, uRelief: { value: relief }, uBreath: breath, uLastBreath: previousBreath, uSway: sway, uLastSway: previousSway },
+      vertexPars: 'in vec2 grain; uniform vec3 uBreath, uLastBreath, uSway, uLastSway; int pass = 0;',
       deform: /* glsl */ `void deform(inout vec3 p, inout vec3 n, float windTime) {
         vColor.xy = grain;
-        p += n * surface.g * (pass++ == 0 ? uBreath : uLastBreath);
+        float hood = smoothstep(1.5,1.72,position.y) * (1.0-smoothstep(-.11,.03,position.z));
+        p += surface.g * (pass == 0 ? uBreath : uLastBreath);
+        p += hood * (pass++ == 0 ? uSway : uLastSway);
       }`,
       surface: DRESS,
     });
-    return { body, key, suit: material(true), bronze: material(false), breath, previousBreath };
+    return { body, key, suit: material(true), bronze: material(false), breath, previousBreath, sway, previousSway };
   } finally { loader.dispose(); }
 }

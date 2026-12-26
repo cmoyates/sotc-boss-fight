@@ -1,11 +1,13 @@
 /** Dresses the Ringer in the game's own materials: woven cloth that glows when backlit, shadows, and motion vectors. */
-import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, type BufferGeometry, type Material, type Mesh, type WebGLRenderer } from 'three';
-import { loadFigure, loadFibres, textileUniforms } from './ringer/figure';
+import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, Vector3, type BufferGeometry, type Material, type Mesh, type WebGLRenderer } from 'three';
+import type { PhysicsWorld } from '../contracts';
+import { dressMantle } from './ringer/mantle';
+import { loadFigure, loadFibres, textiles } from './ringer/figure';
 import type { Player } from '../player';
 import { FINE_COLUMNS, FINE_ROWS } from '../player/cloth';
 import type { PlayerMaterials } from '../player/materials';
 import { createMaterial, trackMotion, type GameMaterial } from '../render/materials';
-import type { Shadows } from '../render/shadows';
+import { NEAR_LAYER, type Shadows } from '../render/shadows';
 
 /** Threads fade out with distance before they can shimmer. */
 const WEAVE = /* glsl */ `
@@ -60,40 +62,47 @@ function addClothCoordinates(geometry: BufferGeometry, columns: number, rows: nu
 
 export class PlayerVisual {
   private readonly previousBones: DataTexture;
-  private readonly clothes: Mesh[];
-  private readonly textiles = textileUniforms();
+  private readonly clothes: Mesh[] = [];
   private figure?: Awaited<ReturnType<typeof loadFigure>>;
   private breathing = 0;
+  private readonly hoodVelocity = new Vector3();
+  private readonly lastVelocity = new Vector3();
 
-  constructor(private readonly player: Player, private readonly materials: RingerMaterials, private readonly shadows: Shadows, private readonly renderer: WebGLRenderer, private readonly capture: boolean) {
-    const { skeleton, cloth } = player;
+  constructor(private readonly player: Player, private readonly materials: RingerMaterials, private readonly shadows: Shadows, private readonly renderer: WebGLRenderer, private readonly capture: boolean, private readonly physics: PhysicsWorld) {
+    const { skeleton } = player;
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     const { width, height } = skeleton.boneTexture!.image as { width: number; height: number };
     this.previousBones = new DataTexture(new Float32Array(width * height * 4), width, height, RGBAFormat, FloatType);
     materials.body.color.uniforms.uPreviousBones!.value = this.previousBones; materials.body.shadow.uniforms.uPreviousBones!.value = this.previousBones;
-    this.clothes = cloth ? [cloth.mantle, cloth.ribbons] : [];
+  }
+  private fallback(): void {
+    const { cloth } = this.player;
+    if (cloth) this.clothes.push(cloth.mantle, cloth.ribbons);
     if (cloth) { addClothCoordinates(cloth.mantle.geometry, FINE_COLUMNS, FINE_ROWS, 1.6, 0.6); addClothCoordinates(cloth.ribbons.geometry, 24, 3, 1.55, 0.062); }
     for (const mesh of this.clothes) {
       const previous = new BufferAttribute(new Float32Array(mesh.geometry.attributes.position!.count * 3), 3); previous.setUsage(DynamicDrawUsage);
-      mesh.geometry.setAttribute('previousPosition', previous); this.register(mesh, materials.cloth.shadow);
+      mesh.geometry.setAttribute('previousPosition', previous); this.register(mesh, this.materials.cloth.shadow);
     }
   }
   private register(mesh: Mesh, shadow: Material): void {
     mesh.castShadow = mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.renderOrder = -1; trackMotion(mesh);
-    const caster = this.shadows.addCaster(mesh, mesh.geometry, shadow); caster.frustumCulled = false;
+    const caster = this.shadows.addCaster(mesh, mesh.geometry, shadow, NEAR_LAYER); caster.frustumCulled = false;
   }
 
   async load(): Promise<void> {
-    const dressing = loadFigure(this.renderer, this.textiles).catch(error => {
+    const dressing = loadFigure(this.renderer, textiles).catch(error => {
       console.warn('Keeping the travelling clothes', error);
     });
-    const fibres = loadFibres(this.textiles).catch(error => console.warn('Missing cloth scans', error));
-    await this.player.ready;
+    const fibres = loadFibres(textiles).catch(error => console.warn('Missing cloth scans', error));
+    const mantle = dressMantle(this.player, this.physics, this.shadows, textiles).catch(error => {
+      console.warn('Keeping the simple mantle', error); this.fallback();
+    });
+    await Promise.all([this.player.ready, mantle]);
     const { body, key } = this.player.model!;
     body.castShadow = body.receiveShadow = false; body.renderOrder = -1; trackMotion(body);
     const caster = new SkinnedMesh(body.geometry, this.materials.body.shadow);
     caster.bindMode = 'detached'; caster.bind(this.player.skeleton, body.matrixWorld); caster.matrixAutoUpdate = false; caster.matrixWorld = body.matrixWorld; caster.frustumCulled = false;
-    this.shadows.scene.add(caster);
+    caster.layers.set(NEAR_LAYER); this.shadows.scene.add(caster);
     this.register(key, this.materials.metal.shadow);
     // Keep the simpler silhouettes as shadow proxies. The animator can keep
     // writing to the same key matrix, even when the new geometry arrives late.
@@ -112,8 +121,18 @@ export class PlayerVisual {
     const strain = this.player.controller.strain;
     this.breathing += dt * (1.7 + 2.5 * strain);
     if (this.figure) {
-      this.figure.previousBreath.value = this.figure.breath.value;
-      this.figure.breath.value = (.002 + .003 * strain) * Math.sin(this.breathing);
+      const { breath, previousBreath, sway, previousSway } = this.figure;
+      previousBreath.value.copy(breath.value); previousSway.value.copy(sway.value);
+      breath.value.copy(this.player.animator.renderFacing).multiplyScalar((.002 + .003 * strain) * Math.sin(this.breathing));
+      // A damped tug on the loose crown. The brow and the mask stay on the head.
+      const velocity = this.player.controller.velocity;
+      const step = Math.min(dt, .04);
+      if (step > 0) {
+        this.hoodVelocity.addScaledVector(this.lastVelocity.sub(velocity), .035)
+          .addScaledVector(sway.value, -190 * step).multiplyScalar(Math.exp(-13 * step)).clampLength(0,.30);
+        sway.value.addScaledVector(this.hoodVelocity, step).clampLength(0,.012);
+        this.lastVelocity.copy(velocity);
+      }
     }
   }
 

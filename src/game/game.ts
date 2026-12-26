@@ -64,7 +64,7 @@ export class Game {
     this.input = createInput(renderer.domElement, { settings: this.settings });
     const ringer = createRingerMaterials();
     this.player = createPlayer({ world: physics, events: this.events, scene, materials: ringer.color });
-    this.playerVisual = new PlayerVisual(this.player, ringer, pipeline.shadows, renderer, options.capture);
+    this.playerVisual = new PlayerVisual(this.player, ringer, pipeline.shadows, renderer, options.capture, physics);
     this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, obstacles: options.obstacles, player: () => this.player.view });
     this.player.setCreature(this.creature.view);
     this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows);
