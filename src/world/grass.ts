@@ -1,0 +1,125 @@
+import {
+  BufferAttribute, DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Object3D, Sphere, Vector3,
+  type IUniform, type PerspectiveCamera,
+} from 'three';
+import { createMaterial, trackMotion } from '../render/materials';
+import { TERRAIN_GLSL } from './terrain';
+import { TRAMPLE_GLSL } from './disturbance';
+
+interface Level { patch: number; blades: number; segments: number; near: number; far: number; width: number }
+/** Blade density falls with distance while width grows, so the meadow keeps its mass. */
+const LEVELS: Level[] = [
+  { patch: 4, blades: 2300, segments: 5, near: 0, far: 20, width: 0.0072 },
+  { patch: 8, blades: 2300, segments: 3, near: 16, far: 58, width: 0.018 },
+  { patch: 20, blades: 1900, segments: 1, near: 48, far: 215, width: 0.085 },
+];
+
+const DEFORM = /* glsl */ `
+uniform vec4 uLevel; // near, far, width, blade segments
+void deform(inout vec3 p, inout vec3 n, float windTime) {
+  float id = p.x, t = p.y, side = p.z; vec2 seed = aPatch.xy * 0.731 + vec2(id * 0.6180339, id * 0.7548776); vec2 r = hash22(seed), q = hash22(seed + 19.19); float r2 = hash12(seed + 7.7);
+  vec2 xz = aPatch.xy + r * aPatch.z; float away = distance(xz, uCameraPosition.xz); float cover = insideCore(xz) ? textureLod(uSplat, terrainUv(xz, uTerrainSize.x, uTerrainSize.y), 0.0).r : 0.0;
+  // Stochastic cross-fade between levels.
+  float presence = smoothstep(uLevel.x, uLevel.x + 5.0 + uLevel.x * 0.12, away + (uLevel.x == 0.0 ? 100.0 : 0.0)) * (1.0 - smoothstep(uLevel.y * 0.80, uLevel.y, away));
+  float clump = valueNoise(xz * 0.55), clump2 = valueNoise(xz * 0.13 + 9.0); float height = cover * 1.12 * (0.52 + 0.42 * r2 + 0.42 * clump * clump2 + 0.12 * clump2) + 0.05 * step(0.05, cover);
+  if (q.x > presence || cover < 0.045 || (cover < 0.3 && r2 > cover * 2.6 + 0.12)) { p = vec3(0.0, -9999.0, 0.0); return; }
+  bool seed_ = r2 > 0.87 && cover > 0.42; if (seed_) height *= 1.22;
+  vec4 pressed = trampleAt(xz); float flat_ = pressed.b * (0.86 + 0.14 * q.y); height *= 1.0 - 0.40 * flat_;
+  float angle = q.y * 6.2831; vec2 facing = vec2(cos(angle), sin(angle)); float g; { g = windAt(xz); } vec2 gust = gustAt(xz);
+  float flutter = sin(windTime * (5.0 + 4.0 * r2) + r.x * 40.0 + dot(xz, vec2(0.9, 0.7))) * 0.10 * g; vec2 lean = facing * (0.10 + 0.24 * q.x) + WIND_DIR * (g * 0.62 + flutter) + gust * 0.8;
+  lean *= 1.0 - flat_; lean += pressed.rg * (0.55 + 1.1 * flat_) + facing * 0.25 * flat_;
+  vec2 fromPlayer = xz - uPlayerPosition.xz; float near = length(fromPlayer); float level = terrainHeight(xz); lean += fromPlayer / max(near, 0.05) * 1.25 * smoothstep(0.62, 0.12, near) * smoothstep(1.6, 0.4, abs(uPlayerPosition.y - level));
+  // Blades never stand between the lens and the player: they are cropped to stay under the sightline.
+  vec2 sight = uPlayerPosition.xz - uCameraPosition.xz; float sightLength = length(sight), along = clamp(dot(xz - uCameraPosition.xz, sight) / max(sightLength * sightLength, 0.01), 0.0, 1.0); if (sightLength > 14.0) along = 0.0;
+  float line = mix(uCameraPosition.y - 0.12, uPlayerPosition.y + 0.55, along) - level; float beside = distance(xz, uCameraPosition.xz + sight * along); height = min(height, mix(max(line * 0.8, 0.06), 3.0, max(smoothstep(0.7, 2.0, beside), smoothstep(0.75, 0.95, along))));
+  float bend = length(lean); vec2 dir = lean / max(bend, 1e-3); bend = min(bend, 2.6); float theta = atan(bend) * 1.05; // arc of constant length
+  float s = max(theta, 0.02) * t; float k = height / max(theta, 0.02); float rise = k * sin(s) , run = k * (1.0 - cos(s)); float width = uLevel.z * (0.7 + 0.6 * r.y) * (0.75 + 0.35 * cover);
+  float profile = seed_ ? mix(0.42, 1.55, smoothstep(0.66, 0.80, t)) * smoothstep(1.02, 0.86, t) + 0.05 : (1.0 - t * t * 0.92); vec2 across = vec2(-facing.y, facing.x);
+  vec3 base = vec3(xz.x, level - 0.03, xz.y); vec3 toEye = normalize(uCameraPosition - base); vec3 tangent = normalize(vec3(dir.x * sin(s), cos(s), dir.y * sin(s))); vec3 sideways = normalize(mix(vec3(across.x, 0.0, across.y), normalize(cross(tangent, toEye)), uLevel.x > 0.0 ? 0.85 : 0.45));
+  p = base + vec3(dir.x * run, rise, dir.y * run) + sideways * side * width * profile; vec3 blade = normalize(cross(sideways, tangent)); if (dot(blade, toEye) < 0.0) blade = -blade; blade = normalize(blade + sideways * side * 0.55);
+  n = normalize(mix(blade, vec3(0.0, 1.0, 0.0), uLevel.x > 40.0 ? 0.72 : 0.42));
+  vec3 c = meadowColor(xz, cover); vec3 root = c * vec3(0.42, 0.55, 0.38), tip = c * mix(vec3(1.05, 1.02, 0.90), vec3(1.30, 1.20, 1.00), q.x); vColor = mix(root, tip, smoothstep(0.0, 0.75, t)) * (0.80 + 0.40 * r2); if (seed_) vColor = mix(vColor, vec3(0.43, 0.345, 0.205), smoothstep(0.6, 0.8, t));
+  vColor *= 1.0 - 0.28 * pressed.a; vUv = vec2(side, t); vSurface = vec4(mix(0.20 + 0.25 * (1.0 - cover), 1.0, pow(t, 0.8)), 0.5, g, flat_);
+}
+`;
+
+const SURFACE = /* glsl */ `
+void surface(inout Surface s, vec3 world, vec3 view) {
+  s.albedo = vColor; s.roughness = 0.58; s.ao = vSurface.r; s.translucency = 1.0; s.transmission = vColor * vec3(1.55, 1.45, 0.72); s.sheen = 0.35 + 0.35 * vSurface.b; s.wrap = 0.35;
+  s.albedo *= 1.0 + 0.10 * abs(vUv.x);
+}
+`;
+
+function bladeGeometry(level: Level, capacity: number): InstancedBufferGeometry {
+  const { blades, segments } = level, perBlade = segments * 2 + 1;
+  const positions = new Float32Array(blades * perBlade * 3), indices: number[] = [];
+  for (let blade = 0; blade < blades; blade++) {
+    const start = blade * perBlade;
+    for (let j = 0; j < segments; j++) for (let k = 0; k < 2; k++) positions.set([blade, j / segments, k ? 1 : -1], (start + j * 2 + k) * 3);
+    positions.set([blade, 1, 0], (start + segments * 2) * 3);
+    for (let j = 0; j < segments - 1; j++) { const a = start + j * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const last = start + (segments - 1) * 2; indices.push(last, last + 1, last + 2);
+  }
+  const geometry = new InstancedBufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Int8Array(blades * perBlade * 3), 3));
+  geometry.setAttribute('aPatch', new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage));
+  geometry.setIndex(indices);
+  geometry.boundingSphere = new Sphere(new Vector3(), 1e6);
+  return geometry;
+}
+
+export class Grass {
+  readonly object = new Object3D();
+  readonly meshes: Mesh<InstancedBufferGeometry>[] = [];
+  private readonly frustum = new Frustum();
+  private readonly projection = new Matrix4();
+  private readonly sphere = new Sphere();
+  /** Whether each 4 m cell of the core has any grass. */
+  private readonly occupied: Uint8Array;
+  private readonly cells = 192;
+  /** 0..1, scales reach. */
+  quality = 1;
+
+  constructor(private readonly height: (x: number, z: number) => number, splat: Uint8Array, splatSize: number, terrainUniforms: Record<string, IUniform>) {
+    this.occupied = new Uint8Array(this.cells * this.cells);
+    for (let row = 0; row < splatSize; row += 2) for (let column = 0; column < splatSize; column += 2)
+      if (splat[(row * splatSize + column) * 4]! > 11) this.occupied[Math.min(this.cells - 1, Math.floor((row / splatSize) * this.cells)) * this.cells + Math.min(this.cells - 1, Math.floor((column / splatSize) * this.cells))] = 1;
+    LEVELS.forEach((level, index) => {
+      const material = createMaterial({
+        name: `grass${index}`, side: DoubleSide, vertexPars: 'in vec3 aPatch;', shared: TERRAIN_GLSL + TRAMPLE_GLSL + 'uniform vec3 uPlayerPosition;', deform: DEFORM, surface: SURFACE,
+        uniforms: { ...terrainUniforms, uLevel: { value: [level.near, level.far, level.width, level.segments] } },
+      });
+      const mesh = new Mesh(bladeGeometry(level, 1200), material.color);
+      mesh.frustumCulled = false; mesh.renderOrder = 2 + index; trackMotion(mesh);
+      this.meshes.push(mesh); this.object.add(mesh);
+    });
+  }
+
+  private hasGrass(x: number, z: number, size: number): boolean {
+    const cell = 768 / this.cells;
+    for (let i = Math.floor((x + 384) / cell); i <= Math.floor((x + size + 383.9) / cell); i++) for (let j = Math.floor((z + 384) / cell); j <= Math.floor((z + size + 383.9) / cell); j++)
+      if (i >= 0 && j >= 0 && i < this.cells && j < this.cells && this.occupied[j * this.cells + i]) return true;
+    return false;
+  }
+
+  update(camera: PerspectiveCamera): void {
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.projection);
+    const cx = camera.matrixWorld.elements[12]!, cz = camera.matrixWorld.elements[14]!;
+    LEVELS.forEach((level, index) => {
+      const mesh = this.meshes[index]!, attribute = mesh.geometry.attributes.aPatch as InstancedBufferAttribute, data = attribute.array as Float32Array;
+      const reach = level.far, size = level.patch, x0 = Math.floor((cx - reach) / size), x1 = Math.ceil((cx + reach) / size), z0 = Math.floor((cz - reach) / size), z1 = Math.ceil((cz + reach) / size);
+      let count = 0;
+      for (let i = x0; i < x1 && count < 1200; i++) for (let j = z0; j < z1 && count < 1200; j++) {
+        const x = i * size, z = j * size, dx = x + size / 2 - cx, dz = z + size / 2 - cz, distance = Math.hypot(dx, dz), half = size * 0.71;
+        if (distance - half > reach || distance + half < level.near || !this.hasGrass(x, z, size)) continue;
+        this.sphere.center.set(x + size / 2, this.height(x + size / 2, z + size / 2) + 0.4, z + size / 2); this.sphere.radius = half + 2.2;
+        if (!this.frustum.intersectsSphere(this.sphere)) continue;
+        data[count * 3] = x; data[count * 3 + 1] = z; data[count * 3 + 2] = size; count++;
+      }
+      mesh.geometry.instanceCount = count; mesh.visible = count > 0;
+      attribute.clearUpdateRanges(); attribute.addUpdateRange(0, count * 3); attribute.needsUpdate = true;
+    });
+  }
+}
