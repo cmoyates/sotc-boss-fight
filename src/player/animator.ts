@@ -1341,7 +1341,10 @@ export class PlayerAnimator {
     for (const ahead of [0.12, 0.42, 0.62]) { // below the hip, or as far in front as a leg can brace itself
       a1.copy(this.rig.position[LEG[s]!.thigh]!).addScaledVector(this.renderUp, (s ? -0.56 : -0.46) + (ahead - 0.12) * 0.6).addScaledVector(this.renderFacing, ahead).addScaledVector(across, s ? -0.05 : 0.05);
       a2.copy(a1).applyMatrix4(toSimulation);
-      if (this.world.closestSurface(a2, holding ? 0.6 : 0.48, hit) && hit.distance > 0 && hit.normal.y > -0.6 && hit.point.distanceTo(a3.copy(this.rig.position[LEG[s]!.thigh]!).applyMatrix4(toSimulation)) < LEG_REACH * 0.92) { found = true; break; }
+      if (this.world.closestSurface(a2, holding ? 0.6 : 0.48, hit) && hit.distance > 0 && hit.normal.y > -0.6 && hit.point.distanceTo(a3.copy(this.rig.position[LEG[s]!.thigh]!).applyMatrix4(toSimulation)) < LEG_REACH * 0.92) {
+        if (hit.frame) hit.frame.velocityAt(hit.point, a0); else a0.set(0, 0, 0);
+        if (a0.sub(c.legsVelocity).length() <= (holding ? 6 : 4.5)) { found = true; break; }
+      }
     }
     if (!found) return false;
     toRender.copy(toSimulation).invert(); wish.home.copy(hit.point).applyMatrix4(toRender); wish.normal.copy(hit.normal).transformDirection(toRender);
