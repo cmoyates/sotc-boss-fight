@@ -80,6 +80,7 @@ def build_spine(bone, cage, y0, y1, drums, items, seed):
 PIERS = (56, 15, -26, -63)                      # ribs at these angles, mirrored; bays open between them
 BAYS = ((35.5, 2.7), (-5.5, 3.1), (-44.5, 2.9))
 STAY = np.array([5.2, 45.5, -7.2]); STAY_DIR = np.array([.15, .45, -.9]) / np.linalg.norm([.15, .45, -.9])
+HALFWAY = np.array([7.1, 39.4, -5.1])      # a small balcony on the left flank, below the one at the shoulder stay
 def build_chest(seed=41):
     rib_lines = []
     for k, angle in enumerate(PIERS):
@@ -117,12 +118,14 @@ def build_chest(seed=41):
         floor = inter(np.abs(w.d + 1.75) - 1.15, np.abs(y - 41.45) - .2, 5.0 + .5 * noise(p, 1.1, seed + 6) - fx); x, _ = fold(q[:, 0], 1.6); under = inter(np.abs(x) - .18, y - 41.3, 40.0 + 1.15 * np.clip((-.8 - w.d) / 1.9, 0, 1) - y, -w.d - 2.7, w.d + .6, 5.2 - fx)
         d = np.minimum(d, trim(p, union(floor, under.astype(F), inter(balustrade(q, 41.65, -2.7, seed, .5), 5.2 - fx)), seed)); t = np.minimum(t, inter(ledge(q, 41.6, .55, .3, seed + 8, .3, 0), 4.6 - fx, -w.d - .9))
         stand, rail = balcony(p, STAY + np.array([-.1, -1.55, -.35]), 2.15, seed + 9); t = union(t, inter(stand, w.d - 9), inter(rail, -w.d + .3, w.d - 3))
+        # halfway house: whoever steps off the arm under the shoulder stay is nearly spent
+        stand, rail = balcony(p, HALFWAY, 1.55, seed + 10, .6, 2.6); t = union(t, stand, inter(rail, -w.d + .5, w.d - 3))
         # cornice, corbel table, terrace parapets
         c, _ = fold(q[:, 0], .95); t = np.minimum(t, inter(union(course_moulding(q, 45.75, .5, .6), inter(np.abs(c) - .2, w.d - .5, np.abs(y - 45.05) - .32)), -w.d - .3)); t = np.minimum(t, inter(balustrade(q, 46.0, -.2, seed + 1, .45), y - 47.4)); in2 = np.stack([q[:, 0], y, w.d + 1.35], 1).astype(F); t = np.minimum(t, inter(balustrade(in2, 47.3, -.35, seed + 2, .6), y - 48.6))
         d = np.minimum(d, trim(p, t.astype(F), seed)); return torn(p, carve(d, cylinder(p, STAY - STAY_DIR * 2.4, STAY + STAY_DIR, .34), .05), fresh(p), seed)
     def fresh(p): return np.maximum(under_plates(p) * smoothstep(43.3, 44.0, p[:, 1]), np.linalg.norm(np.cross(p - STAY.astype(F), STAY_DIR.astype(F)), axis=1) < .62)
     m1 = np.array([-1, 1, 1]); outer = [line[2:] + (line[2:] - np.array([0, 0, -.5])) * np.array([.05, 0, .05]) for line in rib_lines[:3]]
-    trails = [(spline(o * s, 14), .85) for o in outer for s in (1, m1)] + [(spline([(s * 3.0, 42.6, -7.0), (s * 3.0, 45.0, -7.2), (s * 3.2, 47.4, -6.6), (s * 2.6, 49.4, -5.6)], 12), 1.15) for s in (1, -1)]
+    trails = [(spline(o * s, 14), .85) for o in outer for s in (1, m1)] + [(spline([(s * 3.0, 42.6, -7.0), (s * 3.0, 45.0, -7.2), (s * 3.2, 47.4, -6.6), (s * 2.6, 49.4, -5.6)], 12), 1.15) for s in (1, -1)] + [(spline([(7.5, 39.8, -4.2), (7.0, 41.6, -5.3), (6.3, 43.4, -6.2)], 10), 1.2)]
     def bronze(p):
         d = union(torus(p, STAY - STAY_DIR * .1, STAY_DIR, .56, .2), torus(p, STAY - STAY_DIR * .45, STAY_DIR, .95, .16), cylinder(p, [-6.6, 45.5, 1.2], [6.6, 45.5, 1.2], .3))
         for x in (-4.6, -2.3, 2.3, 4.6): d = union(d, box(p, [x, 46.05, 1.2], [.2, .72, .78], .06))

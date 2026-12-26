@@ -47,7 +47,7 @@ def build_upper(side, seed):
     def bronze(p):
         w = UPPER.coords(p); return union(inter(np.abs(w.s - 2.7) - .32, np.abs(w.d - .16) - .18), *[np.hypot(w.s - s, w.d - .34) - .12 for s in (2.36, 3.04)]) + .02 * noise(p, .5, seed)
     ropes = [(UPPER.path([(12.8, 100, .15), (10.0, 118, .35), (6.4, 165, .35), (3.6, 200, .35), (1.0, 220, .1)]), .46, 6), (UPPER.path([(12.4, -100, .15), (9.0, -98, .35), (5.6, -100, .4), (2.6, -140, .4), (.6, -160, .1)]), .42, 5), (UPPER.path([(11.6, 40, .1), (8.6, 38, .35), (5.4, 48, .4), (2.2, 90, .35), (.6, 100, .1)]), .28, 4)]
-    return Piece("upperArm" + suffix(side), "upperArm" + suffix(side), [6.4, 29.2, -6.8], [18.4, 49.6, 4.2], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, flip=side < 0, moss=.45, trails=[(UPPER.path([(1.4, 40, .3), (5.0, 40, .2), (9.0, 40, .2), (12.6, 48, .2)]), 1.05)])
+    return Piece("upperArm" + suffix(side), "upperArm" + suffix(side), [6.4, 29.2, -6.8], [18.4, 49.6, 4.2], stone, bronze, lambda p: sinew(p, ropes, seed), seed=seed, flip=side < 0, moss=.62, trails=[(UPPER.path([(1.4, 40, .3), (5.0, 40, .2), (9.0, 40, .2), (12.6, 48, .2)]), 1.05), (UPPER.path([(.8, -110, .3), (4.0, -115, .3), (7.6, -125, .3), (10.4, -140, .3)]), 1.05)])
 
 def aqueduct(g, seed):
     """g: x across, y along, z out of the forearm. Deck on pointed arches, pierced parapets, treads across the channel."""
@@ -88,11 +88,11 @@ def build_hand(side, seed):
         d = dress(p, d, w.theta * 2.2, w.s, seed, .72, 1.25, amount=.8); t = np.minimum(inter(np.abs(w.s - 3.5) - .26, w.d - .22), inter(np.abs(w.s - 1.2) - .13, w.d - .16)); back = w.theta - F(np.pi / 2)
         for i, k in enumerate(KNUCKLES):      # tendons: roll mouldings with collars, sunk half into the back of the hand
             top = np.array([13.5 + (k[0] - 13.4) * .5, 15.1, 5.35]); u = (top - k) / np.linalg.norm(top - k); run = (p - k.astype(F)) @ u.astype(F); bar = capsule(p, k + np.array([0, .3, .62]), top, .42, .3); joint = np.abs(run - np.round(run / 1.1) * 1.1); t = np.minimum(t, bar - .09 * (joint < .16) + .03 * (np.abs(joint - .22) < .05))
-        t = np.minimum(t, bitten(p, union(inter(np.abs(w.s - 3.45) - .17, w.d - .8, -np.cos(back) + .1), inter(np.abs(fold(w.theta * 2.4, .8)[0]) - .16, w.s - 3.4, 2.7 + .7 * np.clip(w.d / .75, 0, 1) - w.s, w.d - .7, -np.cos(back) + .1)), seed + 2, 1.8, .9, .42)); return np.minimum(d, trim(p, t.astype(F), seed))
+        t = np.minimum(t, bitten(p, union(inter(np.abs(w.s - 3.45) - .17, w.d - 1.05, -np.cos(back) + .1), inter(np.abs(fold(w.theta * 2.4, .8)[0]) - .16, w.s - 3.4, 2.7 + .7 * np.clip(w.d / .75, 0, 1) - w.s, w.d - .7, -np.cos(back) + .1)), seed + 2, 1.8, .9, .24)); return np.minimum(d, trim(p, t.astype(F), seed))
     def bronze(p):
         w = PALM.coords(p); return union(inter(np.abs(w.s - 4.4) - .24, np.abs(w.d - .1) - .17), *[np.hypot(w.s - s, w.d - .24) - .1 for s in (4.15, 4.65)]) + .018 * noise(p, .4, seed)
     ropes = [(PALM.path([(6.0, 150, .1), (4.4, 160, .35), (3.0, 178, .4), (1.4, 196, .3)]), .26, 4), (PALM.path([(6.0, 20, .1), (4.2, 34, .35), (2.4, 48, .4), (.6, 60, .3)]), .24, 4), (PALM.path([(6.0, -80, .1), (4.6, -60, .3), (3.0, -30, .35), (1.2, -8, .3)]), .24, 3)]
-    return Piece("hand" + suffix(side), "hand" + suffix(side), [8.4, 9.0, .6], [17.6, 18.6, 8.2], stone, bronze, lambda p: sinew(p, ropes, seed, 1.0), seed=seed, flip=side < 0, moss=.45, voxel=.085, collision_voxel=.25, trails=[(PALM.path([(.4, 74, .3), (3.0, 84, .3), (6.0, 70, .2)]), 1.0)])
+    return Piece("hand" + suffix(side), "hand" + suffix(side), [8.4, 9.0, .6], [17.6, 18.6, 8.2], stone, bronze, lambda p: sinew(p, ropes, seed, 1.0), seed=seed, flip=side < 0, moss=.68, voxel=.085, collision_voxel=.25, trails=[(PALM.path([(.4, 74, .3), (3.0, 84, .3), (6.0, 70, .2)]), 1.4), (PALM.path([(.6, -100, .2), (3.0, -95, .2), (6.0, -90, .1)]), 1.0)])
 
 def build_finger(name, side, seed):
     """Phalanx: a stack of squared blocks, broad as a gatepost; the last one wears down to a blunt chisel."""
@@ -107,7 +107,9 @@ def build_finger(name, side, seed):
         if tip: d = np.minimum(d, inter(L * .5 - w.s, w.s - L * .5 - .9, w.d - .85 + .95 * np.clip(w.s - L * .5 - .3, 0, 1), .1 - np.sin(w.theta)))      # signet: the first step up when a hand hangs or lands
         return weather(p, d, seed, .6, 2.2, .1) + .5 * np.maximum(0, noise(p, .8, seed + 3) - .55)
     def bronze(p): w = loft.coords(p); c = L * (.9 if not tip else .17); return union(inter(np.abs(w.s - c) - .18, np.abs(w.d - .06) - .12), np.hypot(w.s - c, w.d - .15) - .1) + .015 * noise(p, .3, seed)
-    return Piece(name + suffix(side), name + suffix(side), lo.tolist(), hi.tolist(), stone, bronze, seed=seed, flip=side < 0, moss=.4, voxel=.08, collision_voxel=.22, cushion=.07)
+    # The hand it leans on is the way up, and the first place where arms give out: green before and behind, so there is somewhere to wait.
+    green = [] if name.startswith("thumb") else [(loft.path([(L * .12, angle, .05), (L * .5, angle, .05), (L * .9, angle, .05)]), 1.0) for angle in (90, -90)]
+    return Piece(name + suffix(side), name + suffix(side), lo.tolist(), hi.tolist(), stone, bronze, seed=seed, flip=side < 0, moss=.58, voxel=.08, collision_voxel=.22, cushion=.07, trails=green)
 
 def forearm_plate():
     seed = 340
