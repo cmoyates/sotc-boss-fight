@@ -77,9 +77,9 @@ export const LIGHTING = /* glsl */ `
 uniform vec3 uGroundBounce; uniform float uAmbientScale; uniform sampler2D uIrradiance; uniform float uMirror;
 struct Surface {
   vec3 albedo; vec3 normal; float roughness; float metallic; float ao; float translucency; vec3 transmission; float sheen; vec3 emission; float wrap; float matte; // matte 1 = loose fibres, which never turn into a mirror at grazing angles
-  float gloss; float hollow; // gloss 1 = a skin of water that mirrors the sky; hollow = how readily water stands here, about -1..1
+  float gloss; float hollow; float sunlit; // gloss 1 = a skin of water that mirrors the sky; hollow = how readily water stands here, about -1..1; sunlit = what the surface's own small relief lets through
 };
-Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; return s; }
+Surface defaultSurface() { Surface s; s.albedo = vec3(0.5); s.normal = vec3(0, 1, 0); s.roughness = 0.9; s.metallic = 0.0; s.ao = 1.0; s.translucency = 0.0; s.transmission = vec3(0.0); s.sheen = 0.0; s.emission = vec3(0.0); s.wrap = 0.0; s.matte = 0.0; s.gloss = 0.0; s.hollow = 0.0; s.sunlit = 1.0; return s; }
 vec3 ambientLight(vec3 n) {
   vec4 dome = textureLod(uIrradiance, vec2(atan(n.z, n.x) / (2.0 * PI) + 0.5, acos(clamp(n.y, -1.0, 1.0)) / PI), 0.0);
   vec3 sky = mix(dome.rgb, luminance(dome.rgb) * vec3(1.06, 1.0, 0.90), 0.25 - 0.15 * saturate(n.y)); // the lit walls of the valley answer the blue
@@ -97,7 +97,7 @@ vec3 shade(Surface s, vec3 world, vec3 view, float shadow, out float ambientRati
   vec3 nx = dFdx(n), ny = dFdy(n); a = sqrt(a * a + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18));
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic), diffuseColor = s.albedo * (1.0 - s.metallic);
   vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * (1.0 - s.matte);
-  vec3 sun = uSunColor * shadow;
+  vec3 sun = uSunColor * shadow * s.sunlit;
   float microShadow = saturate(nlRaw * 4.0 + s.ao * 2.0 - 0.6);
   vec3 specular = fresnel * ggxD(nh, a) * ggxV(max(nl, 1e-3), nv, a) * step(0.0, nlRaw);
   // The eye is a diffuse source. Keep the underlying ripples in its brightest reflection.

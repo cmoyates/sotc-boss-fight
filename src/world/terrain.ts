@@ -96,6 +96,8 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   // Bare earth: dust over darker soil, cracked where water stood, trodden smooth along the ways people took.
   float trodden = smoothstep(0.46, 0.66, folded.b * 0.2 + broad.b * 0.4 + medium.a * 0.4 + 0.25 * smoothstep(0.02, 0.3, splat.b)); vec3 soil = mix(vec3(0.215, 0.176, 0.128), vec3(0.335, 0.286, 0.212), smoothstep(0.25, 0.75, medium.a * 0.6 + broad.a * 0.4 + 0.25 * trodden - 0.1)); vec3 soilTilt = vec3(0.0); float soilOpen = 1.0;
   float soilShare = (1.0 - rockAmount) * (1.0 - smoothstep(60.0, 110.0, distanceToEye)), earthScanned = uScanAmount[SCAN_DRY_GROUND_ROCKS]; vec3 stones = vec3(1.0);
+  // Every stone has a shadow of its own, as far as one can be made out.
+  float litNear = 1.0 - smoothstep(9.0, 20.0, distanceToEye), rise = uSunDirection.y / max(length(uSunDirection.xz), 0.05), pixel = max(length(px), length(py)); vec2 towards = normalize(uSunDirection.xz + 1e-5); float sunlit = 1.0;
   if (soilShare > 0.01 && earthScanned > 0.0) { // stony earth, cracked where water stood and only on the level, gravel where it slides or is trodden
     float parched = smoothstep(0.50, 0.66, broad.a * 0.35 + medium.b * 0.65) * smoothstep(0.45, 0.15, grade) * (1.0 - trodden), gravel = saturate(smoothstep(0.45, 0.62, medium.a * 0.6 + medium.b * 0.4) * 0.6 + screeAmount * 1.4 + trodden * 0.4);
     vec2 turned = mat2(0.80, 0.60, -0.60, 0.80) * xz, tx = mat2(0.80, 0.60, -0.60, 0.80) * px.xz, ty = mat2(0.80, 0.60, -0.60, 0.80) * py.xz;
@@ -103,12 +105,13 @@ void surface(inout Surface s, vec3 world, vec3 view) {
     float chipShare = smoothstep(0.35, 0.65, gravel + (chips.height - earth.height) * 0.6), mudShare = smoothstep(0.3, 0.7, parched + (0.5 - earth.height) * 0.5) * step(0.01, parched);
     vec3 t = mix(mix(earth.tint, mud.tint, mudShare), chips.tint, chipShare), tilt = mix(mix(earth.tilt, mud.tilt, mudShare), chips.tilt, chipShare); float gap = mix(mix(earth.open, mud.open, mudShare), chips.open, chipShare);
     soil = mix(soil, vec3(0.205, 0.188, 0.160), chipShare * 0.6); soil *= mix(vec3(1.0), mix(vec3(luminance(t)), t, 0.6), soilShare * earthScanned); stones = mix(vec3(1.0), chips.tint, soilShare * earthScanned);
+    if (litNear > 0.0) sunlit = chipShare > 0.5 ? scanShadow(SCAN_ROCKY_TRAIL, turned, 2.9, 0.07, mat2(0.80, 0.60, -0.60, 0.80) * towards, rise, pixel) : mudShare > 0.5 ? scanShadow(SCAN_MUD_CRACKED_DRY_03, turned, 3.1, 0.04, mat2(0.80, 0.60, -0.60, 0.80) * towards, rise, pixel) : scanShadow(SCAN_DRY_GROUND_ROCKS, xz, 3.7, 0.07, towards, rise, pixel);
     soilTilt = tilt * soilShare * 1.1; soilOpen = mix(1.0, gap, soilShare); }
   vec3 scree = mix(vec3(0.225, 0.205, 0.175), vec3(0.385, 0.340, 0.268), saturate(medium.b * 0.5 + fine.b * 0.7)) * (0.72 + 0.4 * medium.a) * mix(vec3(luminance(stones)), stones, 0.5);
   vec3 ground = mix(soil, grassMass, coverMask * mix(0.55, 1.0, grassFar)); ground = mix(ground, mix(scree, ground, core ? 0.45 : 0.25), screeAmount * mix(0.6, 1.0, grassFar));
   // Wet sand and paving.
   float beach = smoothstep(1.9, 0.6, world.y + (medium.b - 0.5) * 1.1) * step(-3.0, world.y); // the lake leaves pale silt where it has stood
-  float sandAmount = smoothstep(0.30, 0.70, max(splat.a, beach) + (medium.b - 0.5) * 0.35); vec3 sand = mix(mix(vec3(0.395, 0.350, 0.270), vec3(0.300, 0.272, 0.218), medium.a), mix(vec3(0.560, 0.530, 0.475), vec3(0.455, 0.430, 0.390), medium.a), beach) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); } float shoreline = world.y + (medium.b - 0.5) * 0.06, wet = smoothstep(0.065, 0.02, shoreline) * step(-3.0, world.y), damp = smoothstep(0.22, 0.05, shoreline) * step(-3.0, world.y);
+  float sandAmount = smoothstep(0.30, 0.70, max(splat.a, beach) + (medium.b - 0.5) * 0.35); vec3 sand = mix(mix(vec3(0.395, 0.350, 0.270), vec3(0.300, 0.272, 0.218), medium.a), mix(vec3(0.560, 0.530, 0.475), vec3(0.455, 0.430, 0.390), medium.a), beach) * (0.85 + 0.3 * fine.b); if (sandAmount > 0.01) { Scan grains = scanFlat(SCAN_DAMP_SAND, 1.0 - smoothstep(40.0, 90.0, distanceToEye), xz, px.xz, py.xz, 2.3); sand *= grains.tint; soilTilt = mix(soilTilt, grains.tilt * 2.0, sandAmount); if (litNear > 0.0 && sandAmount > 0.5) sunlit = scanShadow(SCAN_DAMP_SAND, xz, 2.3, 0.03, towards, rise, pixel); } float shoreline = world.y + (medium.b - 0.5) * 0.06, wet = smoothstep(0.065, 0.02, shoreline) * step(-3.0, world.y), damp = smoothstep(0.22, 0.05, shoreline) * step(-3.0, world.y);
   ground = mix(ground, sand, sandAmount * 0.85);
   float turf = ledge * rockAmount; ground = mix(ground, mix(rock, meadow * 0.62, ledge * 0.85), rockAmount);
   // Peaks go pale.
@@ -120,6 +123,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   // Pores and cracks hide little of the sky from level ground.
   soilOpen = mix(1.0, soilOpen, 0.55 * (1.0 - 0.8 * sandAmount));
   s.ao = mix(min(soilOpen, 1.0), 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover)); s.ao = mix(s.ao * (0.75 + 0.25 * fine.b), mix(0.25, 1.0, smoothstep(0.15, 0.62, open)), rockAmount);
+  s.sunlit = mix(1.0, sunlit, litNear * (1.0 - rockAmount) * (1.0 - wet));
   s.hollow = clamp(hollow * 1.6 + 0.10 - grade * 2.4, -1.0, 1.0) - rockAmount * 0.5; // where rain will stand
   float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * (1.0 - 0.6 * screeAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = max(grassy * (0.55 + 0.7 * sheen), turf * 0.4); s.wrap = grassy * 0.4;
 }

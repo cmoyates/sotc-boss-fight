@@ -18,6 +18,12 @@ void addScan(inout Scan s, float layer, vec2 uv, vec2 dx, vec2 dy, float w, vec3
   vec4 c = textureGrad(uScanColour, vec3(uv, layer), dx, dy), r = textureGrad(uScanRelief, vec3(uv, layer), dx, dy); vec2 g = r.rg * 2.0 - 1.0; g /= sqrt(max(1.0 - dot(g, g), 0.1));
   s.tint += c.rgb * w; s.height += c.a * w; s.tilt += (along * g.x + up * g.y) * w; s.roughness += r.b * w; s.open += r.a * w;
 }
+/** How much of the light from that side the scan's own stones let through. relief = metres from its lowest to its highest point, texel = metres on a side of a pixel. */
+float scanShadow(int layer, vec2 p, float tile, float relief, vec2 towards, float rise, float texel) {
+  float lod = max(0.0, log2(texel / tile * ${SCAN_SIZE}.0)), here = textureLod(uScanColour, vec3(p / tile, float(layer)), lod).a, over = 0.0;
+  for (int i = 1; i <= 5; i++) { float run = 0.011 * float(i * i); over = max(over, (textureLod(uScanColour, vec3((p + towards * run) / tile, float(layer)), lod).a - here) * relief - run * rise); }
+  return 1.0 - 0.85 * smoothstep(0.0, 0.007, over) * uScanAmount[layer];
+}
 Scan finishScan(Scan s, float amount) { return Scan(mix(vec3(1.0), 4.0 * s.tint * s.tint, amount), mix(0.5, s.height, amount), s.tilt * amount, mix(0.5, s.roughness, amount), mix(1.0, s.open, amount)); }
 /** One scan from three sides. w = triplanar weights, px and py = screen derivatives of p; faces that hardly show are not read. */
 Scan scanAround(int layer, float amount, vec3 p, vec3 px, vec3 py, vec3 w, float tile) {
