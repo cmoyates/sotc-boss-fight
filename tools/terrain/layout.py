@@ -25,7 +25,7 @@ def compose(core, far, circuit, road_x):
         asset, part, x, z, yaw=0, *, y=None, pitch=0, roll=0, scale=1, collide=True, radius=0, perch=0
     ):
         nature = asset in ("rocks", "trees")
-        folder = "nature" if nature else "ruins"
+        folder = "terrain" if asset == "plinth" else "nature" if nature else "ruins"
         if y is None:
             y = ground(x, z)
         position = [round(float(k), 3) for k in (x, y, z)]
@@ -245,5 +245,19 @@ def compose(core, far, circuit, road_x):
                 collide=i < 2,
                 radius=2 if i < 2 else 0,
             )
+    # An open line from the palm to the south face. The socket sits just
+    # beyond the crown so holding grip up the wall leads straight into draw.
+    x, z = 23, 223
+    yaw = atan2(18 - x, 232 - z)
+    add("plinth", "stay_plinth", x, z, yaw, radius=2)
+    socket = [x - 0.5 * sin(yaw), ground(x, z) + 3.46, z - 0.5 * cos(yaw)]
+    practice = {"position": [round(v, 3) for v in socket], "direction": [0, 1, 0]}
     print(len(props), "props,", len(trees), "trees")
-    return {"props": props, "circuit": circuit, "birds": birds, "trees": trees, "obstacles": obstacles}
+    return {
+        "practiceStay": practice,
+        "props": props,
+        "circuit": circuit,
+        "birds": birds,
+        "trees": trees,
+        "obstacles": obstacles,
+    }

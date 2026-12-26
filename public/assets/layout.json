@@ -1,4 +1,16 @@
 {
+  "practiceStay": {
+    "position": [
+      23.243,
+      29.442,
+      222.563
+    ],
+    "direction": [
+      0,
+      1,
+      0
+    ]
+  },
   "props": [
     {
       "asset": "/assets/ruins/dead_hand.tmsh.gz",
@@ -9911,6 +9923,27 @@
         0.9635
       ],
       "collide": false
+    },
+    {
+      "asset": "/assets/terrain/plinth.tmsh.gz",
+      "part": "stay_plinth",
+      "position": [
+        23.0,
+        25.982,
+        223.0
+      ],
+      "quaternion": [
+        0.0,
+        -0.2508413,
+        0.0,
+        0.9680282
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "collide": true
     }
   ],
   "circuit": [
@@ -11124,6 +11157,11 @@
     {
       "x": -54.382,
       "z": 194.613,
+      "r": 2
+    },
+    {
+      "x": 23.0,
+      "z": 223.0,
       "r": 2
     }
   ]

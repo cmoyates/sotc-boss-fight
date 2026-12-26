@@ -433,6 +433,7 @@ def splat(h, road, flow, broad, mid, z, props):
     footprints = {
         "giant_step": (7, 2),
         "dead_hand": (5.4, 5.8),
+        "stay_plinth": (1.55, 1.5),
         "dead_ribs": (13, 18),
         "arch_giant": (13, 3),
         "arcade": (10, 3),
@@ -444,7 +445,7 @@ def splat(h, road, flow, broad, mid, z, props):
         "tower_base": (10, 10),
     }
     for prop in props:
-        if "/ruins/" not in prop["asset"]:
+        if "/ruins/" not in prop["asset"] and prop["part"] != "stay_plinth":
             continue
         x, _, pz = prop["position"]
         part = prop["part"]
@@ -468,7 +469,17 @@ def splat(h, road, flow, broad, mid, z, props):
             edge = np.minimum(edge, np.hypot(u, t + 5.5) - 2.1)
             edge = np.minimum(edge, np.hypot(u - 0.7, (t - 8.1) * 0.32) - 0.88)
         irregular = wear[window] - 0.38 * slope[window]
-        grass[window] *= ramp(-0.1, 2.6, edge + irregular * min(1.35, w * 0.42, d * 0.42))
+        if part == "stay_plinth":
+            # Turf against the face cushions a missed hold.
+            turf = ramp(1.35, 1.9, t) * ramp(1.85, 1.05, abs(u))
+            grass[window] = np.maximum(grass[window], 0.58 * turf)
+            edge = np.maximum(abs(u) - 1.6, abs(t) - 1.54)
+            grass[window] *= ramp(-0.05, 0.45, edge + 0.09 * irregular)
+        else:
+            grass[window] *= ramp(-0.1, 2.6, edge + irregular * min(1.35, w * 0.42, d * 0.42))
+    # The trampled lip below the palm leaves a band of water in view.
+    easting = (np.arange(len(h)) - 768) * 0.5
+    grass *= 1 - 0.84 * ramp(18, 6, abs(easting - 16) + 2 * mid) * ramp(197, 205, z) * ramp(225, 218, z)
     grass *= ramp(0.35, 0.02, np.maximum.reduce([rock, path, sand]))
     return np.rint(np.stack([grass, rock, path, sand], -1) * 255).astype("u1")
 
