@@ -94,8 +94,18 @@ export function createMaterials({ textures, eye }) {
     const beds = scan(g, 'marble_cliff_03', world, 31), blocks = scan(g, 'marble_cliff_05', world, 7.5), mass = scan(g, 'marble_cliff_03', world, 340), steep = g.not(facingUp(g)), scree = g.noise(world, 0.3, { detail: 6, roughness: 0.65 });
     let stone = g.tint(beds.colour([0.305, 0.268, 0.215], { hue: 0.4 }), mass.colour([0.33, 0.29, 0.23], { hue: 0.4 }), g.range(150, 900, away, 0.15, 0.8)); stone = g.scale(stone, g.tint([1, 1, 1], blocks.colour([1, 1, 1], { hue: 0.2 }), g.range(60, 500, away, 0.6, 0.15)));
     stone = g.tint(stone, [0.215, 0.185, 0.135], g.mul(g.smooth(0.45, 0.62, scree), g.smooth(0.55, 0.2, steep))); colour = g.tint(colour, stone, rock);
+    // Under water the light has a way down and a way back up, and the silt in it gives a little of its own.
+    const [deepRed, deepGreen, deepBlue] = [1.5, 0.75, 0.8].map((rate) => g.math('EXPONENT', g.mul(g.min(altitude(g), 0), rate)));
     const height = g.mix(g.sum(g.mul(soil.height, 0.02), g.mul(fine, 0.012)), g.sum(g.mul(beds.height, 0.9), g.mul(blocks.height, 0.35), g.mul(fine, 0.02)), rock), damp = g.sat(wet), shine = g.smooth(0.55, 0.95, damp);
-    colour = g.scale(colour, g.mix(1, 0.36, damp)); g.surface(g.principled({ 'Base Color': colour, Roughness: g.mix(g.mix(0.93, 0.5, damp), 0.08, shine), Normal: g.bump(height, 1, g.mix(0.9, 0.25, shine)), 'Specular IOR Level': g.mix(0.3, 0.5, damp), 'Diffuse Roughness': 0.7 })); return material;
+    colour = g.scale(colour, g.mix(1, 0.36, damp)); colour = g.vec('ADD', g.vec('MULTIPLY', colour, g.combine(deepRed, deepGreen, deepBlue)), g.vec('MULTIPLY', [0.02, 0.036, 0.03], g.combine(g.not(deepRed), g.not(deepGreen), g.not(deepBlue))));
+    g.surface(g.principled({ 'Base Color': colour, Roughness: g.mix(g.mix(0.93, 0.5, damp), 0.12, g.mul(shine, g.smooth(-0.1, 0, altitude(g)))), Normal: g.bump(height, 1, g.mix(0.9, 0.25, shine)), 'Specular IOR Level': g.mix(0.3, 0.5, damp), 'Diffuse Roughness': 0.7 })); return material;
+  };
+
+  /** The lake's surface. Colour with depth is in the ground's material, so light needs no caustics to reach the bed. */
+  const water = () => {
+    const { material, g } = Graph.material('water'), p = g.geometry('Position'), away = g.vec('DISTANCE', p, eye), gusts = g.smooth(0.4, 0.62, g.noise(p, 0.035, { detail: 3 })), swell = g.noise(g.vec('MULTIPLY', p, [1, 1.7, 1]), 0.9, { detail: 3, distortion: 0.3 }), ripples = g.noise(g.vec('MULTIPLY', p, [1, 1.5, 1]), 5.5, { detail: 3 });
+    const height = g.mul(g.add(g.mul(swell, 0.016), g.mul(ripples, 0.0028)), g.mix(0.25, 1, gusts)), normal = g.bump(height, 1), mirror = g.node('ShaderNodeBsdfGlossy', {}, { Color: [1, 1, 1], Roughness: g.range(5, 220, away, 0.01, 0.07), Normal: normal }).outputs[0], fresnel = g.node('ShaderNodeFresnel', {}, { IOR: 1.333, Normal: normal }).outputs[0];
+    g.surface(g.blend(g.node('ShaderNodeBsdfTransparent').outputs[0], mirror, g.mul(fresnel, g.not(g.ray('Is Shadow Ray'))))); return material;
   };
 
   /** Leaves, blades and sprigs: light passes through. The colour comes with each instance. */
@@ -126,8 +136,8 @@ export function createMaterials({ textures, eye }) {
 
   const VERMILION = [0.7, 0.078, 0.022];
   const make = {
-    limestone: () => limestone('limestone'), bronze, root: () => fibrous('root', { bark: 'bark_willow', tile: 1.6, dark: [0.075, 0.056, 0.042], light: [0.2, 0.155, 0.11], stretch: [1, 1, 1] }), wood: () => fibrous('wood', { bark: 'tree_bark_03', tile: 1.5, dark: [0.11, 0.083, 0.06], light: [0.3, 0.25, 0.19], stretch: [1, 1, 0.5] }), fresh, rock: () => limestone('dark rock', { dark: 1 }), ground,
-    grass: () => plant('grass', { head: [0.36, 0.27, 0.15] }), turf: () => plant('turf', { root: 0.5, tip: 1.15 }), sprig: () => plant('moss sprig', { gloss: 0.7, through: 0.35, root: 0.4, tip: 1.5 }), pebble,
+    limestone: () => limestone('limestone'), bronze, root: () => fibrous('root', { bark: 'bark_willow', tile: 1.6, dark: [0.075, 0.056, 0.042], light: [0.2, 0.155, 0.11], stretch: [1, 1, 1] }), wood: () => fibrous('wood', { bark: 'tree_bark_03', tile: 1.5, dark: [0.11, 0.083, 0.06], light: [0.3, 0.25, 0.19], stretch: [1, 1, 0.5] }), fresh, rock: () => limestone('dark rock', { dark: 1 }), ground, water,
+    grass: () => plant('grass', { head: [0.31, 0.255, 0.155] }), turf: () => plant('turf', { root: 0.5, tip: 1.15 }), sprig: () => plant('moss sprig', { gloss: 0.7, through: 0.35, root: 0.4, tip: 1.5 }), pebble,
     tunic: () => woven('tunic', { colour: [0.07, 0.071, 0.078], scanName: 'hessian_230', tile: 0.3, keep: 0.1, soil: 0.5 }), wrap: () => woven('wrap', { colour: [0.4, 0.335, 0.235], scanName: 'hessian_230', tile: 0.22, keep: 0.25 }), sash: () => woven('sash', { colour: [0.4, 0.034, 0.014] }), hood: () => woven('hood', { colour: VERMILION, soil: 0.18, sheen: 0.35 }),
     bone: () => plain('bone', { 'Base Color': [0.72, 0.64, 0.5], Roughness: 0.5, 'Subsurface Weight': 0.15, 'Subsurface Scale': 0.004 }), slit: () => plain('slit', { 'Base Color': [0.004, 0.004, 0.005], Roughness: 0.6 }), boot: () => leather('boot', [0.085, 0.052, 0.03]), trouser: () => woven('trouser', { colour: [0.105, 0.074, 0.05], tile: 0.4, soil: 0.45 }), skin, sole: () => leather('sole', [0.035, 0.024, 0.017]), hook,
     mantle: () => woven('mantle', { colour: VERMILION, tile: 0.36, uv: true, through: 0.3, soil: 0.16, sheen: 0.35, shaded: false, folds: 0.085 }), ribbon: () => woven('ribbon', { colour: [0.7, 0.075, 0.021], tile: 0.4, uv: true, through: 0.4, soil: 0.1, shaded: false }),

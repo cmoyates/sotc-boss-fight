@@ -46,13 +46,17 @@ export async function buildView({ fs, bulk, params }) {
   // ---- Ground ------------------------------------------------------------------------------------------------------------------
   if (wanted('ground')) await mesh('ground', collection('ground'), { positions: floats('ground.position.f32'), index: ints('ground.index.i32'), sizes: 4, materials: [material('ground')], attributes: { masks: floats('ground.masks.f32'), more: floats('ground.more.f32'), turf: floats('ground.colour.f32') } });
 
+  if (wanted('water')) {
+    const half = 260, [x, y] = [-25, 15]; await mesh('lake', C.scene.collection, { positions: new Float32Array([x - half, y - half, 0, x + half, y - half, 0, x + half, y + half, 0, x - half, y + half, 0]), index: new Int32Array([0, 1, 2, 3]), sizes: 4, materials: [material('water')] });
+  }
+
   // ---- Plants and stones ---------------------------------------------------------------------------------------------------------
   if (wanted('plants')) {
     const library = collection('library'), field = collection('scattered'), kinds = {};
     const family = (name) => { const made = collection(name, library); kinds[name] = made; return made; };
     const tall = family('tall kinds'), low = family('low kinds'), sprigs = family('sprig kinds'), stones = family('stone kinds');
     const plant = async (home, name, shape, use) => mesh(name, home, { positions: shape.positions, index: shape.index, materials: [material(use)], attributes: { blade: shape.blade } });
-    for (let i = 0; i < 20; i++) await plant(tall, `tall ${String(i).padStart(2, '0')}`, grassTuft(random(100 + i), i < 10 ? { blades: 26, spread: 0.09, width: 0.0055, heads: 0.3 } : { blades: 60, spread: 0.42, width: 0.009, heads: 0.3, segments: 3 }), 'grass');
+    for (let i = 0; i < 20; i++) await plant(tall, `tall ${String(i).padStart(2, '0')}`, grassTuft(random(100 + i), i < 10 ? { blades: 26, spread: 0.09, width: 0.005, heads: 0.24 } : { blades: 60, spread: 0.42, width: 0.009, heads: 0.3, segments: 3 }), 'grass');
     for (let i = 0; i < 5; i++) await plant(low, `low ${i}`, grassTuft(random(200 + i), { blades: 30, spread: 0.05, width: 0.0032, heads: 0, height: 0.2, splay: 0.9 }), 'turf');
     for (let i = 0; i < 10; i++) await plant(sprigs, `sprig ${i}`, mossSprig(random(300 + i)), 'sprig');
     // Scanned pebbles, each brought to its own centre.
@@ -101,7 +105,7 @@ export async function buildView({ fs, bulk, params }) {
   // ---- Light -------------------------------------------------------------------------------------------------------------------
   const [sx, sy, sz] = scene.sun.direction, sun = [sx, -sz, sy], away = 1 / Math.hypot(...sun), light = D.lights.new('sun', 'SUN'), lamp = D.objects.new('sun', light), air = scene.sun.color;
   // The haze box takes a little of the sun on its way down; the game's colour is what arrives, so give that back.
-  light.energy = 1; light.color = [1, 1, 1]; const arriving = air.map((v, k) => v * Math.exp((scene.fog[1] / scene.fog[2] + scene.fog[0] * 700 * [0.55, 1, 1.75][k]) / (sun[2] * away))), strongest = Math.max(...arriving); light.energy = strongest; light.color = arriving.map((v) => v / strongest); light.angle = 0.012;
+  light.energy = 1; light.color = [1, 1, 1]; const arriving = air.map((v, k) => v * Math.exp((scene.fog[1] / scene.fog[2] + scene.fog[0] * 1.6 * 700 * [0.55, 1, 1.75][k]) / (sun[2] * away))), strongest = Math.max(...arriving); light.energy = strongest; light.color = arriving.map((v) => v / strongest); light.angle = 0.012;
   lamp.rotation_mode = 'QUATERNION'; lamp.matrix_world = lookAlong(sun.map((v) => -v * away)); C.scene.collection.objects.link(lamp);
 
   const world = D.worlds.new('sky'); C.scene.world = world; world.use_nodes = true;
@@ -120,15 +124,15 @@ export async function buildView({ fs, bulk, params }) {
     const half = 8300, low = -60, top = 1500, corners = []; for (const z of [low, top]) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) corners.push(x * half, y * half, z);
     const box = await mesh('haze', C.scene.collection, { positions: new Float32Array(corners), index: new Int32Array([0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]), sizes: 4, materials: [] }), { material: haze, g } = Graph.material('haze'), z = g.split(g.geometry('Position'))[2], [rayleigh, mie, falloff] = scene.fog;
     // Light scatters more than once here and never does in the game, so the same veil needs less dust.
-    const thin = params.haze ?? 0.5;
-    const dust = g.mul(mie * thin, g.math('EXPONENT', g.mul(g.max(z, -2), -falloff))), clear = g.mul(rayleigh * 1.75, g.math('EXPONENT', g.mul(g.max(z, 0), -1 / 700)));
+    const thin = params.haze ?? 0.5, blue = 1.6;
+    const dust = g.mul(mie * thin, g.math('EXPONENT', g.mul(g.max(z, -2), -falloff))), clear = g.mul(rayleigh * 1.75 * blue, g.math('EXPONENT', g.mul(g.max(z, 0), -1 / 700)));
     const both = g.node('ShaderNodeAddShader', {}, { 0: g.node('ShaderNodeVolumeScatter', {}, { Color: [1, 1, 1], Density: dust, Anisotropy: 0.74 }).outputs[0], 1: g.node('ShaderNodeVolumeScatter', {}, { Color: [0.55 / 1.75, 1 / 1.75, 1], Density: clear, Anisotropy: 0 }).outputs[0] }).outputs[0];
     g.node('ShaderNodeOutputMaterial', {}, { Volume: both }); box.data.materials.append(haze); box.visible_shadow = true;
   }
   if (wanted('moon')) await buildMoon({ scene, mesh, home: C.scene.collection, absolute: params.absolute, data, eye });
   for (const { matrix, radius, lamp: glow, aperture } of scene.lamps ?? []) {
     bpy.ops.mesh.primitive_uv_sphere_add({ radius, segments: 48, ring_count: 32 }); const ball = C.active_object, { material: ember, g } = Graph.material('eye lamp'); ball.name = 'eye lamp'; ball.matrix_world = upright(matrix); bpy.ops.object.shade_smooth();
-    g.surface(g.principled({ 'Base Color': [0.05, 0.035, 0.02], Roughness: 0.12, 'Emission Color': [1, 0.48, 0.14], 'Emission Strength': 6 * (glow ?? 1) * (aperture ?? 1) })); ball.data.materials.append(ember);
+    g.surface(g.principled({ 'Base Color': [0.05, 0.035, 0.02], Roughness: 0.12, 'Emission Color': [1, 0.48, 0.14], 'Emission Strength': 4 * (glow ?? 1) * (aperture ?? 1) })); ball.data.materials.append(ember);
   }
 
   // ---- Camera and render settings -------------------------------------------------------------------------------------------------

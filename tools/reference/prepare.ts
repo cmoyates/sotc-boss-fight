@@ -155,7 +155,7 @@ const buildMeadow = async () => {
       if (Math.max(Math.abs(x), Math.abs(z)) > coreExtent - 2) continue; let cover = splatAt(x, z, 0); if (cover < 0.02) continue;
       // Where the meadow thins it breaks into tufts with earth between them, as in the game.
       const thin = smooth(0.012, 0.05, cover) * smooth(0.6, 0.16, cover), ragged = valueNoise(x * 1.15 + 40, z * 1.15 + 40) * 0.55 + valueNoise(x * 3.1, z * 3.1) * 0.45; cover = clamp(cover + thin * (ragged - 0.5) * 0.95); if (random() > smooth(0.03, 0.35, cover)) continue;
-      const y = height(x, z); if (y < 0.03) continue; const slope = slopeAt(x, z, 0.5), clump = valueNoise(x * 0.55, z * 0.55), clump2 = valueNoise(x * 0.13 + 9, z * 0.13 + 9); let size = cover * 1.12 * (0.62 + 0.42 * random() + 0.5 * clump * clump2 + 0.12 * clump2) + 0.06;
+      const y = height(x, z); if (y < 0.03) continue; const slope = slopeAt(x, z, 0.5), clump = valueNoise(x * 0.55, z * 0.55), clump2 = valueNoise(x * 0.13 + 9, z * 0.13 + 9); let size = cover * 0.92 * (0.62 + 0.42 * random() + 0.5 * clump * clump2 + 0.12 * clump2) + 0.06;
       const pressed = pressedAt(x, z); size *= 1 - 0.45 * pressed; const sx = ringer[0] - eye[0], sz = ringer[2] - eye[2], sight = Math.hypot(sx, sz), along = clamp(((x - eye[0]) * sx + (z - eye[2]) * sz) / (sight * sight)), beside = Math.hypot(x - eye[0] - sx * along, z - eye[2] - sz * along);
       if (sight < 14 && beside < 1.6 && along < 0.95) { const line = mix(eye[1] - 0.12, ringer[1] + 0.55, along) - y; size = Math.min(size, mix(Math.max(line * 0.75, 0.05), 3, smooth(0.6, 1.7, beside))); }
       if (away < 1.1 || size < 0.05) continue;
@@ -163,7 +163,7 @@ const buildMeadow = async () => {
       const tint: Vec3 = [mix(colour[0], 0.335, dry), mix(colour[1], 0.272, dry), mix(colour[2], 0.165, dry)], tone = 0.78 + 0.44 * random();
       // Each tuft model leans along its own +X; most of them follow the wind.
       const yaw = calm ? random() * 6.283 : Math.atan2(-WIND[1], WIND[0]) + (random() - 0.5) * 2.2;
-      tall.add([x, y - 0.03, z], up, yaw, size * grow ** 0.35, Math.floor(random() * 10) + (from < 45 ? 0 : 10), [tint[0] * tone, tint[1] * tone, tint[2] * tone], 1);
+      tall.add([x, y - 0.03, z], up, yaw, size * grow ** 0.35, Math.floor(random() * 10) + (from < 45 ? 0 : 10), [tint[0] * tone * 0.9, tint[1] * tone * 1.04, tint[2] * tone], 1);
     }
   }
   // Short living grass at the foot of the tall, and on ground too poor for it; loose stones where there is no turf.

@@ -29,7 +29,7 @@ export function grassTuft(next, { blades, spread, width, heads, height = 1, segm
     strip(spine, side, width * (stalk ? 0.45 : 0.7 + 0.7 * next()), 0);
     if (!stalk) continue;
     // A loose panicle: grains on alternating sides of the last fifth of the stalk.
-    const grains = segments > 4 ? 13 : 5; for (let k = 0; k < grains; k++) { const t = 0.8 + 0.2 * (k / (grains - 1)), p = at(t), around = k * 2.4 + next(), long = height * (0.03 + 0.022 * next()) * (segments > 4 ? 1 : 1.9), reach = 0.42; const q = [p[0] + Math.cos(around) * long * reach + long * 0.25, p[1] + Math.sin(around) * long * reach, p[2] + long * 0.85]; strip([p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], q], [Math.cos(around + 1.57), Math.sin(around + 1.57), 0], width * 1.05, 1, 0.85, 1); }
+    const grains = segments > 4 ? 13 : 5; for (let k = 0; k < grains; k++) { const t = 0.8 + 0.2 * (k / (grains - 1)), p = at(t), around = k * 2.4 + next(), long = height * (0.018 + 0.014 * next()) * (segments > 4 ? 1 : 1.9), reach = 0.4; const q = [p[0] + Math.cos(around) * long * reach + long * 0.25, p[1] + Math.sin(around) * long * reach, p[2] + long * 0.85]; strip([p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], q], [Math.cos(around + 1.57), Math.sin(around + 1.57), 0], width * 0.62, 1, 0.85, 1); }
   }
   return done();
 }
