@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { dt, fixture } from './fixture';
+import { makeHit } from '../../src/physics/world';
 import { attacks, pressure, ride } from './pressure';
 
 for (const [mood, bone] of attacks) {
@@ -21,6 +23,26 @@ for (const [mood, bone] of attacks) {
     }
   });
 }
+
+test('losing a rider during a stamp leaves the recoil in the original knee', () => {
+  const { creature, player, senses, brain, rig } = fixture();
+  player.support = makeHit();
+  player.support.frame = creature.view.frame('shinL');
+  player.mode = 'climb';
+  senses.touch = 'shinL';
+  creature.force('stomp');
+  while (brain.elapsed < brain.anticipation + 1.1) creature.step(dt);
+  expect(Math.abs(brain.resistance.knees.L.value)).toBeGreaterThan(0.1);
+  const before = rig.ordered.map(bone => bone.frame.angularVelocity.clone());
+  player.support.frame = creature.view.frame('shinR');
+  senses.touch = 'shinR';
+  creature.force(null);
+  creature.step(dt);
+  rig.ordered.forEach((bone, index) => {
+    expect(before[index].distanceTo(bone.frame.angularVelocity) / dt, bone.spec.name).toBeLessThan(28);
+  });
+  creature.dispose();
+});
 
 test('the last climb has a longer warning and a sustained, survivable backwards heave', () => {
   for (const bone of ['neck1', 'yoke', 'head']) for (const moving of [false, true]) {
