@@ -79,7 +79,7 @@ void surface(inout Surface s, vec3 world, vec3 view) {
   dye *= mix(.39,1.0,smoothstep(-1.0,1.0,vSurface.b));
   dye *= .72 + .34*stain.b + .18*nap.b + 1.65*scan.b;
   s.albedo = dye + vec3(.16,.044,.012)*stitches*fibresVisible;
-  s.matte = .95; s.roughness = .93 + .1*scan.a; s.sheen = .84; s.wrap = .11;
+  s.matte = .95; s.roughness = .93 + .1*scan.a; s.sheen = .42; s.wrap = .11;
   s.ao = mix(.58,1.0,smoothstep(.0,.3,vUv.y)) * (.92+.15*nap.b);
   s.transmission = vec3(.51,.037,.009) * (.82 + .36*stain.b);
   s.translucency = (tail ? .34 : .28) + .14 * (1.0 - smoothstep(.0,.04,edge));

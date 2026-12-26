@@ -10,9 +10,22 @@ export interface PropPlacement {
 const largestScale = ({ scale }: PropPlacement): number => (Array.isArray(scale) ? Math.max(...scale) : scale ?? 1);
 
 interface Batch {
-  mesh: InstancedMesh; coarse: InstancedMesh | null; near: InstancedMesh; far: InstancedMesh;
+  mesh: InstancedMesh; coarse: InstancedMesh | null; mirrored: InstancedMesh; near: InstancedMesh; far: InstancedMesh;
   matrices: Matrix4[]; centres: Vector3[]; radii: number[]; reach: number; placements: PropPlacement[];
 }
+/** Length of a typical triangle edge in metres, from a few thousand of them. */
+export function edgeLength(geometry: BufferGeometry): number {
+  const position = geometry.attributes.position!, index = geometry.index!, triangles = index.count / 3, step = Math.max(1, Math.floor(triangles / 2000)), corners = [new Vector3(), new Vector3(), new Vector3()] as const;
+  let area = 0, counted = 0;
+  for (let t = 0; t < triangles; t += step, counted++) {
+    corners.forEach((corner, k) => corner.fromBufferAttribute(position, index.getX(t * 3 + k)));
+    area += corners[1].sub(corners[0]).cross(corners[2].sub(corners[0])).length() / 2;
+  }
+  return Math.sqrt((area / Math.max(1, counted)) * 2.31);
+}
+/** Beyond this many edge lengths a triangle is less than two pixels wide in 1440p, and the coarse mesh takes over. */
+export const DETAIL_REACH = 750;
+
 /** A prop lifted out of the scenery so that it can move. */
 export interface TakenProp { geometry: BufferGeometry; coarse: BufferGeometry; matrix: Matrix4 }
 
@@ -68,11 +81,12 @@ export class Props {
       const mesh = make(geometry, material.color), low = coarse ? make(coarse, material.color) : null;
       trackMotion(mesh); this.object.add(mesh); mesh.renderOrder = 1;
       if (low) { trackMotion(low); this.object.add(low); low.renderOrder = 4; }
+      const mirrored = make(coarse ?? geometry, material.color); trackMotion(mirrored); mirrored.visible = false; this.object.add(mirrored);
       const near = make(coarse ?? geometry, material.shadow), far = make(coarse ?? geometry, material.shadow);
       near.layers.set(NEAR_LAYER); far.layers.set(FAR_LAYER); shadows.scene.add(near, far);
       const sphere = geometry.boundingSphere!;
       const centres = matrices.map((m) => sphere.center.clone().applyMatrix4(m)), radii = list.map((p) => sphere.radius * largestScale(p));
-      this.batches.push({ mesh, coarse: low, near, far, matrices, centres, radii, reach: Math.max(45, sphere.radius * 9), placements: list });
+      this.batches.push({ mesh, coarse: low, mirrored, near, far, matrices, centres, radii, reach: Math.min(220, Math.max(30, edgeLength(geometry) * largestScale(list[0]!) * DETAIL_REACH)), placements: list });
       collide();
     }
   }
@@ -91,21 +105,31 @@ export class Props {
     return null;
   }
 
+  /** Puts the light version of everything in place of the full one while the lake's mirror image is drawn. */
+  showMirrored(on: boolean): void {
+    for (const batch of this.batches) {
+      batch.mirrored.visible = on && batch.mirrored.count > 0; batch.mesh.visible = !on && batch.mesh.count > 0; if (batch.coarse) batch.coarse.visible = !on && batch.coarse.count > 0;
+    }
+  }
+
   private readonly sphere = new Sphere();
   /** Sort instances into detailed / coarse / culled for this view. */
   update(camera: PerspectiveCamera, frustum: { intersectsSphere(s: Sphere): boolean }): void {
     const eye = this.sphere.center.setFromMatrixPosition(camera.matrixWorld).clone();
     for (const batch of this.batches) {
-      let detailed = 0, coarse = 0, near = 0;
+      let detailed = 0, coarse = 0, near = 0, mirrored = 0;
       for (let i = 0; i < batch.matrices.length; i++) {
         const distance = Math.max(0, batch.centres[i]!.distanceTo(eye) - batch.radii[i]!);
         if (distance < 75) batch.near.setMatrixAt(near++, batch.matrices[i]!);
         this.sphere.center.copy(batch.centres[i]!); this.sphere.radius = batch.radii[i]!;
+        // What the lake mirrors is what a camera under it would see, unless it is too small to be found in the ripples.
+        this.sphere.center.y *= -1; if (batch.radii[i]! > distance * 0.012 && frustum.intersectsSphere(this.sphere)) batch.mirrored.setMatrixAt(mirrored++, batch.matrices[i]!); this.sphere.center.y *= -1;
         if (!frustum.intersectsSphere(this.sphere)) continue;
         if (distance < batch.reach || !batch.coarse) batch.mesh.setMatrixAt(detailed++, batch.matrices[i]!); else batch.coarse.setMatrixAt(coarse++, batch.matrices[i]!);
       }
       batch.mesh.count = detailed; batch.mesh.visible = detailed > 0; batch.mesh.instanceMatrix.needsUpdate = true;
       if (batch.coarse) { batch.coarse.count = coarse; batch.coarse.visible = coarse > 0; batch.coarse.instanceMatrix.needsUpdate = true; }
+      batch.mirrored.count = mirrored; batch.mirrored.instanceMatrix.needsUpdate = true;
       batch.near.count = near; batch.near.visible = near > 0; batch.near.instanceMatrix.needsUpdate = true;
     }
   }

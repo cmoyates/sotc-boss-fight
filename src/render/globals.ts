@@ -42,6 +42,10 @@ export const globals = {
 
   uGroundBounce: uniform(new Vector3(0.34, 0.3, 0.19)),
   uAmbientScale: uniform(1.0),
+  /** Light of the whole sky on a surface, by its direction: written by the sky every frame. Alpha is the share of the view that is ground. */
+  uIrradiance: uniform<Texture | null>(null),
+  /** 1 while the lake's mirror image is drawn. */
+  uMirror: uniform(0),
   uFog: uniform(new Vector4(0.00016, 0.00085, 0.028, 1)),
 
   uWindTime: uniform(0),

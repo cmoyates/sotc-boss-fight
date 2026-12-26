@@ -42,7 +42,8 @@ export const viewByName = (name: string): ReferenceView => {
 const skip = (page: CaptureContext['page'], seconds: number) => page.evaluate((seconds) => {
   const { game } = (window as any).__toll, { stage } = game, render = stage.render; stage.render = () => {};
   for (let i = 0; i < seconds * 15; i++) game.frame(1 / 15);
-  stage.render = render; stage.pipeline.cut();
+  // The sky repaints itself strip by strip while the game draws. After a jump in time it has to be painted at once.
+  stage.render = render; stage.pipeline.sky.rebuild(); stage.pipeline.cut();
 }, seconds);
 
 /** Brings the game to the view's moment and leaves it settled: temporal filter converged, exposure adapted. */

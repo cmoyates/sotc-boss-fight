@@ -70,7 +70,7 @@ export class Game {
     this.playerVisual = new PlayerVisual(this.player, ringer, pipeline.shadows, this.stage.scans, options.capture, physics);
     this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, obstacles: options.obstacles, player: () => this.player.view });
     this.player.setCreature(this.creature.view);
-    this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows);
+    this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows); this.stage.onDetail.push((mirrored) => this.creatureVisual.showDetail(mirrored));
     this.rig = createCameraRig({ world: physics, events: this.events, settings: this.settings, getDevice: () => this.input.device, near: 0.2, far: 16000 });
     this.haptics = createHaptics({ events: this.events, settings: this.settings, getGamepad: () => this.input.getActiveGamepad() as never });
     this.particles = new Particles(pipeline.frameUniforms, (x, z) => physics.terrainHeight(x, z)); this.motes = createMotes(pipeline.frameUniforms);
@@ -171,7 +171,7 @@ export class Game {
     this.particles.update(weatherDelta, camera.position); this.motes.uDrift.value += weatherDelta * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);
-    this.playerVisual.beforeRender(dt); this.stage.render(camera, dt); this.playerVisual.afterRender();
+    this.playerVisual.beforeRender(dt); this.stage.render(camera, dt); this.creatureVisual.restoreDetail(); this.playerVisual.afterRender();
     if (this.encounter.finished && !this.leaving) { this.leaving = true; location.reload(); }
   }
 
