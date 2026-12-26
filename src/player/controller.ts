@@ -994,9 +994,16 @@ export class PlayerController {
     this.normalLocal.transformDirection(this.frame.inverse); this.upLocal.transformDirection(this.frame.inverse);
   }
 
+  /** Where the climber is attached, for debugging. */
+  ballPosition(out: Vector3): Vector3 { return this.ballWorld(out); }
   private ballWorld(out: Vector3): Vector3 { out.copy(this.ballLocal); return this.frame ? out.applyMatrix4(this.frame.matrix) : out; }
   private storeBall(centre: Vector3): void { this.ballLocal.copy(centre); if (this.frame) this.ballLocal.applyMatrix4(this.frame.inverse); }
-  private resetProgress(): void { this.stalled = 0; this.wandered = 0; this.detourTime = 0; this.climbMark.set(1e3, 0, 0); this.wanderFrame = null; this.overhangTime = 0; }
+  /** A new climb starts with no memory; going from wall to ceiling and back is still the same climb. */
+  private resetProgress(): void {
+    this.stalled = 0; this.climbMark.set(1e3, 0, 0); this.overhangTime = 0;
+    if (this.mode === 'climb' || this.mode === 'hang' || this.mode === 'vault') return;
+    this.wandered = 0; this.detourTime = 0; this.wanderFrame = null;
+  }
 
   /** Average surface direction around a point, so rough stone does not make the body twitch. */
   private surfaceNormal(at: Vector3, up: Vector3, fallback: Vector3, frame: MovingFrame | null, out: Vector3): Vector3 {
@@ -1053,7 +1060,7 @@ export class PlayerController {
     }
     this.centreOf(centreScratch);
     const relativeStart = v3.copy(this.velocity).sub(PlayerController.hitVelocity(hit, frameVelocity));
-    this.setMode('climb'); this.resetProgress(); this.frame = frame; this.ledge = false; this.hasSupport = false;
+    this.resetProgress(); this.setMode('climb'); this.frame = frame; this.ledge = false; this.hasSupport = false;
     ball.copy(contactPoint).addScaledVector(v4, BALL); this.crawler.settle(ball);
     if (this.crawler.findHold(ball, probeHit) && probeHit.frame === frame) contactPoint.copy(probeHit.point);
     this.storeBall(ball);
@@ -1143,7 +1150,7 @@ export class PlayerController {
       wantedWay.copy(forwardScratch).multiplyScalar(this.input.moveY).addScaledVector(sideScratch, this.input.moveX);
       if (this.detourTime > 0 && stick > 0.2) {
         this.detourTime -= dt; v3.copy(this.detour); if (this.frame) v3.transformDirection(this.frame.matrix);
-        if (flatten(v3, normal).lengthSq() > 0.05) way.copy(v3.normalize());
+        if (flatten(v3, normal).lengthSq() > 0.05) { way.copy(v3.normalize()); this.detour.copy(way); if (this.frame) this.detour.transformDirection(this.frame.inverse); }
       }
       v4.copy(ball);
       if (this.crawler.roll(ball, normal, way, speed * dt) && this.crawler.findHold(ball, nearHit) && this.allowedHold(nearHit)) {
@@ -1235,16 +1242,20 @@ export class PlayerController {
    * one long reach for the best hold around. `goal` is where the stick wants to go in the world.
    */
   private lookForAWay(dt: number, centre: Vector3, normal: Vector3): boolean {
-    if (this.wanderFrame !== this.frame) { this.wanderFrame = this.frame; this.wandered = 0; this.wanderMark.copy(this.ballLocal); this.climbMark.copy(this.ballLocal); this.stalled = 0; }
+    if (this.wanderFrame !== this.frame) {
+      if (this.wanderFrame === null) { this.wandered = 0; this.wanderMark.copy(this.ballLocal); }
+      else { this.wanderMark.applyMatrix4(this.wanderFrame.matrix); if (this.frame) this.wanderMark.applyMatrix4(this.frame.inverse); }
+      this.wanderFrame = this.frame; this.climbMark.copy(this.ballLocal); this.stalled = 0;
+    }
     this.stalled += dt; this.wandered += dt;
-    let lost = false;
+    let lost = false, far = 2.6;
     if (this.stalled > STALL_PATIENCE) {
       lost = this.climbMark.distanceTo(this.ballLocal) < 0.1 * STALL_PATIENCE / 0.35;
       this.climbMark.copy(this.ballLocal); this.stalled = 0;
     }
     if (this.wandered > DETOUR_PATIENCE) {
       v3.copy(this.ballLocal).sub(this.wanderMark); if (this.frame) v3.applyQuaternion(turn.setFromRotationMatrix(this.frame.matrix));
-      lost ||= v3.dot(goal) < 0.35; this.wanderMark.copy(this.ballLocal); this.wandered = 0;
+      if (v3.dot(goal) < 0.35) { lost = true; far = 5; } this.wanderMark.copy(this.ballLocal); this.wandered = 0;
     }
     if (!lost) return false;
     this.wandered = 0; this.wanderMark.copy(this.ballLocal);
@@ -1255,12 +1266,12 @@ export class PlayerController {
       way.normalize(); v3.crossVectors(way, normal).normalize();
       way.multiplyScalar(Math.cos(angle)).addScaledVector(v3, Math.sin(angle)); flatten(way, normal);
       if (way.lengthSq() < 0.01) continue;
-      const gain = this.crawler.lookAhead(centre, normal, way.normalize(), goal, 2.6) - 0.12 * Math.abs(angle);
+      const gain = this.crawler.lookAhead(centre, normal, way.normalize(), goal, far) - 0.12 * Math.abs(angle);
       if (gain > best) { best = gain; found = true; bestWay.copy(way); }
     }
     if (found) {
       this.detour.copy(bestWay); if (this.frame) this.detour.transformDirection(this.frame.inverse);
-      this.detourTime = 1.3; return false;
+      this.detourTime = far * 0.55; return false;
     }
     v3.crossVectors(goal, normal); if (v3.lengthSq() < 0.01) v3.crossVectors(wantedWay, normal); v3.normalize();
     if (!this.crawler.longReach(centre, normal, goal, v3, 1.3, this.frame)) return false;
@@ -1381,7 +1392,7 @@ export class PlayerController {
     this.legs.copy(centreScratch).addScaledVector(this.up, CHEST_ABOVE_CENTRE - LOWER_LINK);
     if (this.mode === 'climb') this.chestVelocity.copy(frameVelocity).add(this.climbVelocity); else this.chestVelocity.copy(this.velocity);
     this.legsVelocity.copy(this.chestVelocity);
-    this.setMode('hang'); this.frame = frame; this.hasSupport = false; this.ledge = ledge; this.crouch = 0;
+    this.resetProgress(); this.setMode('hang'); this.frame = frame; this.hasSupport = false; this.ledge = ledge; this.crouch = 0;
     if (ledge) {
       this.ledgeWall.copy(contactNormal).setY(0).normalize(); this.facing.copy(this.ledgeWall).multiplyScalar(-1);
       this.ledgeWallLocal.copy(this.ledgeWall); if (frame) this.ledgeWallLocal.transformDirection(frame.inverse);
@@ -1389,7 +1400,7 @@ export class PlayerController {
     v0.copy(this.facing); flatten(v0, contactNormal); if (v0.lengthSq() < 0.01) { v0.copy(this.up); flatten(v0, contactNormal); }
     this.storeAnchor(contactPoint, contactNormal, v0.normalize());
     ball.copy(contactPoint).addScaledVector(contactNormal, BALL); if (!ledge) this.crawler.settle(ball);
-    this.storeBall(ball); this.resetProgress();
+    this.storeBall(ball);
     this.grabs++; this.lastGrabOneHanded = oneHanded; this.handLoose = oneHanded ? 1 : 0; this.slippedAt = this.time;
     this.looseHand = this.catchSide; this.catchSide = this.catchSide === 'L' ? 'R' : 'L';
     this.overloadTime = 0; this.loadFiltered = 0; this.climbVelocity.set(0, 0, 0);
@@ -1514,12 +1525,12 @@ export class PlayerController {
     way.copy(this.climbVelocity).normalize();
     if (this.detourTime > 0 && this.wish.lengthSq() > 0.05) {
       this.detourTime -= dt; v3.copy(this.detour); if (this.frame) v3.transformDirection(this.frame.matrix);
-      if (flatten(v3, normal).lengthSq() > 0.05) way.copy(v3.normalize());
+      if (flatten(v3, normal).lengthSq() > 0.05) { way.copy(v3.normalize()); this.detour.copy(way); if (this.frame) this.detour.transformDirection(this.frame.inverse); }
     }
     v4.copy(ball);
     // Only something overhead can be hung from: the same body curving up into a wall is fine, a floor or a wall going down is not.
     const usable = this.crawler.roll(ball, normal, way, speed * dt) && this.crawler.findHold(ball, nearHit) && this.allowedHold(nearHit)
-      && this.crawler.heading.y > -0.75;
+      && (this.crawler.heading.y > -0.75 || this.detourTime > 0);
     if (!usable) { ball.copy(v4); this.climbVelocity.multiplyScalar(0.5); this.storeBall(ball); } else {
       hold.copy(nearHit.point); this.climbGrip = nearHit.grip; this.climbMaterial = nearHit.material; this.frame = nearHit.frame;
       this.surfaceNormal(ball, way, normal, this.frame, v3);
