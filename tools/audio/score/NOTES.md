@@ -16,10 +16,10 @@ Read filenames relative to the score manifest. Use one transport at 66 BPM in 4/
 
 - Give the first sight ten seconds. In the meadow try drone at 0.82, bronze at 0.49, plucked at 0.78 and viol at 0.56. Leave whole turns of the loop to the wind and the actual bell. Avoid a viol entry on every pass.
 - On first notice pull the music away in about 100 ms. The held breath needs the gap. First grab can launch low strings and drums. Bring high strings with altitude and save the choir for sustained danger. Reserve unity on all eight faders for a few bars. Let the music drop a few dB under a toll or a large stinger. Keep headroom on the music bus for effects.
-- Drop drums permanently with the knee, plucked with the shoulder and choir with the crown, whichever comes first. The numbered cues count extractions. They quote three notes, one note, then broken bronze. Dip the surviving layers to about 0.2 while the cue speaks, then return over four beats. The third extraction clears the whole bed.
+- Drop drums permanently with the knee, high strings with the shoulder and choir with the crown, whichever comes first. These three voices can all be present in struggle and summit. Leave the plucked answer in the hands of the climber. The numbered cues count extractions. They quote three notes, one note, then broken bronze. Dip the surviving layers to about 0.2 while the cue speaks, then return over four beats. The third extraction clears the whole bed.
 - Play surrender once with no backing. Interrupt it when the tongue comes out. Leave real silence. If the choice lingers, skyTone can loop from zero to 40 seconds very quietly. Fade it completely away for either ending. Give remain or leave the rest of the scene alone.
 
-The 4:05 preview compresses the encounter. Notice arrives at 0:24, the climb at 0:29, the three stays at 1:13, 1:27 and 1:42, surrender at 1:48 and remain at 2:55. It contains music only. The seven-second rest is intentional.
+The 4:05 preview compresses the encounter. Notice arrives at 0:24, the climb at 0:29, the three stays at 1:13, 1:27 and 1:42, surrender at 1:48 and remain at 2:55. It contains music only. The seven-second rest is intentional. Suggested gains here are linear. The director at audio commit 12f6824 squares its faders, cuts for mourning and can repeat surrender after 75 seconds. The preview is an arrangement of the masters, independent of those runtime choices.
 
 ## Rebuild from the repository root
 
