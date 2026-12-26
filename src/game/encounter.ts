@@ -132,7 +132,11 @@ export class Encounter {
   }
   /** In the dark, the name. Then it is over, and the valley remembers how. */
   private title(time: number, from: number, until: number, eyeOpen: boolean): void {
-    if (time > from && !this.titled) { this.titled = true; this.onTitle?.(eyeOpen); }
+    if (time > from && !this.titled) {
+      this.titled = true;
+      this.events.emit('game/title', { eyeOpen });
+      this.onTitle?.(eyeOpen);
+    }
     if (time > until) this.finished = true;
   }
   private titled = false;

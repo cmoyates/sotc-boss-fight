@@ -171,6 +171,15 @@ describe('the end', () => {
     expect(session.plans.every((plan) => !audible(plan).length)).toBe(true);
   });
 
+  test('the title fades an unfinished remain cue but lets leave play to the end', () => {
+    for (const stage of ['leave', 'remain'] as const) {
+      const session = new Session();
+      session.run(1, { stage });
+      session.director.notify('title');
+      expect(session.director.commands).toEqual(stage === 'remain' ? [{ type: 'cut', fade: 7 }] : []);
+    }
+  });
+
   test('stopping the ringing brings the sky back, and ringing again brings the song back', () => {
     const session = new Session();
     session.run(1, { stage: 'silence' });

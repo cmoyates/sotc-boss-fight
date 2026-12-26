@@ -129,6 +129,7 @@ export class Engine implements AudioEngine {
         mixer.duck('firstNotice', 1, 0.1);
       }),
       this.events.on('creature/stayDrawn', ({ name }) => { if (name !== 'tongue') music.director.notify('stayDrawn'); }),
+      this.events.on('game/title', () => music.director.notify('title')),
     );
     // The creature is 200 m away when the game begins: its sounds and the score can arrive a moment later.
     const rest = Promise.all([this.library.load(context, LATER_BANKS), music.load()]);

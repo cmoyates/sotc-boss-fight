@@ -44,7 +44,7 @@ export type MusicCommand =
   /** Outside the bar grid: everything playing is gone within `fade` seconds. */
   | { type: 'cut'; fade: number };
 
-export type MusicEvent = 'firstSight' | 'firstNotice' | 'firstGrab' | 'nearMiss' | 'stayDrawn';
+export type MusicEvent = 'firstSight' | 'firstNotice' | 'firstGrab' | 'nearMiss' | 'stayDrawn' | 'title';
 
 /** Used until a score says otherwise. */
 export const DEFAULT_REMOVED_BY: Partial<Record<StemId, StayVoice>> = {
@@ -109,6 +109,11 @@ export class MusicDirector {
 
   /** Something happened. The director decides whether music has anything to say about it. */
   notify(event: MusicEvent): void {
+    if (event === 'title') {
+      // Fast strikes can bring the title up with music still to play. Leave the last bell ringing alone.
+      if (this.section === 'remain') this.commands.push({ type: 'cut', fade: 7 });
+      return;
+    }
     if (this.storyBound()) return;
     if (event === 'stayDrawn') {
       const drawn = this.input ? Object.values(this.input.drawn).filter(Boolean).length : 0;

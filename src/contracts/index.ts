@@ -161,6 +161,7 @@ export interface GameEvents {
   'world/birdsScatter': { position: Vector3 };
   'world/bellStruck': { position: Vector3 };
   'game/stage': { stage: GameStage };
+  'game/title': { eyeOpen: boolean };
 }
 
 export type GameStage =
