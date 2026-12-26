@@ -38,15 +38,26 @@ handed from mode to mode.
    curl until they touch.
 5. **Flight** is peel, arc, press, 0.2 to 0.25 s, passing over bulges. If the landing drifts out of reach another is chosen.
 6. **Knees stay where a hip lets them be**: forward and out, further out only when the rock leaves no room, and the hips back off when
-   there is none on either side. A knee behind the pelvis wrings the thigh.
+   there is none on either side. A knee behind the pelvis wrings the thigh. A foothold that still buries the knee is let go.
 7. **The body bends with the rock** (`leanToRock`): chest and hips keep their own distance, because the simulated climber is one point
    with one normal. `keepRootContinuous` carries any jump between modes as an offset that dies away.
 8. IK comes last and nothing is smoothed after it.
+9. **Nothing jumps** (`continuity.ts`). `LimbMemory` knows how each limb was last drawn; a limb that changes owner (pose, planner, air)
+   starts from there with the speed it had, and an elbow or knee turns round its limb at a limited rate. `RotationCarry` and
+   `keepRootContinuous` do the same for the body. Planted hands and feet are never part of this: they are exact.
+10. **Fingers** hook over an edge, and on flat stone the hand is cupped, so heel and fingertips touch and the knuckles stand off.
 
-Under a ceiling, and in a violent shake, feet leave the rock and swing on purpose.
+In a hang the feet look for footing (`footingInHang`): a face within a leg's reach gets a toe on it, the knees bend, and the swing is
+damped by `footing`. They dangle only where nothing is in reach, or in a violent shake.
+
+**The body goes round the rock.** A hang needs room below the hold (`roomToHang`), otherwise the climb goes on; a body that ends up
+lying beside its hold is swung under it. Mantles and lips test the way first (`clearWay`), and `keepVaultClear` bends it outwards while
+it happens. `keepBodyClear` does the same for the drawn hood, chest and hips under roofs and in cracks. Who pushes against a refused way
+for most of a second is let through if it is less than half a metre deep, so that nobody is stuck: this is the one place that may clip.
 
 **Checks.** `tests/player/contacts.ts` climbs the real creature from many places and measures the drawn bones against the drawn rock:
-way per hold, gap, sinking, stretched bones, limbs in the air. `contacts.test.ts` holds it to 1 mm, 2 cm and turns that alternate, and
+way per hold, gap, sinking, stretched bones, limbs in the air, slow drifts (`creeps`), joints that leave their path (`jumps`), body and
+knees inside the rock. `contacts.test.ts` holds it to 1 mm, 2 cm and turns that alternate, and
 draws single steps in forty slow slices to catch anything out of order. `tools/scenarios/player-close.ts` runs the same meter in the
 game, from three metres away.
 
