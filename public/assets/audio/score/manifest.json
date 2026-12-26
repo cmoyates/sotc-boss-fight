@@ -1,0 +1,155 @@
+{
+  "bpm": 66,
+  "beatsPerBar": 4,
+  "stems": [
+    {
+      "id": "drone",
+      "file": "drone.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "breath"
+    },
+    {
+      "id": "lowStrings",
+      "file": "lowStrings.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "stride"
+    },
+    {
+      "id": "highStrings",
+      "file": "highStrings.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "ascent"
+    },
+    {
+      "id": "viol",
+      "file": "viol.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "lullaby"
+    },
+    {
+      "id": "choir",
+      "file": "choir.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "vigil",
+      "removedBy": "crown"
+    },
+    {
+      "id": "bronze",
+      "file": "bronze.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "resonance"
+    },
+    {
+      "id": "drums",
+      "file": "drums.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "pulse",
+      "removedBy": "knee"
+    },
+    {
+      "id": "plucked",
+      "file": "plucked.m4a",
+      "bars": 16,
+      "seconds": 58.1818125,
+      "loopStart": 0.128,
+      "loopEnd": 58.3098125,
+      "role": "reply",
+      "removedBy": "shoulder"
+    }
+  ],
+  "stingers": [
+    {
+      "id": "firstSight",
+      "file": "firstSight.m4a",
+      "seconds": 10,
+      "quantise": "none"
+    },
+    {
+      "id": "firstNotice",
+      "file": "firstNotice.m4a",
+      "seconds": 6,
+      "quantise": "none"
+    },
+    {
+      "id": "firstGrab",
+      "file": "firstGrab.m4a",
+      "seconds": 2,
+      "quantise": "none"
+    },
+    {
+      "id": "heightReached",
+      "file": "heightReached.m4a",
+      "seconds": 12,
+      "quantise": "bar"
+    },
+    {
+      "id": "nearMiss",
+      "file": "nearMiss.m4a",
+      "seconds": 1.5,
+      "quantise": "none"
+    },
+    {
+      "id": "stayDrawn1",
+      "file": "stayDrawn1.m4a",
+      "seconds": 11,
+      "quantise": "beat"
+    },
+    {
+      "id": "stayDrawn2",
+      "file": "stayDrawn2.m4a",
+      "seconds": 10,
+      "quantise": "beat"
+    },
+    {
+      "id": "stayDrawn3",
+      "file": "stayDrawn3.m4a",
+      "seconds": 9,
+      "quantise": "beat"
+    },
+    {
+      "id": "surrender",
+      "file": "surrender.m4a",
+      "seconds": 60,
+      "quantise": "none"
+    },
+    {
+      "id": "skyTone",
+      "file": "skyTone.m4a",
+      "seconds": 40,
+      "quantise": "none"
+    },
+    {
+      "id": "remain",
+      "file": "remain.m4a",
+      "seconds": 70,
+      "quantise": "none"
+    },
+    {
+      "id": "leave",
+      "file": "leave.m4a",
+      "seconds": 40,
+      "quantise": "none"
+    }
+  ]
+}

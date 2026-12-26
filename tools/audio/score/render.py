@@ -10,6 +10,7 @@ from scipy.io import wavfile
 
 from instruments import Hall, RATE, LOOP, sing
 from parts import PARTS, part
+from cues import CUES, cue
 
 CACHE = Path('.tmp/score')
 CACHE.mkdir(parents=True,exist_ok=True)
@@ -102,6 +103,30 @@ def verify():
     audition('join',np.concatenate([sum(tracks)[-6*RATE:],sum(tracks)[:6*RATE]]))
 
 
+def stingers(names):
+    for index,(name,_,_,target,_) in enumerate(CUES):
+        if not names or name in names:
+            encode(OUTPUT / (name+'.m4a'),balance(name,cue(index),target,-3))
+
+
+def manifest():
+    data = dict(bpm=66,beatsPerBar=4,stems=[],stingers=[])
+    for name,_,_,role,stay in PARTS:
+        entry = dict(id=name,file=name+'.m4a',bars=16,seconds=LOOP,
+                     loopStart=GUARD/RATE,loopEnd=GUARD/RATE+LOOP,role=role)
+        if stay:
+            entry['removedBy'] = stay
+        data['stems'].append(entry)
+    for name,seconds,grid,_,_ in CUES:
+        data['stingers'].append(dict(id=name,file=name+'.m4a',seconds=seconds,quantise=grid))
+    for entry in data['stems']+data['stingers']:
+        assert (OUTPUT / entry['file']).is_file()
+    (OUTPUT/'manifest.json').write_text(json.dumps(data,indent=2)+'\n')
+    size = sum(path.stat().st_size for path in OUTPUT.iterdir())
+    print(size,'bytes')
+    assert size < 16_000_000
+
+
 if __name__ == '__main__' and 'solo' in sys.argv:
     hall = Hall(14, 107)
     sing(hall,.3)
@@ -112,3 +137,7 @@ elif __name__ == '__main__' and 'mock' in sys.argv:
     mock()
 elif __name__ == '__main__' and 'stems' in sys.argv:
     stems()
+elif __name__ == '__main__' and 'cues' in sys.argv:
+    stingers(sys.argv[2:])
+elif __name__ == '__main__' and 'manifest' in sys.argv:
+    manifest()
