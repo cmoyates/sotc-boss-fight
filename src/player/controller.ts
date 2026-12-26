@@ -129,7 +129,7 @@ export class PlayerController {
   /** Where the climber is really attached: a ball resting on the surface, local to `frame`. The hands reach from there. */
   private readonly ballLocal = new Vector3();
   private readonly crawler: Crawler;
-  private fruitless = 0; private wandered = 0; private readonly wanderMark = new Vector3(); private wanderFrame: MovingFrame | null = null;
+  private fruitless = 0; private pushing = 0; private wandered = 0; private readonly wanderMark = new Vector3(); private wanderFrame: MovingFrame | null = null;
   /** A way round an obstacle, kept to for a while once found. Local to `frame`. */
   private readonly detour = new Vector3(); private detourTime = 0; private overhangTime = 0; private overhangLeads = false;
   private readonly ledgeWallLocal = new Vector3();
@@ -452,7 +452,9 @@ export class PlayerController {
     if (this.input.grip && this.regrabDelay <= 0) {
       const stay = this.findStay();
       if (stay) { this.enterDraw(stay); return; }
-      if ((steep || this.wallAhead()) && this.tryGrab()) return;
+      // Pushing against something without getting anywhere counts as wanting to climb it.
+      this.pushing = this.wish.lengthSq() > 0.1 && relative.length() < 0.6 && this.modeTime > 0.2 ? this.pushing + dt : 0;
+      if ((steep || this.pushing > 0.15 || this.wallAhead()) && this.tryGrab()) return;
     }
     if (steep && relative.y < 1.5) { this.enterSlide(false); return; }
 
@@ -1034,6 +1036,18 @@ export class PlayerController {
     let found = this.world.closestSurface(v2, reach, nearHit) && holds();
     if (!found) found = this.world.closestSurface(v1, reach, nearHit) && holds();
     if (!found && !this.hasSupport) found = this.world.closestSurface(v2.addScaledVector(WORLD_UP, 0.75), 0.6, nearHit) && holds();
+    if (!found && this.pushing > 0.15) {
+      // The nearest thing is slick or a floor; look for anything else within arm's reach on the side we lean towards.
+      for (let i = 0; i < 9 && !found; i++) {
+        v2.copy(v1).addScaledVector(this.facing, 0.3).addScaledVector(v3.crossVectors(WORLD_UP, this.facing), (i % 3 - 1) * 0.45).addScaledVector(WORLD_UP, Math.floor(i / 3) * 0.45 - 0.35);
+        const contacts = this.world.sphereContacts(v2, 0, reach);
+        for (let k = 0; k < contacts.count && !found; k++) {
+          const hit = contacts.hits[k]!;
+          if (hit.frame === null || hit.grip <= p.minimumGrip || hit.normal.y > walkable || hit.normal.dot(this.facing) > 0.2) continue;
+          copyHit(hit, nearHit); found = true;
+        }
+      }
+    }
     if (!found) return false;
     PlayerController.hitVelocity(nearHit, frameVelocity);
     const relativeSpeed = v3.copy(this.velocity).sub(frameVelocity).length();
