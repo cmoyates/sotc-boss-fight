@@ -48,7 +48,7 @@ export class Spasm {
     this.time += dt;
     // Losing the back stay releases the chest forward, away from the
     // loosening shaft. Leave room for the climber to fall past the ribs.
-    this.recoil.update(this.torn && this.site === 'shoulder' && this.time < 1.1 ? 0.34 : 0, dt, 4, 0.95, 1.55);
+    this.recoil.update(this.torn && this.site === 'shoulder' && this.time < 0.9 ? 0.21 : 0, dt, 4, 0.95, 1.2);
     const age = this.time - (this.torn ? 0 : 0.8);
     const spring = this.displacement;
     if (!this.active || age <= 0) {
@@ -69,7 +69,8 @@ export class Resistance {
   readonly hips = new Stroke();
   readonly roll = new Stroke();
   readonly bow = new Stroke();
-  readonly knee = new Stroke();
+  readonly knees = { L: new Stroke(), R: new Stroke() };
+  bowScale = 0.043;
   readonly arm = new Stroke();
   active = false;
 
@@ -85,7 +86,10 @@ export class Resistance {
     const upperArm = part === 'arm' && location.startsWith('upperArm');
     this.roll.step(dt, part === 'back' ? Math.max(19, force) : upperArm ? 18 : 0);
     this.bow.step(dt, part === 'crown' ? (location === 'head' ? Math.min(force, brain.guarding ? 15 : 21) : force) : 0);
-    this.knee.step(dt, part === 'leg' ? force : 0);
+    // Let the first joint settle in place if a grip transfers mid-stroke.
+    if (part === 'crown') this.bowScale = brain.guarding && location === 'head' ? 0.034 : 0.043;
+    this.knees.L.step(dt, part === 'leg' && brain.side === 'L' ? force : 0);
+    this.knees.R.step(dt, part === 'leg' && brain.side === 'R' ? force : 0);
     this.arm.step(dt, part === 'arm' ? force : 0);
   }
 }

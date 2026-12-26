@@ -39,6 +39,7 @@ export class Brain {
   private recovery = 0;
   private quiet = 0;
   private drawing = 0;
+  private plantedRest = 0;
 
   resistDraw(name: 'knee' | 'shoulder' | 'crown', before: number, amount: number) {
     this.drawing = 1.35;
@@ -102,7 +103,12 @@ export class Brain {
   private enter(to: CreatureMood) {
     const { view, senses, gait } = this;
     const from = view.mood;
-    if (violent.has(from)) this.recovery = from === 'stomp' && view.drawn.knee && !this.guarding ? 22 : 12 + (1 - view.distress) * 10;
+    if (violent.has(from)) this.recovery = from === 'stomp' && view.drawn.knee ?
+      (this.guarding ? 18 : 22) : 12 + (1 - view.distress) * 10;
+    // The injured side cannot follow a stamp with a stride. Take the load
+    // through the crutch until the shoulder gives, then brace on both feet.
+    if (violent.has(from) && view.drawn.knee)
+      this.plantedRest = this.guarding ? 12 : from === 'stomp' ? 16 : 11;
     view.mood = to;
     this.elapsed = 0;
     this.anticipation = violent.has(to) ? 2.3 - 0.9 * view.distress : 1.45 - 0.4 * view.distress;
@@ -245,6 +251,7 @@ export class Brain {
     this.sinceKneel += dt;
     this.quiet -= dt;
     this.drawing -= dt;
+    this.plantedRest -= dt;
     this.recovery -= dt;
     this.pull *= Math.exp(-dt * 3);
     const drawn = view.drawn;
@@ -267,7 +274,7 @@ export class Brain {
       if (!this.forced && (view.mood === 'surrender' || view.mood === 'dead' || view.mood === 'dying')) this.enter('patrol');
       if (!this.forced && drawing) {
         if (view.mood !== 'patrol') this.enter('patrol');
-      } else if (!this.forced) this.decide();
+      } else if (!this.forced && this.plantedRest <= 0) this.decide();
     }
     const mood = view.mood;
     this.palm.step(dt, this, player);
@@ -285,7 +292,7 @@ export class Brain {
     drive.kick = false;
     const origin = gait.centre;
     if (this.elapsed <= dt) this.target.copy(this.forced ? player.position : senses.memory);
-    if (!drawn.crown && drawing) {
+    if (!drawn.crown && (drawing || !this.forced && this.plantedRest > 0)) {
       drive.lock = true;
     } else if (drive.walk) {
       drive.lock = drive.walk.arrived || mood !== 'shelter';

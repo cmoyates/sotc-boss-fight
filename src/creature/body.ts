@@ -68,7 +68,7 @@ export class Body {
     const { gait, view, elapsed, time, action, death } = brain;
     const { bones, world } = rig;
     const { mood, drawn } = view;
-    const { spasm, hips, bow: recoilBow, roll: shoulderRoll, knee: kneeShake } = brain.resistance;
+    const { spasm, hips, bow: recoilBow, roll: shoulderRoll, knees, bowScale } = brain.resistance;
     const { forward, lateral, feet, impacts } = gait;
     // Rise over both pads before making a new plant.
     if (this.kneel.value > 0.045) brain.drive.lock = true;
@@ -161,13 +161,13 @@ export class Body {
     for (const side of sides) {
       const leg = this.legs[side], foot = feet[side];
       pole.copy(forward).addScaledVector(lateral, foot.sign * (0.22 + (side === 'R' ? 0.12 * flinches.knee.value : 0) + 0.05 * shock(impacts[side], 0.03, 0.55)));
-      if (side === brain.side) pole.addScaledVector(lateral, kneeShake.value * 0.17);
+      pole.addScaledVector(lateral, knees[side].value * 0.17);
       if (side === 'R' && spasm.site === 'knee') pole.addScaledVector(lateral, spasm.value * 0.175);
       leg.solve(foot.ankle, pole, basis);
       leg.end.rotation.copy(foot.rotation);
       bones['toes' + side].pose(foot.toePitch);
     }
-    const buck = spasm.recoil.value + shake * 0.076 + recoilBow.value * (brain.guarding && brain.location === 'head' ? 0.034 : 0.043) + (spasm.site === 'crown' ? spasm.value * 0.033 : 0);
+    const buck = spasm.recoil.value + shake * 0.076 + recoilBow.value * bowScale + (spasm.site === 'crown' ? spasm.value * 0.033 : 0);
     bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);
     bones.spine2.pose(bow * 0.25 + 0.009 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
     bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);
