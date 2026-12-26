@@ -12,6 +12,14 @@ const shock = (age: number, delay: number, duration: number) => {
   return phase < 0 || phase > 1 ? 0 : 16 * phase ** 2 * (1 - phase) ** 2;
 };
 
+class Flinch extends Spring {
+  target = 0;
+  react(dt: number) {
+    this.update(this.target, dt, 6, 0.8, 9);
+    this.target *= Math.exp(-dt * 3);
+  }
+}
+
 export class Body {
   readonly secondary: Secondary;
   readonly legs;
@@ -25,7 +33,7 @@ export class Body {
   readonly bob = new Spring();
   readonly strain = new Spring();
   readonly turn = new Spring();
-  readonly flinches = { knee: 0, shoulder: 0, tongue: 0, crown: 0 };
+  readonly flinches = { knee: new Flinch(), shoulder: new Flinch(), tongue: new Flinch(), crown: new Flinch() };
   private collapsed = false;
   private kneeHeight = 0;
   private breathAge = 0;
@@ -69,7 +77,12 @@ export class Body {
     const impulse = mood === 'shake' ? shock(elapsed, brain.anticipation, 0.73) -
       shock(elapsed, brain.anticipation + 0.73, 0.73) : 0;
     const strain = this.strain.update(brain.pull, dt, 6);
-    const pain = strain * (this.flinches.shoulder + this.flinches.crown * 0.6);
+    const flinches = this.flinches;
+    flinches.knee.react(dt);
+    flinches.shoulder.react(dt);
+    flinches.crown.react(dt);
+    flinches.tongue.react(dt);
+    const pain = flinches.shoulder.value + flinches.crown.value * 0.6;
     const shake = this.twist.update(impulse * (0.52 + view.distress * 0.48), dt, 7, 0.7, 16);
     const toll = mood === 'toll' ? -0.14 * shock(elapsed, 0, 2.65) + 0.27 * shock(elapsed, 2, 3.65) : 0;
     const drink = mood === 'drink' ? action * (1 - 0.76 * shock(elapsed, 5.5, 13)) : 0;
@@ -86,7 +99,7 @@ export class Body {
     const hipRoll = this.roll.update(transfer * 0.046 + (feet.L.position.y - feet.R.position.y) * knee / 11, dt, 4.2);
     const torsoYaw = this.turn.update(transfer * 0.105 + scrape * 0.24, dt, 3.6);
     const stepBob = this.bob.update(0.58 * transfer ** 2 - (drawn.knee ? 1.55 + 0.9 * clamp(-transfer) : 0)
-      - 0.8 * strain * this.flinches.knee, dt, 5);
+      - 0.8 * flinches.knee.value, dt, 5);
     const compression = shock(age, 0.08, 0.68);
     const sway = (1 - death) * 0.23 * (smooth(1 - Math.abs(time % 11 - 5.5) / 5.5) - 0.5);
     const root = bones.root;
@@ -125,9 +138,9 @@ export class Body {
     bones.spine1.pose(bow * 0.64 + buck, -torsoYaw, -hipRoll - lean * 0.5);
     bones.spine2.pose(bow * 0.25 + 0.009 * shock(age, 0.17, 0.78), -torsoYaw * 0.54, -lean * 0.5);
     bones.chest.pose(bow * 0.11 + breath * 0.018, shake * 0.18, pain * 0.08);
-    bones.yoke.pose(0.012 * shock(age, 0.33, 1.01), 0, 0.02 * pain);
+    bones.yoke.pose(0.012 * shock(age, 0.33, 1.01), 0, 0.02 * pain + 0.045 * flinches.crown.value);
     this.secondary.head(dt, bow, shock(age, 0.38, 0.98));
-    this.secondary.swing(dt, basis, cradle);
+    this.secondary.swing(dt, basis, cradle, flinches.tongue.value);
     for (const side of sides) this.arms[side].step(dt, basis, shock(age, 0.26, 0.86), knee, cradle, shake, breath);
     view.centreOfMass.copy(pelvis.position).lerp(bones.chest.position, 0.34);
   }

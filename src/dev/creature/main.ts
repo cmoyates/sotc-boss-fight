@@ -213,9 +213,9 @@ for (const name of ['COM', 'Support', 'Steps', 'Contacts', 'Senses']) button('ov
   if (layers.has(name)) layers.delete(name); else layers.add(name);
   element.classList.toggle('active', layers.has(name));
 });
-button('playback', 'Pause', element => { paused = !paused; element.textContent = paused ? 'Play' : 'Pause'; });
+const pauseButton = button('playback', 'Pause', element => { paused = !paused; element.textContent = paused ? 'Play' : 'Pause'; });
 button('playback', '¼ speed', element => { slow = !slow; element.classList.toggle('active', slow); });
-button('playback', '+1 tick', () => { paused = true; tick(); });
+button('playback', '+1 tick', () => { paused = true; pauseButton.textContent = 'Play'; tick(); });
 button('playback', 'Reset', () => reset());
 window.onkeydown = event => {
   keys.add(event.code);
@@ -230,7 +230,16 @@ renderer.domElement.addEventListener('pointerdown', event => {
   if (point) set.place(point.x, point.z);
 });
 
+const pull = document.querySelector<HTMLInputElement>('#pull')!;
+const stay = document.querySelector<HTMLSelectElement>('#stay')!;
+const release = () => {
+  creature.pullStay(stay.value as Stay, 0);
+  pull.value = '0';
+};
+pull.onchange = release;
+stay.onchange = release;
 function tick() {
+  if (Number(pull.value)) creature.pullStay(stay.value as Stay, Number(pull.value));
   sequenceAge += fixed;
   if ((sequence === 'Kneel & rise' && sequenceAge > 9) || (sequence === 'Limb' && sequenceAge > 8) ||
       (sequence === 'Shake' && sequenceAge > 5) || (sequence === 'Turn' && sequenceAge > 12)) force('dormant');
