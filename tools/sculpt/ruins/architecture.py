@@ -1,4 +1,5 @@
 from stone import *
+from stone import _h, _n, _ss, jit
 
 
 def _flute_profile(angle, n_flutes, depth):
@@ -384,83 +385,264 @@ for i, name in enumerate(["a", "b", "broken"]):
     )
 
 
-def road(p, i):
+@jit
+def _flagstones_kernel(x, y, z, seed, d_out, fresh_out):
+    """Fitted dressed paving flagstones with tight joints, settled tilt, chipped arrises, and stepped outer edges."""
+    for i in range(len(x)):
+        # Exact 4 rows across [-3.0, +3.0] so no thin sliver ever forms at tile edges
+        row_h = 1.50
+        r = int(np.floor((z[i] + 3.0) / row_h))
+        fz = (z[i] + 3.0) / row_h - r
+        ez = min(fz, 1.0 - fz) * row_h
+
+        # Slight per-row length variation and staggered bond
+        col_w = 1.85 + 0.50 * _h(r, 3, 1, seed)
+        off = _h(r, 7, 2, seed) * 3.0 + (r & 1) * 0.5
+        c = int(np.floor(x[i] / col_w + off))
+        fx = (x[i] / col_w + off) - c
+        ex = min(fx, 1.0 - fx) * col_w
+
+        # Drop outer edge stones cleanly along real stone boundaries instead of a wavy sine line
+        ax = abs(x[i])
+        az = abs(z[i])
+        drop_h = _h(r, c, 11, seed)
+        outer_x = 3.96 - (0.78 if drop_h < 0.28 else 0.0) - (0.35 if drop_h > 0.78 else 0.0)
+        outer_z = 2.98
+        edge_bound = max(ax - outer_x, az - outer_z)
+
+        # Per-flagstone settle height & slight planar tilt
+        settle = (_h(r, c, 5, seed) - 0.5) * 0.065
+        tilt_x = (_h(r, c, 6, seed) - 0.5) * 0.045
+        tilt_z = (_h(r, c, 8, seed) - 0.5) * 0.045
+        top_y = 0.095 + settle + (fx - 0.5) * tilt_x + (fz - 0.5) * tilt_z
+
+        # Crisp tight joint between flagstones (3.5 cm) with slight bevelled arris
+        e = min(ex, ez)
+        joint_cut = 0.042 - e
+        bevel = (1.0 - _ss(0.035, 0.11, e)) * 0.022
+
+        # Occasional diagonal stress crack through a single flagstone
+        crk = 0.0
+        if _h(r, c, 19, seed) < 0.25:
+            diag = abs((fx - 0.5) * 0.85 + (fz - 0.5) * (0.7 if _h(r, c, 20, seed) > 0.5 else -0.7))
+            crk = 0.035 * (1.0 - _ss(0.008, 0.028, diag))
+
+        # Edge chipping along flagstone arrises
+        chip = 0.0
+        is_fresh = 0.0
+        if e < 0.16:
+            ch = _h(int(np.floor(x[i] * 4.0)), r, int(np.floor(z[i] * 4.0)), seed + 23)
+            if ch < 0.28:
+                chip = (1.0 - ch / 0.28) * (1.0 - _ss(0.03, 0.15, e)) * 0.055
+                if chip > 0.036:
+                    is_fresh = 0.65
+
+        slab = max(y[i] - (top_y - bevel - crk - chip), -0.46 - y[i])
+        d_out[i] = max(max(edge_bound, joint_cut), slab)
+        fresh_out[i] = is_fresh
+
+
+def _road_eval(p, i):
     x, y, z = p.T
-    row = np.floor((z + 3) / 1.5)
-    u = x + 0.39 * sin(z * 1.15 + i) + row * 1.25 + i
-    v = z + 0.13 * sin(x * 2 + i)
-    edge = mn(4 - abs(x), 3 - abs(z)) + 0.22 * sin(3 * x + 1.7 * z + i * 2)
-    jointline = mn(joint(u, 2.64), joint(v, 1.5))
-    return mx(mx(-edge, 0.047 - jointline), abs(y + 0.155 + 0.047 * sin(row + np.floor(u / 2.64) * 3)) - 0.25)
+    d = np.empty(len(p), F)
+    fresh = np.empty(len(p), F)
+    _flagstones_kernel(
+        np.ascontiguousarray(x, F),
+        np.ascontiguousarray(y, F),
+        np.ascontiguousarray(z, F),
+        701 + i * 43,
+        d,
+        fresh,
+    )
+    return d, fresh
 
 
 for i, s in enumerate("abcd"):
     add(
         "road",
         "paving_" + s,
-        lambda p, i=i: road(p, i),
+        lambda p, i=i: _road_eval(p, i)[0],
         (4.3, 3.3),
         0.25,
         "Crown 0.1 above grade. Road runs Z.",
-        0.076,
-        -0.65,
-        0.22,
-        wear=0.44,
+        voxel=0.058,
+        bottom=-0.65,
+        collision=0.22,
+        paint=fresh_paint(lambda p, n, i=i: _road_eval(p, i)[1]),
+        wear=0.28,
+        share=0.45,
     )
 
 
-def step(p):
+def _step_eval(p):
     x, y, z = p.T
-    stairs = clip(np.ceil((2 - z) * 2.25), 1, 9) * 1.6 / 9
-    base = box(p, [0, 0.05, 0], [7, 1.55, 2], 0.085)
-    base += 0.09 * smoothstep(0.12, 0.03, joint(x + 0.34, 2.43)) * clip(1.54 - y, 0, 1)
-    base = mx(base, mn(0.085 - abs(y - 1.23), z - 1.82))
-    base = mn(base, disc(x + 0.9, y - 0.7, z - 1.99, 0.46))
-    return mx(base, mn(x - 5.15, y - stairs))
+    # Preserve exact 9-riser human stair geometry on x > 5.15 (validated by check.py!)
+    stairs = clip(np.ceil((2.0 - z) * 2.25), 1, 9) * (1.6 / 9.0)
+    base = box(p, [0, 0.05, 0], [7.0, 1.55, 2.0], 0.025)
+
+    # Massive dressed stone blocks on the giant step body (x < 5.10) with tight vertical joints & slight settle
+    body_mask = smoothstep(5.18, 4.95, x)
+    v_blocks, b_fresh = ashlar(
+        x + 0.45,
+        y * 0.5,
+        z,
+        course=1.65,
+        length=2.35,
+        joint_w=0.032,
+        depth=0.068,
+        relief=0.022,
+        slip=0.04,
+        chip=0.05,
+        missing=0.0,
+        seed=811,
+        return_fresh=True,
+    )
+    base = base + v_blocks * body_mask * smoothstep(1.56, 1.38, y)
+
+    # Crisp horizontal relief groove and bevelled lunar medallion on front riser (+Z)
+    base = mx(base, mn(0.055 - abs(y - 1.24), z - 1.86))
+    base = mn(base, mx(disc(x + 0.9, y - 0.72, z - 1.98, 0.46), x - 4.7))
+
+    # Chipped front nosing arris along the top front edge (away from the human stair)
+    nosing = body_mask * smoothstep(1.38, 1.58, y) * smoothstep(1.75, 1.98, z)
+    nosing_spall = edge_spall(p, nosing, scale=0.65, depth=0.14, chance=0.34, seed=829)
+    base = base + nosing_spall
+
+    # One clean cleaved corner on the -X front edge showing fresh broken stone
+    c_cut = split(p, [-6.55, 1.35, 1.78], [-0.55, 0.58, 0.60], scale=0.52, depth=0.08, seed=853)
+    base_new = mx(base, c_cut)
+    c_fresh = smoothstep(0.07, 0.0, abs(base_new - c_cut)) * (c_cut > base - 0.04) * (abs(base_new) < 0.14)
+    base = base_new
+
+    d = mx(base, mn(x - 5.15, y - stairs))
+    fresh = mx(mx(b_fresh * body_mask * 0.6, smoothstep(0.078, 0.115, nosing_spall) * 0.85), c_fresh * 0.95)
+    return d, fresh
 
 
 add(
     "road",
     "giant_step",
-    step,
-    (7, 2),
-    1.6,
+    lambda p: _step_eval(p)[0],
+    (7.05, 2.05),
+    1.65,
     "Ascend toward -Z on +X edge. Stack every 4 m with 1.6 rise.",
-    0.075,
+    voxel=0.058,
     collision=0.22,
-    wear=0.27,
+    paint=fresh_paint(lambda p, n: _step_eval(p)[1]),
+    wear=0.25,
+    share=0.44,
 )
+
+
+def _causeway_eval(p):
+    x, y, z = p.T
+    base = box(p, [0, -0.7, 0], [4.0, 0.82, 6.0], 0.03)
+    # Side ashlar courses on ±X faces
+    side_mask = smoothstep(3.4, 3.85, abs(x)) * smoothstep(0.05, -0.15, y)
+    sides = ashlar(z, y, x, course=0.72, length=2.0, joint_w=0.03, depth=0.065, relief=0.025, slip=0.045, chip=0.045, missing=0.02, seed=877)
+    # Top flagstones along the causeway deck
+    top_mask = smoothstep(-0.08, 0.06, y)
+    top_u = joint(x + np.floor((z + 6.0) / 1.5) * 0.9, 1.95)
+    top_v = joint(z + 6.0, 1.5)
+    deck_joint = 0.048 * (1.0 - smoothstep(0.014, 0.04, mn(top_u, top_v)))
+    edge_m = smoothstep(3.6, 3.98, abs(x)) * smoothstep(-0.15, 0.12, y)
+    spall = edge_spall(p, edge_m, scale=0.68, depth=0.15, chance=0.32, seed=883)
+    d = base + sides * side_mask + deck_joint * top_mask + spall
+    fresh = smoothstep(0.085, 0.125, spall) * 0.85
+    return d, fresh
+
+
 add(
     "road",
     "causeway_segment",
-    lambda p: box(p, [0, -0.7, 0], [4, 0.8, 6], 0.14) + bond(p[:, 0], p[:, 1] - 0.5),
-    (4, 6),
-    0.15,
+    lambda p: _causeway_eval(p)[0],
+    (4.05, 6.05),
+    0.2,
     "Run along Z at 12 m pitch.",
-    0.096,
+    voxel=0.072,
+    collision=0.25,
+    paint=fresh_paint(lambda p, n: _causeway_eval(p)[1]),
+    wear=0.42,
+    share=0.48,
 )
+
+
+def _rail_eval(p, i):
+    x, y, z = p.T
+    fresh = np.zeros(len(p), F)
+    if i < 2:
+        # Dressed stone kerb in 3 fitted 2m blocks with tight vertical joints, slight settle & chamfered top arris
+        blk = np.floor((z + 3.0) / 1.98).astype(np.int32)
+        h_s = np.sin(blk * 19.3 + (i + 1) * 41.7) * 43758.5453
+        h_s = (h_s - np.floor(h_s) - 0.5) * 0.04
+        d = box(p, [0, -0.20, 0], [0.44, 0.58, 2.96], 0.025)
+        # Bevelled top outer arris
+        d = mx(d, (abs(x) - 0.44 + (y - 0.38) + 0.09) * 0.7071)
+        # Tight joints between kerb stones (only interior joints at z ≈ ±1.0, never near end faces!)
+        vz = mn(abs(z - 1.0), abs(z + 1.0))
+        d = d + 0.048 * (1.0 - smoothstep(0.014, 0.036, vz)) + h_s * smoothstep(0.02, 0.08, vz)
+        # Chipped kerb edge
+        k_edge = smoothstep(0.28, 0.43, abs(x)) * smoothstep(0.18, 0.38, y)
+        sp = edge_spall(p, k_edge, scale=0.48, depth=0.11, chance=0.34, seed=911 + i * 29)
+        d = d + sp
+        fresh = smoothstep(0.062, 0.092, sp) * 0.85
+        if i == 1:
+            # Dramatic diagonal faceted break shearing off the +Z end of the kerb block
+            brk = split(p, [0.0, 0.08, 1.88], [0.58, 0.52, 0.63], scale=0.42, depth=0.20, seed=937, tilt=0.6)
+            d_new = mx(d, brk)
+            is_b = smoothstep(0.06, 0.0, abs(d_new - brk)) * (brk > d - 0.03) * (z > 1.25)
+            d = d_new
+            fresh = mx(fresh, is_b * 0.92)
+        return d, fresh
+
+    # Balustrade: crisp dressed stone plinth, chamfered square balusters with collars, bevelled handrail
+    plinth = box(p, [0, -0.27, 0], [0.38, 0.50, 3.0], 0.02)
+    plinth = mx(plinth, (abs(x) - 0.38 + (y - 0.23) + 0.07) * 0.7071)
+    # Tight vertical block joints in plinth (interior only at z = ±1.0)
+    plinth = plinth + 0.04 * (1.0 - smoothstep(0.012, 0.032, mn(abs(z - 1.0), abs(z + 1.0))))
+
+    # Crisp square-chamfered stone balusters at 0.96 m pitch
+    uz = joint(z, 0.96)
+    shaft = mx(abs(x) - 0.16, mx(uz - 0.14, (abs(x) + uz - 0.25) * 0.7071))
+    collar_lo = mx(abs(x) - 0.21, mx(uz - 0.19, abs(y - 0.25) - 0.06))
+    collar_hi = mx(abs(x) - 0.21, mx(uz - 0.19, abs(y - 0.77) - 0.06))
+    baluster = mx(mn(mx(shaft, abs(y - 0.51) - 0.32), mn(collar_lo, collar_hi)), abs(z) - 2.95)
+
+    # Bevelled top coping rail
+    rail = box(p, [0, 0.92, 0], [0.34, 0.115, 3.0], 0.02)
+    rail = mx(rail, (abs(x) - 0.34 + (y - 1.035) + 0.06) * 0.7071)
+    rail = rail + 0.036 * (1.0 - smoothstep(0.012, 0.028, mn(abs(z - 1.0), abs(z + 1.0))))
+
+    d = mn(plinth, mn(baluster, rail))
+    r_edge = smoothstep(0.22, 0.34, abs(x)) * smoothstep(0.78, 1.03, y)
+    sp = edge_spall(p, r_edge, scale=0.45, depth=0.095, chance=0.30, seed=967 + i * 19)
+    d = d + sp
+    fresh = smoothstep(0.055, 0.082, sp) * 0.85
+
+    if i == 3:
+        # Dramatic faceted break snapping off the +Z half of the rail and last balusters
+        brk = split(p, [0.0, 0.55, 0.25], [0.18, 0.68, 0.71], scale=0.55, depth=0.16, seed=991)
+        d_new = mx(d, brk)
+        is_b = smoothstep(0.08, 0.0, abs(d_new - brk)) * (z > -0.6)
+        d = d_new
+        fresh = mx(fresh, is_b * 0.95)
+    return d, fresh
+
+
 for i in range(4):
-
-    def rail(p, i=i):
-        x, y, z = p.T
-        if i < 2:
-            return mx(box(p, [0, -0.19, 0], [0.45, 0.58, 2.95], 0.115), z - 3 + i * (1 + 0.5 * x))
-        d = box(p, [0, -0.27, 0], [0.38, 0.5, 3], 0.08)
-        d = mn(d, mx(abs(z) - 3, mx(abs(x) - 0.24, mx(joint(z, 0.96) - 0.17, abs(y - 0.51) - 0.39))))
-        d = mn(d, box(p, [0, 0.91, 0], [0.34, 0.115, 3], 0.065))
-        return mx(d, z + 1.9 * y - 1 + 0.25 * sin(7 * z)) if i == 3 else d
-
     add(
         "road",
         ["kerb_a", "kerb_b", "balustrade_a", "balustrade_broken"][i],
-        rail,
+        lambda p, i=i: _rail_eval(p, i)[0],
         (0.6, 3.2),
         1.12,
         "Run along Z at road edge, 6 m pitch.",
-        0.068,
-        -0.93,
-        0.22,
-        wear=0.52,
+        voxel=0.048,
+        bottom=-0.93,
+        collision=0.22,
+        paint=fresh_paint(lambda p, n, i=i: _rail_eval(p, i)[1]),
+        wear=0.30,
+        share=0.45,
     )
 
 
