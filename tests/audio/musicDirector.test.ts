@@ -152,7 +152,9 @@ describe('the end', () => {
     expect(session.commands).toEqual([{ type: 'cut', fade: 0.9 }]);
     session.director.notify('nearMiss');
     session.director.notify('stayDrawn');
-    plans.push(...session.run(8));
+    plans.push(...session.run(3)); // 29 s
+    expect(session.stingers()).toEqual([]);
+    plans.push(...session.run(3));
     expect(session.stingers()).toEqual(['skyTone']);
     for (const plan of plans) expect(audible(plan)).toEqual([]);
   });
@@ -165,6 +167,20 @@ describe('the end', () => {
     expect(session.stingers()).toEqual(['skyTone', ending]);
     expect(session.commands.at(-2)).toMatchObject({ type: 'cut' });
     expect(session.plans.every((plan) => !audible(plan).length)).toBe(true);
+  });
+
+  test('the last stay is heard out before the lullaby, although surrender begins in the same frame', () => {
+    const session = new Session();
+    session.run(1);
+    session.director.notify('stayDrawn');
+    session.run(6, { drawn: { knee: true, shoulder: false, crown: false } });
+    session.director.notify('stayDrawn');
+    session.run(6, { drawn: { knee: true, shoulder: true, crown: false } });
+    session.commands.length = 0;
+    session.director.notify('stayDrawn');
+    session.run(8, { stage: 'surrender', drawn: { knee: true, shoulder: true, crown: true } });
+    expect(session.stingers()).toEqual(['stayDrawn3', 'surrender']);
+    expect(session.commands.filter(({ type }) => type === 'cut')).toHaveLength(1);
   });
 
   test('surrender plays the lullaby and no stems', () => {

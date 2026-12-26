@@ -57,8 +57,8 @@ const MIN_DWELL_BARS = 4;
 const LONGEST_STRETCH_BARS = 64;
 const PLANNED_SILENCE_BARS = 12;
 const PRESENCE_BARS = 8;
-/** Seconds. The world takes 11 to die away; then there must be nothing at all for a while. */
-const SILENCE_BEFORE_SKY = 24;
+/** Seconds. The wind takes 22 to die, then there must be nothing at all while the eye opens (27 to 45). The tone fades in slowly. */
+const SILENCE_BEFORE_SKY = 34;
 
 const nothing = (): Layers => Object.fromEntries(STEM_IDS.map((id) => [id, 0])) as Layers;
 /** Fader positions: the player squares them, so 0.7 is half as loud. */
@@ -80,6 +80,7 @@ export class MusicDirector {
   private fragmentStem: StemId = 'viol';
   private nextFragmentAfter: number;
   private silenceClock = 0;
+  private surrenderIn = -1;
   private peakHeight = 0;
   private nearMissCooldown = 0;
   private readonly heard = new Set<string>();
@@ -104,6 +105,7 @@ export class MusicDirector {
       this.section = 'sky';
       this.play('skyTone');
     }
+    if (this.section === 'surrender' && this.surrenderIn > 0 && (this.surrenderIn -= input.dt) <= 0) this.play('surrender');
     if (input.onCreature) {
       this.peakHeight = Math.max(this.peakHeight, input.height);
       for (const mark of [30, 52]) {
@@ -121,7 +123,7 @@ export class MusicDirector {
       const index = Math.min(3, Math.max(drawn, this.countHeard('stay') + 1));
       if (!this.once(`stay${index}`)) return;
       this.commands.push({ type: 'cut', fade: 0.5 });
-      this.play(`stayDrawn${index}` as StingerId, 1.4);
+      this.play(`stayDrawn${index}` as StingerId, 2.2); // a quiet instant first: the release itself must be heard
       this.impose('mourning', index === 3 ? 8 : 4);
     } else if (event === 'firstNotice') {
       if (!this.once(event)) return;
@@ -203,10 +205,14 @@ export class MusicDirector {
 
   private enterStage(stage: GameStage): void {
     this.stage = stage;
+    if (['surrender', 'silence', 'choice', 'remain', 'leave'].includes(stage)) this.imposedBars = 0;
     if (stage === 'surrender') {
+      // The last stay brings the surrender in the same instant. Let its cue and the breaking bell finish, then the
+      // lullaby, once, with nothing under it.
+      const justDrawn = this.section === 'mourning';
+      if (!justDrawn) this.commands.push({ type: 'cut', fade: 4 });
+      this.surrenderIn = justDrawn ? 15 : 3;
       this.section = 'surrender';
-      this.commands.push({ type: 'cut', fade: 4 });
-      this.play('surrender', 3); // the lullaby, once, with nothing under it
     } else if (stage === 'silence') {
       this.section = 'silent';
       this.silenceClock = 0;

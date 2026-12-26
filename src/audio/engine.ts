@@ -21,8 +21,8 @@ export interface AudioOptions {
 
 const DANGEROUS: Partial<Record<CreatureMood, number>> = { shake: 0.75, stomp: 0.7, scrape: 0.65, reach: 0.65, brush: 0.4, wary: 0.12, stagger: 0.35 };
 
-/** Seconds from the start of 'silence' until the world has gone completely quiet. */
-const DYING_AWAY = [2, 11] as const;
+/** Seconds into 'silence' between which the world goes completely quiet. The encounter stops the wind over 3 to 22. */
+const DYING_AWAY = [9, 22] as const;
 
 export class Engine implements AudioEngine {
   mixer: Mixer | null = null;
