@@ -1,7 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { tower, type Brain } from './brain';
 import { clamp, Limb, smooth, Spring } from './ik';
-import { right, type Side } from './gait';
+import { palmPitch, palmYaw } from './offer';
+import { right, up, type Side } from './gait';
 import type { Rig } from './rig';
 
 const goal = new Vector3(), action = new Vector3(), pole = new Vector3(), force = new Vector3();
@@ -169,6 +170,11 @@ export class Arm {
       // between the fingers. Keep the surrendered climb intact until then.
       const release = smooth((death - 0.52) / 0.48);
       action.addScaledVector(lateral, sign * 9.5 * release).addScaledVector(forward, 3 * release);
+      if (side === 'L') {
+        const slack = smooth(brain.palm.progress / 0.55) * brain.palm.weight;
+        action.addScaledVector(lateral, 9 * slack);
+        action.y -= 3.3 * slack;
+      }
       action.y -= 12.7;
       goal.lerp(action, cradle);
       // A sloping row of fingers leads from the shallows to the lip of the bell.
@@ -180,6 +186,12 @@ export class Arm {
     }
     const ground = world.terrainHeight(goal.x, goal.z);
     if (Number.isFinite(ground)) goal.y = Math.max(goal.y, ground + (brace ? 12.37 - 3.65 * cradle : slack ? 14.42 : mood === 'drink' && side === 'R' ? 12.9 : 14.6) - 4 * Math.abs(pitch));
+    const offer = side === 'R' ? brain.palm.weight : 0;
+    if (offer) {
+      goal.lerp(brain.palm.wrist, offer);
+      pitch += (palmPitch - pitch) * offer;
+      curl += (0.07 - curl) * offer;
+    }
     if (!this.started) {
       this.wrist.copy(goal);
       this.started = true;
@@ -187,7 +199,7 @@ export class Arm {
     const burst = mood === 'shake' && elapsed >= brain.anticipation && elapsed < brain.anticipation + 1.48;
     const stiffness = slack ? 2.35 : burst ? 8.5 : 4.25;
     force.subVectors(goal, this.wrist).multiplyScalar(stiffness ** 2)
-      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 60.4 : 15);
+      .addScaledVector(this.velocity, -1.86 * stiffness).clampLength(0, burst ? 60.4 : offer === 1 && elapsed > 8 ? 1.65 : 15);
     // Brake back to walking speed instead of snapping to a lower cap at burst end.
     const limit = burst ? 15 : Math.max(10.6, this.velocity.length() - 15 * dt);
     this.velocity.addScaledVector(force, dt).clampLength(0, limit);
@@ -199,7 +211,8 @@ export class Arm {
       pole.addScaledVector(forward, 2 * focus);
     }
     limb.solve(this.wrist, pole, basis, 3.8, dt);
-    limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3.4, 1, 1.22)));
+    limb.end.rotation.copy(basis).multiply(rotation.setFromAxisAngle(up, palmYaw * offer))
+      .multiply(rotation.setFromAxisAngle(right, this.pitch.update(pitch, dt, 3.4, 1, 1.22)));
     for (let index = 0; index < this.fingers.length; index++) {
       const flex = (1 - death) * smooth(1 - Math.abs((time + index * 0.38 + sign * 1.4) % 13 - 6) / 2);
       const bend = this.curls[index].update(curl + 0.23 * flex * (brace ? 0 : 1), dt, 4.6 - index * 0.42, 0.9, 5.5);

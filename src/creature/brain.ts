@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { CreatureMood, CreatureView, EventBus, PlayerView } from '../contracts';
 import { type Drive, type Gait, type Side } from './gait';
 import { clamp, smooth } from './ik';
+import { Offer } from './offer';
 import { inValley, LastWalk } from './shallows';
 import type { Senses } from './senses';
 
@@ -21,6 +22,7 @@ const legPattern = /thigh|shin|foot|toes/;
 
 export class Brain {
   readonly drive: Drive;
+  readonly palm = new Offer();
   readonly params = { speed: 6, turn: 0, single: false, shuffle: false };
   readonly attention = new Vector3();
   readonly destination = new Vector3();
@@ -236,6 +238,7 @@ export class Brain {
       if (!this.forced) this.decide();
     }
     const mood = view.mood;
+    this.palm.step(dt, this, player);
     this.death = mood === 'dead' ? 1 : smooth(this.dying / 25);
     this.windup = violent.has(mood) ? smooth(this.elapsed / 0.61) *
       (1 - smooth((this.elapsed - this.anticipation) / 0.85)) : 0;
@@ -279,14 +282,14 @@ export class Brain {
       } else this.steer(tower.x, tower.z, distance > 30 && this.elapsed < 12 ? 4 : 0);
     }
     this.target.copy(this.forced || mood === 'surrender' ? player.position : senses.memory);
-    if (!this.forced) {
+    if (!this.forced && mood !== 'surrender') {
       this.target.x += (1 - view.awareness) * 3 * Math.sin(this.trip);
       this.target.z += (1 - view.awareness) * 3 * Math.cos(this.trip);
     }
     forwardTarget.copy(origin).addScaledVector(gait.forward, 65);
     forwardTarget.y += 14;
-    if (mood === 'toll' || mood === 'watchMoon' || (mood === 'surrender' && this.elapsed % 18 > 9))
-      forwardTarget.set(190, 326, -925).add(origin);
+    if (mood === 'toll' || mood === 'watchMoon' || (mood === 'surrender' && this.palm.atBell > 1.5))
+      forwardTarget.set(70, 259, -998).add(origin);
     else if (mood === 'inspect') forwardTarget.setFromMatrixPosition(view.boneMatrix('hand' + this.side));
     else if (mood === 'curious' || mood === 'surrender' || mood === 'wary' || violent.has(mood))
       forwardTarget.copy(this.target).addScaledVector(player.up, 1.3);
