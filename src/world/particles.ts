@@ -14,30 +14,36 @@ const quad = () => {
 };
 const blending = { transparent: true, depthTest: false, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor };
 
-export type PuffKind = 'dust' | 'spray' | 'chip' | 'grass';
-const KIND: Record<PuffKind, number> = { dust: 0, spray: 1, chip: 2, grass: 3 };
-const CAPACITY = 1400;
+export type PuffKind = 'dust' | 'spray' | 'chip' | 'grass' | 'jet';
+const KIND: Record<PuffKind, number> = { dust: 0, spray: 1, chip: 2, grass: 3, jet: 4 };
+const CAPACITY = 2600;
 
 const PUFF_VERTEX = /* glsl */ `${HEADER}${COMMON}
-uniform mat4 projectionMatrix; uniform mat4 viewMatrix; in vec3 position; in vec4 aCentre; in vec4 aLook; // xyz, size / life 0..1, seed, kind, opacity
-out vec2 vQuad; out vec3 vWorld; flat out vec4 vLook; flat out vec3 vCentre; flat out float vSize;
+uniform mat4 projectionMatrix; uniform mat4 viewMatrix; in vec3 position; in vec4 aCentre; in vec4 aLook; in vec3 aMotion; // xyz, size / life 0..1, seed, kind, opacity
+out vec2 vQuad; out vec3 vWorld; flat out vec4 vLook; flat out vec3 vCentre; flat out float vSize; flat out float vLength;
 void main() { float spin = aLook.y * 6.28 + (aLook.y - 0.5) * aLook.x * (aLook.z > 1.5 ? 26.0 : 2.4); mat2 r = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)); vec2 q = r * position.xy; if (aLook.z > 1.5) q.x *= 0.45 + 0.55 * abs(sin(aLook.x * 31.0 + aLook.y * 9.0));
-  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vWorld = aCentre.xyz + (right * q.x + up * q.y) * aCentre.w; vQuad = position.xy; vLook = aLook; vCentre = aCentre.xyz; vSize = aCentre.w; gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0)); }`;
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vLength = aCentre.w; vec3 across = right * q.x + up * q.y;
+  // Thrown water lies along its own flight and is drawn out by its speed.
+  if (aLook.z > 3.5) { vec2 flight = vec2(dot(aMotion, right), dot(aMotion, up)); float speed = length(flight); flight = speed > 0.01 ? flight / speed : vec2(0.0, 1.0); vLength = aCentre.w * (1.1 + 0.16 * speed); across = (right * flight.y - up * flight.x) * position.x * 0.55 + (right * flight.x + up * flight.y) * position.y * (vLength / aCentre.w); }
+  vWorld = aCentre.xyz + across * aCentre.w; vQuad = position.xy; vLook = aLook; vCentre = aCentre.xyz; vSize = aCentre.w; gl_Position = projectionMatrix * (viewMatrix * vec4(vWorld, 1.0)); }`;
 
 const PUFF_FRAGMENT = /* glsl */ `${FULL_FRAGMENT}
-in vec2 vQuad; in vec3 vWorld; flat in vec4 vLook; flat in vec3 vCentre; flat in float vSize; out vec4 outColor; uniform sampler2D uDepth; uniform sampler2D uDetail;
+in vec2 vQuad; in vec3 vWorld; flat in vec4 vLook; flat in vec3 vCentre; flat in float vSize; flat in float vLength; out vec4 outColor; uniform sampler2D uDepth; uniform sampler2D uDetail;
 void main() {
   vec2 screen = gl_FragCoord.xy / uResolution; float depth = textureLod(uDepth, screen, 0.0).r; vec4 p = uInverseViewProjection * vec4(screen * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); float scene = distance(p.xyz / p.w, uCameraPosition), eye = distance(vWorld, uCameraPosition); int kind = int(vLook.z + 0.5);
-  float r = length(vQuad); float alpha; vec3 albedo; vec3 n; float softness = kind < 2 ? vSize * 0.55 : 0.02; float soft = saturate((scene - eye) / softness); if (soft <= 0.0) discard; float close = kind == 0 ? smoothstep(0.3 + vSize * 0.5, 2.5 + vSize * 2.6, eye) : kind == 1 ? smoothstep(0.4, 3.5, eye) : 1.0;
+  float r = length(vQuad); float alpha; vec3 albedo; vec3 n; float softness = kind < 2 ? vSize * 0.55 : kind == 4 ? vSize * 0.4 : 0.02; float soft = saturate((scene - eye) / softness); if (soft <= 0.0) discard; float close = kind == 0 ? smoothstep(0.3 + vSize * 0.5, 2.5 + vSize * 2.6, eye) : kind == 1 ? smoothstep(0.4 + vSize * 0.5, 3.5 + vSize * 2.0, eye) : kind == 4 ? smoothstep(vSize, 1.0 + vSize * 4.0, eye) : 1.0;
   if (kind < 2) { vec2 uv = vQuad * 0.16 + vec2(vLook.y * 7.1, vLook.y * 3.3) + vLook.x * 0.05; float noise = texture(uDetail, uv).a * 0.62 + texture(uDetail, uv * 2.7 + 0.3).b * 0.38; float body = 1.0 - smoothstep(0.15, 1.0, r + (0.5 - noise) * 0.9);
-    // Dust frays as it ages: its thin places open first, until only wisps are left.
-    if (kind == 0) { float billow = saturate((noise - 0.5) * 2.6 + 0.62 - 0.55 * r), torn = vLook.x * vLook.x * 0.6; body = smoothstep(torn, torn + 0.5, billow) * (1.0 - smoothstep(0.55, 1.0, r)); }
-    // Water that something heavy throws up is torn sheets and drops, not cloud: a lace of a fixed size in the world whose holes grow until only drops are left.
-    if (kind == 1 && vSize > 0.2) {
-      vec2 w = vQuad * vSize; float lace = texture(uDetail, w * 0.31 + vLook.y * 5.3).b * 0.55 + texture(uDetail, w.yx * 1.13 + vLook.y * 9.1).b * 0.45, cover = (1.0 - smoothstep(0.0, 1.0, r)) * (0.45 + 1.1 * noise) * (1.0 - 0.6 * vLook.x), gate = mix(0.72, 0.30, saturate(cover));
-      body = mix(body, max(smoothstep(gate, gate + 0.07, lace) * smoothstep(1.0, 0.7, r), 0.30 * body), smoothstep(0.2, 0.55, vSize));
-    }
-    alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, kind == 0 ? 0.8 : 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise) + (kind == 0 ? (noise - 0.5) * 2.4 * uSunDirection : vec3(0))); if (kind == 1) alpha = smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7; }
+    // Dust and spray fray as they age: their thin places open first, until only wisps are left.
+    { float billow = saturate((noise - 0.5) * 2.6 + 0.62 - 0.55 * r), torn = vLook.x * vLook.x * 0.6; body = mix(body, smoothstep(torn, torn + 0.5, billow) * (1.0 - smoothstep(0.55, 1.0, r)), kind == 0 ? 1.0 : smoothstep(0.15, 0.45, vSize)); }
+    alpha = body * smoothstep(0.0, 0.10, vLook.x) * pow(1.0 - vLook.x, kind == 0 ? 0.8 : 1.35) * vLook.w; albedo = kind == 0 ? vec3(0.40, 0.335, 0.235) : vec3(0.78, 0.82, 0.82); vec3 right = normalize(cross(vec3(0, 1, 0), uCameraPosition - vCentre)); vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(right * vQuad.x + vec3(0, 1, 0) * vQuad.y + facing * (0.6 + noise) + (kind == 0 ? (noise - 0.5) * 2.4 * uSunDirection : vec3(0))); if (kind == 1) alpha = mix(smoothstep(0.25, 0.9, alpha * 1.6 * (0.6 + noise)) * 0.7, alpha, smoothstep(0.15, 0.45, vSize)); }
+  else if (kind == 4) { // A jet: broad and torn where it left the lake, a few threads and drops at its tip. The threads run along the flight.
+    float along = vQuad.y * 0.5 + 0.5, spread = mix(0.95, 0.30, along * along), edge = abs(vQuad.x) / spread; vec2 w = vec2(vQuad.x * vSize * 0.55, vQuad.y * vLength), seed = vec2(vLook.y * 7.3, vLook.y * 3.9);
+    float threads = texture(uDetail, vec2(w.x * 0.62, w.y * 0.10) + seed).b * 0.55 + texture(uDetail, vec2(w.x * 1.7, w.y * 0.34) + seed.yx).b * 0.45, drops = texture(uDetail, w * vec2(2.3, 1.3) + seed).b;
+    float cover = (1.0 - smoothstep(0.25, 1.0, edge)) * smoothstep(0.0, 0.22, along) * smoothstep(1.0, 0.55, along), gate = mix(0.30, 0.66, vLook.x) + 0.30 * (1.0 - cover);
+    float water = smoothstep(gate, gate + 0.26, mix(threads, drops, 0.25 + 0.45 * vLook.x)), streak = (1.0 - smoothstep(0.2, 1.0, edge)) * smoothstep(0.0, 0.4, along) * smoothstep(1.0, 0.8, along);
+    float body = mix(streak, water * cover, smoothstep(0.12, 0.3, vSize)); alpha = body * smoothstep(0.0, 0.06, vLook.x) * smoothstep(1.0, 0.6, vLook.x) * vLook.w; albedo = vec3(0.70, 0.78, 0.80) * (0.55 + 0.55 * water);
+    vec3 facing = normalize(uCameraPosition - vWorld); n = normalize(normalize(cross(vec3(0, 1, 0), facing)) * vQuad.x * 1.4 + facing * 0.6 + vec3(0, 0.3, 0) + (threads - 0.5) * 2.0 * uSunDirection); }
+
   else { vec2 q = vQuad; if (kind == 3) { q.x *= 4.5; } float k = max(abs(q.x), abs(q.y)) + 0.25 * sin(vLook.y * 40.0 + atan(q.y, q.x) * 3.0); alpha = step(k, 0.8) * vLook.w * smoothstep(1.0, 0.85, vLook.x); albedo = kind == 2 ? vec3(0.42, 0.37, 0.29) : vec3(0.33, 0.29, 0.12); n = normalize(vec3(0.2, 0.8, 0.3)); }
   // Saturated ground throws a low veil of grey spray instead of dry ochre dust.
   if (kind == 0) {
@@ -56,6 +62,7 @@ export class Particles {
   private readonly position = new Float32Array(CAPACITY * 3);
   private readonly velocity = new Float32Array(CAPACITY * 3);
   private readonly shape = new Float32Array(CAPACITY * 4); // size, growth, age, lifetime
+  private readonly motion = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
   private readonly look = new Float32Array(CAPACITY * 3); // seed, kind, opacity
   private readonly order: number[] = [];
   private readonly depths = new Float32Array(CAPACITY);
@@ -65,6 +72,7 @@ export class Particles {
     const geometry = quad();
     geometry.setAttribute('aCentre', new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(DynamicDrawUsage));
     geometry.setAttribute('aLook', new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(DynamicDrawUsage));
+    geometry.setAttribute('aMotion', this.motion.setUsage(DynamicDrawUsage));
     this.mesh = new Mesh(geometry, new RawShaderMaterial({ glslVersion: GLSL3, name: 'puffs', vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, uniforms: { ...(globals as unknown as Record<string, IUniform>), ...frameUniforms }, ...blending }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 10;
   }
@@ -85,8 +93,14 @@ export class Particles {
       const ox = (x - centre.x), oz = (z - centre.z), length = Math.hypot(ox, oz) + 1e-3, speed = (5 + 9 * this.random()) * power;
       const y = Math.max(this.ground(x, z), wet ? 0 : -99) + 0.3;
       if (wet) {
-        this.emit('spray', x, y, z, (ox / length) * speed * 0.7, (6 + 9 * this.random()) * power, (oz / length) * speed * 0.7, 0.5 + this.random(), 2.2, 1.1 + this.random() * 0.9, 0.95);
-        if (i % 3 === 0) this.emit('spray', x, y, z, (ox / length) * speed * 0.5, 2, (oz / length) * speed * 0.5, 1.6, 2.6, 2.2, 0.3);
+        // Three waves of water: a wall that is pushed aside, tall jets out of its rim, and drops that outrun both. A thin mist hangs behind them.
+        const outX = ox / length, outZ = oz / length, jets = i % 2 === 0 ? 3 : 2;
+        for (let jet = 0; jet < jets; jet++) {
+          const tall = jet === 0, share = this.random(), rise = (tall ? 8 + 8 * share * share : 3.5 + 5 * share) * power, push = speed * (tall ? 0.38 : 0.75), sideways = (this.random() - 0.5) * 3.2;
+          this.emit('jet', x + (this.random() - 0.5) * 0.8, y, z + (this.random() - 0.5) * 0.8, outX * push - outZ * sideways, rise, outZ * push + outX * sideways, 0.42 + 0.5 * this.random(), tall ? 0.75 : 1.1, 0.9 + rise * 0.09 + this.random() * 0.3, 0.8);
+        }
+        for (let drop = 0; drop < 5; drop++) this.emit('jet', x, y, z, outX * speed * (0.4 + 0.9 * this.random()) + (this.random() - 0.5) * 4, (6 + 12 * this.random()) * power, outZ * speed * (0.4 + 0.9 * this.random()) + (this.random() - 0.5) * 4, 0.04 + 0.06 * this.random(), 0, 1.3 + this.random() * 0.9, 0.95);
+        if (i % 3 === 0) this.emit('spray', x, y + 0.6, z, outX * speed * 0.45, (1.5 + 3.5 * this.random()) * power, outZ * speed * 0.45, 1.0 + 0.8 * this.random(), 2.4, 1.8 + 1.2 * this.random(), 0.26);
       } else {
         const large = i % 3 === 0;
         this.emit('dust', x, y, z, (ox / length) * speed, (large ? 1.2 + 2.6 * this.random() : 0.4 + 1.8 * this.random()) * power, (oz / length) * speed, large ? 1.3 + 1.2 * this.random() : 0.5 + 0.7 * this.random(), large ? 2.0 + 1.2 * this.random() : 1.1 + 0.9 * this.random(), large ? 4 + 3 * this.random() : 2.4 + 2.2 * this.random(), large ? 0.62 : 0.85);
@@ -125,12 +139,14 @@ export class Particles {
     this.order.length = this.count; for (let i = 0; i < this.count; i++) this.order[i] = i;
     this.order.sort((a, b) => this.depths[b]! - this.depths[a]!);
     const centre = this.mesh.geometry.attributes.aCentre as InstancedBufferAttribute, look = this.mesh.geometry.attributes.aLook as InstancedBufferAttribute, c = centre.array as Float32Array, l = look.array as Float32Array;
+    const motion = this.motion.array as Float32Array;
     this.order.forEach((i, k) => {
+      motion[k * 3] = this.velocity[i * 3]!; motion[k * 3 + 1] = this.velocity[i * 3 + 1]!; motion[k * 3 + 2] = this.velocity[i * 3 + 2]!;
       c[k * 4] = this.position[i * 3]!; c[k * 4 + 1] = this.position[i * 3 + 1]!; c[k * 4 + 2] = this.position[i * 3 + 2]!; c[k * 4 + 3] = this.shape[i * 4]!;
       l[k * 4] = this.shape[i * 4 + 2]! / this.shape[i * 4 + 3]!; l[k * 4 + 1] = this.look[i * 3]!; l[k * 4 + 2] = this.look[i * 3 + 1]!; l[k * 4 + 3] = this.look[i * 3 + 2]!;
     });
     this.mesh.geometry.instanceCount = this.count; this.mesh.visible = this.count > 0;
-    for (const attribute of [centre, look]) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, this.count * 4); attribute.needsUpdate = true; }
+    for (const attribute of [centre, look, this.motion]) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, this.count * attribute.itemSize); attribute.needsUpdate = true; }
   }
 }
 
