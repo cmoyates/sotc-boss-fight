@@ -26,7 +26,7 @@ function placedGeometry(source: BufferGeometry, matrix: Matrix4): BufferGeometry
   return geometry;
 }
 
-/** All sculpted static scenery: instanced per part, detailed near, coarse far, with colliders. */
+/** All sculpted static scenery: instanced per part, detailed near, coarse far, with colliders. Trees only collide here. */
 export class Props {
   readonly object = new Object3D();
   readonly material: GameMaterial = createSculptMaterial({ name: 'ruins', instanced: true });
@@ -59,6 +59,12 @@ export class Props {
         mesh.frustumCulled = false; mesh.instanceMatrix.needsUpdate = true;
         return mesh;
       };
+      const collide = () => list.forEach((placement, i) => {
+        if (placement.collide === false) return;
+        const placed = placedGeometry(coarse ?? geometry, matrices[i]!);
+        this.colliders.set(placement, world.add(new Collider(placed, surfaceArrays(placed))));
+      });
+      if (asset.endsWith('trees.tmsh.gz')) { collide(); continue; } // only to be touched; foliage.ts draws them
       const mesh = make(geometry, material.color), low = coarse ? make(coarse, material.color) : null;
       trackMotion(mesh); this.object.add(mesh); mesh.renderOrder = 1;
       if (low) { trackMotion(low); this.object.add(low); low.renderOrder = 4; }
@@ -67,11 +73,7 @@ export class Props {
       const sphere = geometry.boundingSphere!;
       const centres = matrices.map((m) => sphere.center.clone().applyMatrix4(m)), radii = list.map((p) => sphere.radius * largestScale(p));
       this.batches.push({ mesh, coarse: low, near, far, matrices, centres, radii, reach: Math.max(45, sphere.radius * 9), placements: list });
-      list.forEach((placement, i) => {
-        if (placement.collide === false) return;
-        const placed = placedGeometry(coarse ?? geometry, matrices[i]!);
-        this.colliders.set(placement, world.add(new Collider(placed, surfaceArrays(placed))));
-      });
+      collide();
     }
   }
 
