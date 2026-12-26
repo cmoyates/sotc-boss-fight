@@ -5,6 +5,7 @@ import {
 import { COMMON, FULL_FRAGMENT, HEADER } from './glsl';
 import { globals } from './globals';
 import { Pass } from './fullscreen';
+import type { MirrorWindow } from './mirrorWindow';
 import { Shadows } from './shadows';
 import { Sky } from './sky';
 
@@ -213,7 +214,7 @@ export class Pipeline {
   /** Extra uniforms for passes that read the frame so far. */
   readonly frameUniforms = {
     uDepth: { value: null as unknown }, uColor: { value: null as unknown }, uNormalVelocity: { value: null as unknown },
-    uOpaque: { value: null as unknown }, uReflection: { value: null as unknown }, uReflectionMatrix: { value: new Matrix4() }, uPixelScale: { value: 1 },
+    uOpaque: { value: null as unknown }, uReflection: { value: null as unknown }, uReflectionMatrix: { value: new Matrix4() }, uReflectionWindow: { value: new Vector4(0, 0, 1, 1) }, uPixelScale: { value: 1 },
     /** Radians covered by one pixel in the middle of the picture. */
     uPixelAngle: { value: 0.001 },
   };
@@ -364,6 +365,10 @@ export class Pipeline {
   reflectionPlane = 0;
   /** Bounds of everything that mirrors. Without them the mirror image is always drawn. */
   reflectionBounds: Box3 | null = null;
+  /** The part of the picture in which water can show. Without it the whole mirror image is drawn. */
+  mirrorWindow: MirrorWindow | null = null;
+  /** What the mirror camera sees, while the mirror image is drawn. */
+  readonly mirrorFrustum = new Frustum(); readonly mirrorEye = new Vector3();
   private readonly viewFrustum = new Frustum();
   private reflectionSeen(camera: PerspectiveCamera): boolean {
     if (!this.reflectionBounds) return true;
@@ -383,14 +388,21 @@ export class Pipeline {
     const c = new Vector4(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant), e = mirror.projectionMatrix.elements;
     const q = new Vector4((Math.sign(c.x) + e[8]!) / e[0]!, (Math.sign(c.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!);
     c.multiplyScalar(2 / c.dot(q)); e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w;
-    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
     const eye = globals.uCameraPosition.value.clone(), viewProjection = globals.uViewProjection.value.clone();
     globals.uCameraPosition.value.setFromMatrixPosition(mirror.matrixWorld);
     const mirrorMatrix = new Matrix4().multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+    const target = this.reflection, shown = this.frameUniforms.uReflectionWindow.value.set(0, 0, 1, 1);
+    if (this.mirrorWindow && !this.mirrorWindow.fit(mirrorMatrix, eye, plane, shown)) { globals.uCameraPosition.value.copy(eye); return; }
+    const left = Math.floor(shown.x * target.width), low = Math.floor(shown.y * target.height), wide = Math.ceil(shown.z * target.width) - left, high = Math.ceil(shown.w * target.height) - low;
+    target.viewport.set(left, low, wide, high); target.scissor.copy(target.viewport); target.scissorTest = true;
+    // The camera looks through the same window, so that what lies outside of it is left out before it is drawn.
+    const crop = new Matrix4().makeScale(target.width / wide, target.height / high, 1).setPosition((target.width - 2 * left) / wide - 1, (target.height - 2 * low) / high - 1, 0);
+    mirror.projectionMatrix.premultiply(crop); mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
     this.frameUniforms.uReflectionMatrix.value.copy(mirrorMatrix);
     // The sky pass needs an ordinary projection, so its inverse uses the camera's.
-    globals.uInverseViewProjection.value.multiplyMatrices(camera.projectionMatrix, mirror.matrixWorldInverse).invert();
-    globals.uViewProjection.value.copy(mirrorMatrix);
+    globals.uInverseViewProjection.value.multiplyMatrices(camera.projectionMatrix, mirror.matrixWorldInverse).premultiply(crop).invert();
+    globals.uViewProjection.value.copy(mirrorMatrix); this.mirrorEye.copy(globals.uCameraPosition.value);
+    this.mirrorFrustum.setFromProjectionMatrix(crop.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse), mirror.coordinateSystem);
     this.beforeReflection?.();
     this.renderer.setRenderTarget(this.reflection); this.renderer.clear(true, true, false);
     globals.uMirror.value = 1; this.sky.uniforms.uSkyMirror.value = 1; this.sky.drawPass.material.depthTest = false;

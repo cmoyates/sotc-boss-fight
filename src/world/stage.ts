@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { Frustum, Matrix4, type Mesh, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { windState } from '../core/wind';
 import type { TerrainSource } from '../physics/world';
 import { World } from '../physics/world';
@@ -6,8 +6,9 @@ import { createDetailTexture } from '../render/detail';
 import { globals } from '../render/globals';
 import { rememberMotion, uPreviousWindTime } from '../render/materials';
 import { Scans } from '../render/scans';
+import { MirrorWindow } from '../render/mirrorWindow';
 import { Pipeline } from '../render/pipeline';
-import { Disturbance } from './disturbance';
+import { Disturbance, LAKE_AREA } from './disturbance';
 import { Foliage, type PlantPlacement } from './foliage';
 import { Grass } from './grass';
 import { atlasUniforms, loadAtlas } from './plantAssets';
@@ -16,9 +17,10 @@ import { Props, type PropPlacement } from './props';
 import { TerrainView, type TerrainFields } from './terrain';
 import { loadPlaces, Undergrowth } from './undergrowth';
 import { createWater, LAKE_BOUNDS } from './water';
-import type { Mesh } from 'three';
 
 export interface StageData { fields: TerrainFields; source: TerrainSource; placements: PropPlacement[] }
+
+const UNMIRRORED = new Set(['hares', 'moss', 'rope', 'insects']);
 
 /** The visible valley: everything except the two characters. */
 export class Stage {
@@ -56,9 +58,16 @@ export class Stage {
     this.onDetail.push((mirrored) => this.foliage.showMirrored(mirrored));
     this.disturbance = new Disturbance(renderer, this.terrain.uniforms);
     this.pipeline.waterScene.add(createWater(this.pipeline.frameUniforms, this.disturbance.uRipple));
-    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = false; this.props.showMirrored(true); for (const show of this.onDetail) show(true); };
-    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = true; this.props.showMirrored(false); for (const show of this.onDetail) show(false); };
-    this.pipeline.reflectionBounds = LAKE_BOUNDS;
+    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = false; this.showSmall(false); this.props.showMirrored(true, this.pipeline.mirrorEye, this.pipeline.mirrorFrustum); for (const show of this.onDetail) show(true); };
+    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = this.undergrowth.object.visible = true; this.showSmall(true); this.props.showMirrored(false, this.pipeline.mirrorEye, this.pipeline.mirrorFrustum); for (const show of this.onDetail) show(false); };
+    this.pipeline.reflectionBounds = LAKE_BOUNDS; this.pipeline.mirrorWindow = new MirrorWindow((x, z) => data.source.water(x, z) === 0, LAKE_AREA);
+  }
+
+  /** Things that nobody would find in the ripples are left out of the mirror image. */
+  private readonly small: Object3D[] = []; private smallAge = 0;
+  private showSmall(on: boolean): void {
+    if (!on && this.smallAge-- <= 0) { this.smallAge = 240; this.small.length = 0; this.pipeline.scene.traverse((object) => { const name = ((object as Mesh).material as { name?: string } | undefined)?.name; if (name && UNMIRRORED.has(name)) this.small.push(object); }); }
+    for (const object of this.small) if (on) object.layers.enable(0); else object.layers.disable(0);
   }
 
   async load(): Promise<void> {

@@ -128,9 +128,19 @@ export class Props {
     batch.far.count = far; batch.far.visible = far > 0; batch.far.instanceMatrix.needsUpdate = true;
   }
 
-  /** Puts the light version of everything in place of the full one while the lake's mirror image is drawn. */
-  showMirrored(on: boolean): void {
+  /** Puts the light version of everything in place of the full one while the lake's mirror image is drawn, and only what `seen` by its camera. */
+  showMirrored(on: boolean, eye: Vector3, seen: { intersectsSphere(s: Sphere): boolean }): void {
     for (const batch of this.batches) {
+      if (on) {
+        let count = 0;
+        for (let i = 0; i < batch.matrices.length; i++) {
+          this.sphere.center.copy(batch.centres[i]!); this.sphere.radius = batch.radii[i]!;
+          // Too small to be found in the ripples.
+          if (this.sphere.radius < 0.018 * (this.sphere.center.distanceTo(eye) - this.sphere.radius) || this.hidden.has(batch.placements[i]!) || !seen.intersectsSphere(this.sphere)) continue;
+          batch.mirrored.setMatrixAt(count++, batch.matrices[i]!);
+        }
+        batch.mirrored.count = count; batch.mirrored.instanceMatrix.needsUpdate = true;
+      }
       batch.mirrored.visible = on && batch.mirrored.count > 0; batch.mesh.visible = !on && batch.mesh.count > 0; if (batch.coarse) batch.coarse.visible = !on && batch.coarse.count > 0;
     }
   }
@@ -140,20 +150,17 @@ export class Props {
   update(camera: PerspectiveCamera, frustum: { intersectsSphere(s: Sphere): boolean }): void {
     const eye = this.sphere.center.setFromMatrixPosition(camera.matrixWorld).clone();
     for (const batch of this.batches) {
-      let detailed = 0, coarse = 0, near = 0, mirrored = 0;
+      let detailed = 0, coarse = 0, near = 0;
       for (let i = 0; i < batch.matrices.length; i++) {
         if (this.hidden.has(batch.placements[i]!)) continue;
         const distance = Math.max(0, batch.centres[i]!.distanceTo(eye) - batch.radii[i]!);
         if (distance < 75) batch.near.setMatrixAt(near++, batch.matrices[i]!);
         this.sphere.center.copy(batch.centres[i]!); this.sphere.radius = batch.radii[i]!;
-        // What the lake mirrors is what a camera under it would see, unless it is too small to be found in the ripples.
-        this.sphere.center.y *= -1; if (batch.radii[i]! > distance * 0.012 && frustum.intersectsSphere(this.sphere)) batch.mirrored.setMatrixAt(mirrored++, batch.matrices[i]!); this.sphere.center.y *= -1;
         if (!frustum.intersectsSphere(this.sphere)) continue;
         if (distance < batch.reach || !batch.coarse) batch.mesh.setMatrixAt(detailed++, batch.matrices[i]!); else batch.coarse.setMatrixAt(coarse++, batch.matrices[i]!);
       }
       batch.mesh.count = detailed; batch.mesh.visible = detailed > 0; batch.mesh.instanceMatrix.needsUpdate = true;
       if (batch.coarse) { batch.coarse.count = coarse; batch.coarse.visible = coarse > 0; batch.coarse.instanceMatrix.needsUpdate = true; }
-      batch.mirrored.count = mirrored; batch.mirrored.instanceMatrix.needsUpdate = true;
       batch.near.count = near; batch.near.visible = near > 0; batch.near.instanceMatrix.needsUpdate = true;
     }
   }

@@ -176,8 +176,8 @@ export class TerrainView {
   readonly shadowObject = new Object3D();
   readonly material: GameMaterial;
   readonly meshes: Mesh[] = [];
-  /** Middle and radius of each quarter ring, relative to the camera. */
-  private readonly quarters: { x: number; z: number; radius: number }[] = [];
+  /** Heading of the middle of each quarter ring, and how far past its straight edges it can reach because the rings move in steps of two cells. */
+  private readonly quarters: { x: number; z: number; slack: number }[] = [];
   readonly uniforms;
 
   constructor(renderer: WebGLRenderer, fields: TerrainFields) {
@@ -200,7 +200,7 @@ export class TerrainView {
       const cell = 0.5 * 2 ** level, half = RING_HALF[level]!, geometry = ringGeometry(level, cell, half, level > 0 ? RING_HALF[level - 1]! / 2 - 2 : 0, sideX, sideZ);
       const mesh = new Mesh(geometry, this.material.color);
       mesh.frustumCulled = false; mesh.renderOrder = 5 + level; trackMotion(mesh);
-      this.meshes.push(mesh); this.object.add(mesh); this.quarters.push({ x: sideX * half * cell * 0.5, z: sideZ * half * cell * 0.5, radius: half * cell * 0.75 + cell * 4 });
+      this.meshes.push(mesh); this.object.add(mesh); this.quarters.push({ x: sideX * Math.SQRT1_2, z: sideZ * Math.SQRT1_2, slack: level > 0 ? Math.asin(4 / (RING_HALF[level - 1]! / 2 - 2)) : Math.PI });
       // The fifth ring starts beyond the reach of the two near cascades, which are drawn every frame.
       if (level < 5) { const shadow = new Mesh(geometry, this.material.shadow); shadow.frustumCulled = false; if (level === 4) shadow.layers.set(FAR_LAYER); this.shadowObject.add(shadow); }
     }
@@ -210,9 +210,7 @@ export class TerrainView {
     const e = camera.matrixWorld.elements; this.uniforms.uClipCentre.value = [e[12]!, e[14]!];
     const level = Math.hypot(e[8]!, e[10]!), up = Math.tan((camera.fov * Math.PI) / 360), ahead = level - up * Math.abs(e[9]!), everything = ahead < 0.15;
     const forwardX = -e[8]! / Math.max(level, 1e-6), forwardZ = -e[10]! / Math.max(level, 1e-6), spread = Math.atan((up * camera.aspect) / Math.max(ahead, 0.15));
-    this.quarters.forEach(({ x, z, radius }, i) => {
-      const distance = Math.hypot(x, z), angle = Math.acos(Math.max(-1, Math.min(1, (x * forwardX + z * forwardZ) / distance)));
-      this.meshes[i]!.visible = everything || distance <= radius || angle < spread + Math.asin(radius / distance);
-    });
+    // Seen from the middle of the rings a quarter is a wedge of ninety degrees.
+    this.quarters.forEach(({ x, z, slack }, i) => { this.meshes[i]!.visible = everything || Math.acos(Math.max(-1, Math.min(1, x * forwardX + z * forwardZ))) < spread + Math.PI / 4 + slack; });
   }
 }

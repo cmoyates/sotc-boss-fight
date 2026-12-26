@@ -15,7 +15,7 @@ void main() { vec3 p = vec3(position.x + LAKE.x, 0.0, position.y + LAKE.y); p.y 
 
 const FRAGMENT = /* glsl */ `${FULL_FRAGMENT}${WIND}${RIPPLE_SAMPLE}${RAIN_RINGS}
 in vec3 vWorld; in vec4 vCurrent; in vec4 vPrevious; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outNormalVelocity;
-uniform sampler2D uOpaque; uniform sampler2D uReflection; uniform mat4 uReflectionMatrix; uniform sampler2D uDetail;
+uniform sampler2D uOpaque; uniform sampler2D uReflection; uniform mat4 uReflectionMatrix; uniform vec4 uReflectionWindow; uniform sampler2D uDetail;
 vec2 waveSlope(vec2 xz, float g) {
   // Capillary ripples ride the wind; calm patches stay mirror-flat.
   vec2 a = texture(uDetail, xz * 0.083 - WIND_DIR * (uRainMotion.x / 9.5) * 0.055).rg - 0.5, b = texture(uDetail, xz.yx * 0.171 - WIND_DIR.yx * (uRainMotion.x / 9.5) * 0.083 + 0.37).rg - 0.5, c = texture(uDetail, xz * 0.61 - WIND_DIR * (uRainMotion.x / 9.5) * 0.21).rg - 0.5;
@@ -35,7 +35,7 @@ void main() {
   // Light goes down steeply and comes up along the bent ray, however flat the view is.
   float steep = sqrt(1.0 - (1.0 - view.y * view.y) / 1.77), path = depth / steep + depth; vec3 absorb = exp(-path * vec3(1.00, 0.62, 0.62)); float shadow = sunShadow(vWorld, vec3(0, 1, 0), ditherNoise(gl_FragCoord.xy)) * cloudShadow(vWorld);
   vec3 scatter = vec3(0.048, 0.057, 0.052) * (uSunColor * 0.16 * shadow + ambientLight(vec3(0, 1, 0)) * 0.9); vec3 body = mix(under.rgb, vec3(luminance(under.rgb)), 0.28 * smoothstep(0.1, 1.1, depth)) * absorb * 0.89 + scatter * (1.0 - absorb);
-  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5, bank = ruv - vec2(0.0, 11.0 / uResolution.y); ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, 0.002, 0.998);
+  vec4 mirrored = uReflectionMatrix * vec4(vWorld.x, 0.0, vWorld.z, 1.0); vec2 ruv = mirrored.xy / mirrored.w * 0.5 + 0.5, bank = ruv - vec2(0.0, 11.0 / uResolution.y); ruv += vec2(-slope.x, -slope.y) * vec2(0.42, 0.75) * mix(0.55, 0.22, saturate(eye / 90.0)); ruv = clamp(ruv, uReflectionWindow.xy + 0.002, uReflectionWindow.zw - 0.002);
   // The farther the mirrored thing stands behind the water, the more its image runs.
   float behindWater = textureLod(uReflection, ruv, 2.0).a * 400.0, blur = clamp(log2(1.0 + behindWater * (0.012 + 0.03 * g)), 0.0, 2.6); vec4 seen = textureLod(uReflection, ruv, blur);
   // The last metres before a distant shore mirror the wet beach edge-on, as one glaring row of pixels. There the bank above it is shown instead.
