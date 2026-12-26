@@ -9,6 +9,7 @@ import { Pipeline } from '../render/pipeline';
 import { Disturbance } from './disturbance';
 import { Foliage } from './foliage';
 import { Grass } from './grass';
+import { Pebbles } from './pebbles';
 import { Props, type PropPlacement } from './props';
 import { TerrainView, type TerrainFields } from './terrain';
 import { createWater } from './water';
@@ -22,6 +23,7 @@ export class Stage {
   readonly physics = new World();
   readonly terrain: TerrainView;
   readonly grass: Grass;
+  readonly pebbles: Pebbles;
   readonly disturbance: Disturbance;
   readonly props = new Props();
   private readonly frustum = new Frustum();
@@ -31,15 +33,16 @@ export class Stage {
     this.pipeline = new Pipeline(renderer);
     createDetailTexture(renderer);
     this.physics.terrain = data.source;
-    this.terrain = new TerrainView(data.fields);
+    this.terrain = new TerrainView(renderer, data.fields);
     this.pipeline.scene.add(this.terrain.object);
     this.pipeline.shadows.scene.add(this.terrain.shadowObject);
     this.grass = new Grass((x, z) => data.source.height(x, z), data.fields.splat, data.fields.coreSize, this.terrain.uniforms);
-    this.pipeline.scene.add(this.grass.object, this.props.object);
+    this.pebbles = new Pebbles((x, z) => data.source.height(x, z), this.terrain.uniforms);
+    this.pipeline.scene.add(this.grass.object, this.pebbles.mesh, this.props.object);
     this.disturbance = new Disturbance(renderer, this.terrain.uniforms);
     this.pipeline.waterScene.add(createWater(this.pipeline.frameUniforms, this.disturbance.uRipple));
-    this.pipeline.beforeReflection = () => { this.grass.object.visible = false; };
-    this.pipeline.afterReflection = () => { this.grass.object.visible = true; };
+    this.pipeline.beforeReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = false; };
+    this.pipeline.afterReflection = () => { this.grass.object.visible = this.pebbles.mesh.visible = true; };
   }
 
   async load(): Promise<void> {
@@ -55,8 +58,9 @@ export class Stage {
     globals.uGust.value.set(windState.gustX, windState.gustZ, windState.gustRadius, windState.gustAmplitude);
     const x = camera.matrixWorld.elements[12]!, z = camera.matrixWorld.elements[14]!;
     this.disturbance.update(dt, x, z);
-    this.terrain.update(x, z);
+    this.terrain.update(camera);
     this.grass.update(camera);
+    this.pebbles.update(camera);
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.props.update(camera, this.frustum);
     this.pipeline.render(camera, dt);

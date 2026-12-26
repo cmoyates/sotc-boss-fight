@@ -1,9 +1,12 @@
 import {
-  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, Object3D, RedFormat, RGBAFormat, RGFormat, Sphere, UnsignedByteType, Vector3, type Texture,
+  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, FloatType, LinearFilter, LinearMipmapLinearFilter,
+  Mesh, Object3D, RedFormat, RGBAFormat, Sphere, UnsignedByteType, Vector3, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { createMaterial, trackMotion, type GameMaterial } from '../render/materials';
 import { globals } from '../render/globals';
+import { FAR_LAYER } from '../render/shadows';
+import { createGroundDetail } from '../render/groundDetail';
+import { carveFarRelief, FAR_RELIEF_SIZE, slopeMap } from './terrainRelief';
 
 export interface TerrainFields {
   /** Square grids, rows north to south. */
@@ -18,7 +21,8 @@ uniform sampler2D uHeightCore; uniform sampler2D uHeightFar; uniform sampler2D u
 vec2 terrainUv(vec2 xz, float extent, float texels) { return (xz / (2.0 * extent) + 0.5) * ((texels - 1.0) / texels) + 0.5 / texels; }
 bool insideCore(vec2 xz) { return max(abs(xz.x), abs(xz.y)) < uTerrainSize.x - 0.5; }
 float terrainHeight(vec2 xz) { return insideCore(xz) ? textureLod(uHeightCore, terrainUv(xz, uTerrainSize.x, uTerrainSize.y), 0.0).r : textureLod(uHeightFar, terrainUv(xz, uTerrainSize.z, uTerrainSize.w), 0.0).r; }
-vec3 terrainNormalLod(vec2 xz, float lod) { vec2 g = insideCore(xz) ? textureLod(uNormalCore, terrainUv(xz, uTerrainSize.x, uTerrainSize.y), lod).rg : textureLod(uNormalFar, terrainUv(xz, uTerrainSize.z, uTerrainSize.w), 0.0).rg; return normalize(vec3(-g.x, 1.0, -g.y)); }
+/** Slope in rg, hollowness near and wide in ba. The far map is 12 times coarser than the core. */
+vec4 terrainLie(vec2 xz, float lod) { return insideCore(xz) ? textureLod(uNormalCore, terrainUv(xz, uTerrainSize.x, uTerrainSize.y), lod) : textureLod(uNormalFar, terrainUv(xz, uTerrainSize.z, uTerrainSize.w), max(0.0, lod - 3.0)); }
 vec4 terrainSplat(vec2 xz) { return insideCore(xz) ? texture(uSplat, terrainUv(xz, uTerrainSize.x, uTerrainSize.y)) : vec4(0.3, 0.0, 0.0, 0.0); }
 /** Colour of the meadow as a mass. Blades and distant ground must agree. */
 vec3 meadowColor(vec2 xz, float height) {
@@ -30,81 +34,110 @@ vec3 meadowColor(vec2 xz, float height) {
 `;
 
 const SURFACE = /* glsl */ `
+uniform sampler2D uCliff; uniform sampler2D uSoil; uniform sampler2D uSoilParts;
+struct Beds { vec3 tilt; float height; float open; float share; };
+/** Adds one size of bedded limestone, projected level onto the two upright planes so that beds run on round every corner. */
+void addBeds(inout Beds beds, vec3 p, vec3 px, vec3 py, vec2 w, float tile, float strength, float share) {
+  if (share < 0.01) return; vec3 q = p / tile; float slide = floor(q.y) * 0.37; vec4 a = vec4(0.5), b = vec4(0.5);
+  if (w.x > 0.03) a = textureGrad(uCliff, vec2(q.z + slide, q.y), px.zy / tile, py.zy / tile); if (w.y > 0.03) b = textureGrad(uCliff, vec2(q.x - slide + 0.5, q.y), px.xy / tile, py.xy / tile);
+  vec2 ga = a.rg * 2.0 - 1.0, gb = b.rg * 2.0 - 1.0; ga /= sqrt(max(1.0 - dot(ga, ga), 0.12)); gb /= sqrt(max(1.0 - dot(gb, gb), 0.12));
+  beds.tilt += (vec3(0.0, ga.y, ga.x) * w.x + vec3(gb.x, gb.y, 0.0) * w.y) * strength * share; beds.height += dot(vec2(a.b, b.b), w) * share; beds.open += dot(vec2(a.a, b.a), w) * share; beds.share += share;
+}
 void surface(inout Surface s, vec3 world, vec3 view) {
-  vec2 xz = world.xz; float distanceToEye = distance(uCameraPosition, world); bool core = insideCore(xz);
-  vec3 n = terrainNormalLod(xz, clamp(log2(distanceToEye / 140.0), 0.0, 5.0)); vec4 splat = terrainSplat(xz); float slope = 1.0 - n.y;
-  vec3 w = triplanarWeights(n); vec2 a, b; float near = saturate(1.0 - distanceToEye / 45.0), mid = saturate(1.0 - distanceToEye / 420.0);
-  vec4 broad = texture(uDetail, xz * 0.0061), medium = texture(uDetail, xz * 0.043), fine = texture(uDetail, xz * 0.37);
-  // Rock with tilted strata. Seen from kilometres away the beds are folded and thicker, so no pattern repeats up a mountain.
-  float remote = smoothstep(260.0, 1500.0, distanceToEye); vec4 folded = texture(uDetail, xz * 0.00071 + 0.37);
-  vec3 rp = world + vec3(0.0, dot(world.xz, vec2(0.10, -0.06)), 0.0); rp.y += remote * ((folded.a - 0.5) * 210.0 + (broad.a - 0.5) * 46.0); vec3 rn = triplanarNormal(rp * vec3(0.05, 0.13, 0.05), n, w, 1.05 * (1.0 - 0.75 * remote), a); rn = triplanarNormal(rp * vec3(0.31, 0.62, 0.31), rn, w, 0.8 * max(mid, 0.25), b);
-  float strata = texture(uDetail, vec2(rp.y * 0.031, 0.27 + 0.002 * rp.x)).a; vec3 rock = mix(vec3(0.235, 0.222, 0.205), vec3(0.405, 0.352, 0.275), mix(smoothstep(0.32, 0.68, strata), 0.25 + 0.5 * smoothstep(0.3, 0.7, texture(uDetail, vec2(rp.y * 0.0047, 0.61 + 0.0003 * rp.x)).a), remote)); rock *= 0.62 + 0.75 * b.x; rock = mix(rock, vec3(0.33, 0.335, 0.27), smoothstep(0.6, 0.75, b.y + 0.2 * n.y) * 0.45);
-  float rockAmount = core ? splat.g : smoothstep(0.24, 0.40, slope + (broad.a - 0.5) * 0.22 + (medium.b - 0.5) * 0.10); rockAmount = smoothstep(0.30, 0.62, rockAmount + (a.x - 0.5) * 0.45);
+  vec2 xz = world.xz; float distanceToEye = distance(uCameraPosition, world); bool core = insideCore(xz); vec3 px = dFdx(world), py = dFdy(world);
+  vec4 lie = terrainLie(xz, clamp(log2(distanceToEye / 140.0), 0.0, 5.0)); vec3 n = normalize(vec3(-lie.x, 1.0, -lie.y)); vec4 splat = terrainSplat(xz); float grade = length(lie.xy), hollow = lie.b + 1.3 * lie.a;
+  float near = saturate(1.0 - distanceToEye / 45.0); vec4 broad = texture(uDetail, xz * 0.0061), medium = texture(uDetail, xz * 0.043), fine = texture(uDetail, xz * 0.37), folded = texture(uDetail, xz * 0.00071 + 0.37);
+  float remote = smoothstep(260.0, 1500.0, distanceToEye);
+
+  // Where the soil has gone: steep ground, ribs and spurs lose it, hollows and gullies keep it.
+  float bare = core ? splat.g * 0.9 + 0.35 * smoothstep(0.5, 1.0, grade) * splat.g : smoothstep(0.30, 1.05, grade - hollow * 1.9 + (medium.a - 0.5) * 0.35); bool rocky = bare > 0.02;
+
+  // Limestone. Beds of five sizes, each shown at the distances where its blocks can be made out.
+  vec3 rp = world; rp.y += dot(xz, vec2(0.10, -0.06)) + (broad.a - 0.5) * 9.0 + remote * (folded.a - 0.5) * 150.0; vec2 upright = pow(abs(n.xz) + 1e-3, vec2(6.0)); upright /= upright.x + upright.y;
+  Beds beds = Beds(vec3(0.0), 0.0, 0.0, 0.0); float bedHeight = 0.5, open = 0.6, steep = smoothstep(0.35, 0.95, grade); vec3 rn = n, rock = vec3(0.3); vec4 grain = vec4(0.5);
+  if (rocky) {
+  addBeds(beds, rp, px, py, upright, 410.0, 0.65, smoothstep(300.0, 900.0, distanceToEye) * 1.2); addBeds(beds, rp, px, py, upright, 103.0, 0.75, (1.0 - 0.45 * smoothstep(1200.0, 3500.0, distanceToEye)) * (0.40 + 0.60 * smoothstep(12.0, 70.0, distanceToEye)));
+  float broken = 0.45 + 0.75 * smoothstep(0.36, 0.62, broad.b * 0.6 + medium.a * 0.4); // some faces are shattered, others stand massive
+  addBeds(beds, rp + 3.1, px, py, upright, 27.0, 0.85 * broken, 1.0 - smoothstep(420.0, 1000.0, distanceToEye)); addBeds(beds, rp + 1.7, px, py, upright, 6.3, 0.80 * broken, 1.0 - smoothstep(50.0, 130.0, distanceToEye)); addBeds(beds, rp + 0.9, px, py, upright, 1.45, 0.45, 0.7 * broken * (1.0 - smoothstep(9.0, 26.0, distanceToEye)));
+  bedHeight = beds.height / beds.share; open = beds.open / beds.share; rn = n + beds.tilt * mix(0.35, 1.0, steep);
+  vec2 skin = fine.rg * 2.0 - 1.0; if (near > 0.0) grain = textureGrad(uDetail, (upright.x > 0.5 ? rp.zy : rp.xy) * 0.9, (upright.x > 0.5 ? px.zy : px.xy) * 0.9, (upright.x > 0.5 ? py.zy : py.xy) * 0.9); rn += vec3(skin.x, 0.0, skin.y) * (1.0 - steep) * 0.6 + (upright.x > 0.5 ? vec3(0.0, grain.g - 0.5, grain.r - 0.5) : vec3(grain.r - 0.5, grain.g - 0.5, 0.0)) * near * steep * 1.1; rn = normalize(rn);
+  float bedTone = textureGrad(uDetail, vec2(rp.y * 0.013, 0.27 + 0.0011 * (rp.x + rp.z)), vec2(px.y * 0.013, 0.0), vec2(py.y * 0.013, 0.0)).a; rock = mix(vec3(0.275, 0.262, 0.240), vec3(0.420, 0.368, 0.290), smoothstep(0.25, 0.72, bedTone * 0.55 + broad.a * 0.45)); rock *= 0.62 + 0.72 * bedHeight;
+  // Rain draws dark curtains down the faces; what it cannot reach stays pale and warm.
+  float strike = upright.x > 0.5 ? xz.y : xz.x; vec2 across = upright.x > 0.5 ? vec2(px.z, py.z) : vec2(px.x, py.x); float curtain = textureGrad(uDetail, vec2(strike * 0.034 + 0.2 * bedTone, rp.y * 0.0042), vec2(across.x * 0.034, px.y * 0.0042), vec2(across.y * 0.034, py.y * 0.0042)).a * 0.6 + textureGrad(uDetail, vec2(strike * 0.17, rp.y * 0.011 + 0.4), vec2(across.x * 0.17, px.y * 0.011), vec2(across.y * 0.17, py.y * 0.011)).a * 0.4; rock = mix(rock, rock * vec3(0.50, 0.49, 0.48), smoothstep(0.46, 0.66, curtain) * steep * 0.75);
+  rock = mix(rock, vec3(0.36, 0.265, 0.155), smoothstep(0.58, 0.74, 1.0 - curtain) * steep * 0.30); rock *= mix(mix(0.36, 0.62, remote), 1.0, smoothstep(0.18, 0.55, open)); rock = mix(rock, vec3(0.52, 0.475, 0.39), smoothstep(0.66, 0.88, open) * 0.45); rock *= 0.72 + 0.56 * mix(fine.b, grain.b, steep);
+  }
+
+  // The stone breaks through at its high spots first.
+  float ragged = bare + (bedHeight - 0.5) * 0.42 + (medium.b - 0.5) * 0.38 + (fine.b - 0.5) * 0.18 * near; float presence = smoothstep(0.02, 0.10, bare), rockAmount = smoothstep(0.42, 0.60, ragged) * presence, screeAmount = smoothstep(0.10, 0.42, ragged) * (1.0 - rockAmount) * presence;
+  // Ledges catch dust, and grass takes hold in it.
+  float high = smoothstep(430.0, 820.0, world.y + 260.0 * (broad.b - 0.5)); float ledge = smoothstep(0.66, 0.86, rn.y) * smoothstep(0.38, 0.62, medium.a + 0.6 * hollow) * steep * (1.0 - high);
+
   // Ground under grass: what the meadow looks like when single blades are too small to see.
-  float cover = core ? splat.r : 0.55 * (1.0 - smoothstep(500.0, 900.0, world.y)); vec3 meadow = meadowColor(xz, cover); vec3 soil = mix(vec3(0.105, 0.078, 0.050), vec3(0.205, 0.160, 0.100), medium.a) * (0.65 + 0.7 * fine.b);
-  float grassFar = smoothstep(18.0, 95.0, distanceToEye); float coverMask = smoothstep(0.03, 0.22, cover + (medium.b - 0.5) * 0.10);
-  // Wind sheen travels across distant grass exactly as it bends the near blades.
-  float gust = windAt(xz); float sheen = (gust - 0.45) * cover; vec3 grassMass = meadow * (0.72 + 0.32 * sheen + 0.12 * (fine.b - 0.5)) * mix(0.50, 0.94, grassFar);
-  vec3 ground = mix(soil, grassMass, coverMask * mix(0.62, 1.0, grassFar));
+  float moisture = saturate(0.5 + 2.2 * hollow); float cover = core ? splat.r : saturate(0.62 + 1.1 * hollow - 0.30 * grade) * (1.0 - high); vec3 meadow = vec3(0.0); if (rockAmount < 1.0 || ledge > 0.0) meadow = meadowColor(xz, cover); if (!core || remote > 0.0) meadow = mix(meadow, meadow * mix(vec3(1.12, 1.03, 0.92), vec3(0.62, 0.78, 0.60), moisture), core ? remote : 0.85);
+  float grassFar = smoothstep(18.0, 95.0, distanceToEye), coverMask = smoothstep(0.03, 0.22, cover + (medium.b - 0.5) * 0.10 + (fine.b - 0.5) * 0.10 * near); float gust = windAt(xz), sheen = (gust - 0.45) * cover; // travels across distant grass exactly as it bends the near blades
+  vec3 grassMass = meadow * (0.72 + 0.32 * sheen + 0.12 * (fine.b - 0.5)) * mix(0.50, 0.94, grassFar);
+
+  // Bare earth: dust over darker soil, cracked where water stood, trodden smooth along the ways people took.
+  float trodden = smoothstep(0.46, 0.66, folded.b * 0.2 + broad.b * 0.4 + medium.a * 0.4 + 0.25 * smoothstep(0.02, 0.3, splat.b)); vec3 soil = mix(vec3(0.178, 0.142, 0.099), vec3(0.300, 0.252, 0.182), smoothstep(0.25, 0.75, medium.a * 0.6 + broad.a * 0.4 + 0.25 * trodden - 0.1)); vec3 soilTilt = vec3(0.0); float soilOpen = 1.0;
+  float soilShare = (1.0 - rockAmount) * (1.0 - smoothstep(60.0, 110.0, distanceToEye)); if (soilShare > 0.01) {
+    vec2 qa = xz / 2.7, turned = mat2(0.80, 0.60, -0.60, 0.80) * xz / 9.7; vec4 a = textureGrad(uSoil, qa, px.xz / 2.7, py.xz / 2.7), ap = textureGrad(uSoilParts, qa, px.xz / 2.7, py.xz / 2.7); vec2 tx = mat2(0.80, 0.60, -0.60, 0.80) * px.xz / 9.7, ty = mat2(0.80, 0.60, -0.60, 0.80) * py.xz / 9.7; vec4 b = textureGrad(uSoil, turned, tx, ty), bp = textureGrad(uSoilParts, turned, tx, ty);
+    float cracked = smoothstep(0.02, 0.3, ap.b), parched = smoothstep(0.44, 0.62, broad.a * 0.35 + medium.b * 0.65) * smoothstep(0.45, 0.15, grade) * (1.0 - 0.8 * trodden); ap.b *= parched; bp.b *= parched; // only level ground holds water long enough to crack
+    float litter = saturate(0.35 + 1.2 * coverMask + 0.8 * (medium.b - 0.5)), stony = saturate(0.25 + 1.6 * (medium.b - 0.35) + screeAmount - 0.5 * trodden); soil *= 0.72 + 0.50 * a.b; soil *= 1.0 - 0.45 * ap.b - 0.30 * bp.b;
+    float small = ap.r * smoothstep(0.0, 0.35, stony), large = bp.r * smoothstep(0.45, 0.8, stony); vec3 pale = vec3(0.43, 0.39, 0.32), dark = vec3(0.20, 0.188, 0.170); soil = mix(soil, mix(dark, pale, ap.a), small); soil = mix(soil, mix(dark, pale, bp.a) * (0.8 + 0.4 * fine.b), large); soil = mix(soil, mix(vec3(0.33, 0.265, 0.155), vec3(0.52, 0.440, 0.275), ap.a), ap.g * litter);
+    vec2 g = (a.rg * 2.0 - 1.0) * mix(0.85, 0.45, trodden) * (1.0 - (1.0 - parched) * cracked) + (b.rg * 2.0 - 1.0) * mix(0.25, 0.9, large); soilTilt = vec3(g.x, 0.0, g.y) * soilShare; soilOpen = mix(1.0, 0.45 + 0.75 * a.a * mix(1.0, b.a * 1.4, max(large, 0.4)), soilShare); soil *= mix(1.0, 0.68 + 0.42 * smoothstep(0.2, 0.75, a.a), soilShare); }
+  vec3 scree = mix(vec3(0.225, 0.205, 0.175), vec3(0.385, 0.340, 0.268), saturate(medium.b * 0.5 + fine.b * 0.7)) * (0.72 + 0.4 * medium.a);
+  vec3 ground = mix(soil, grassMass, coverMask * mix(0.55, 1.0, grassFar)); ground = mix(ground, mix(scree, ground, core ? 0.45 : 0.25), screeAmount * mix(0.6, 1.0, grassFar));
   // Wet sand and paving.
   float sandAmount = smoothstep(0.30, 0.70, splat.a + (medium.b - 0.5) * 0.35); vec3 sand = mix(vec3(0.340, 0.290, 0.205), vec3(0.245, 0.215, 0.160), medium.a) * (0.85 + 0.3 * fine.b); float wet = smoothstep(0.42, 0.02, world.y + (medium.b - 0.5) * 0.18) * step(-3.0, world.y);
-  ground = mix(ground, sand, sandAmount); float pavingAmount = smoothstep(0.35, 0.65, splat.b + (fine.b - 0.5) * 0.4); ground = mix(ground, mix(vec3(0.30, 0.268, 0.212), vec3(0.20, 0.182, 0.148), fine.b) , pavingAmount * 0.75);
-  ground = mix(ground, rock, rockAmount);
+  ground = mix(ground, sand, sandAmount * 0.85);
+  float turf = ledge * rockAmount; ground = mix(ground, mix(rock, meadow * 0.62, ledge * 0.85), rockAmount);
   // Peaks go pale.
-  float snow = smoothstep(560.0, 900.0, world.y + 260.0 * (broad.b - 0.5)) * smoothstep(0.62, 0.35, slope); ground = mix(ground, vec3(0.62, 0.63, 0.64), snow * 0.85);
+  float snow = smoothstep(560.0, 900.0, world.y + 260.0 * (broad.b - 0.5)) * smoothstep(0.55, 0.80, rn.y); ground = mix(ground, vec3(0.62, 0.63, 0.64), snow * 0.85);
   ground *= mix(vec3(1.0), vec3(0.36, 0.38, 0.41), wet * (1.0 - rockAmount * 0.4));
-  vec3 gn = normalize(n + vec3((medium.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.55 * near, 0.0, (medium.g - 0.5) * 0.55 + (fine.g - 0.5) * 0.55 * near) * (0.35 + 0.4 * sandAmount));
-  s.normal = normalize(mix(gn, rn, rockAmount)); s.albedo = ground; s.roughness = mix(0.95, 0.30, wet * 0.75); s.ao = mix(1.0, 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover) * (1.0 - rockAmount)) * (0.7 + 0.3 * mix(fine.b, a.x, rockAmount));
-  float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = grassy * (0.55 + 0.7 * sheen); s.wrap = grassy * 0.4;
+  vec3 gn = normalize(n + vec3((medium.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.4 * near, 0.0, (medium.g - 0.5) * 0.55 + (fine.g - 0.5) * 0.4 * near) * (0.35 + 0.4 * sandAmount + 0.9 * screeAmount) + soilTilt * mix(1.0, 0.45, max(sandAmount, coverMask * 0.6)));
+  s.normal = normalize(mix(gn, rn, rockAmount)); s.albedo = ground; s.roughness = mix(0.95, 0.30, wet * 0.75);
+  s.ao = mix(min(soilOpen, 1.0), 0.42 + 0.58 * grassFar, coverMask * smoothstep(0.1, 0.7, cover)); s.ao = mix(s.ao * (0.75 + 0.25 * fine.b), mix(0.25, 1.0, smoothstep(0.15, 0.62, open)), rockAmount);
+  float grassy = coverMask * (1.0 - rockAmount) * (1.0 - sandAmount) * (1.0 - 0.6 * screeAmount) * grassFar; s.translucency = grassy * 0.75; s.transmission = meadow * vec3(1.35, 1.30, 0.75); s.sheen = max(grassy * (0.55 + 0.7 * sheen), turf * 0.4); s.wrap = grassy * 0.4;
 }
 `;
+
+/** Half width of each ring in cells. Wide enough for ledges at 200 m and gullies at 3 km. */
+const RING_HALF = [64, 80, 96, 128, 128, 128, 128, 128];
 
 /** Clipmap: nested square rings around the camera, displaced from the height textures, morphing into the next level. */
 const DEFORM = /* glsl */ `
 uniform vec2 uClipCentre;
 void deform(inout vec3 p, inout vec3 n, float windTime) {
-  // position.y carries the ring's cell size; xz are in cells.
-  float cell = p.y; vec2 snapped = floor(uClipCentre / (cell * 2.0)) * cell * 2.0; vec2 xz = snapped + p.xz * cell; vec2 q = abs(xz - uClipCentre) / (cell * 64.0);
+  // position.y carries the ring's cell size, normal.x its half width in cells; xz are in cells.
+  float cell = p.y; vec2 snapped = floor(uClipCentre / (cell * 2.0)) * cell * 2.0; vec2 xz = snapped + p.xz * cell; vec2 q = abs(xz - uClipCentre) / (cell * n.x);
   float morph = smoothstep(0.72, 0.94, max(q.x, q.y)); vec2 odd = fract(p.xz * 0.5) * 2.0; xz -= odd * cell * morph;
   p = vec3(xz.x, terrainHeight(xz), xz.y); n = vec3(0.0, 1.0, 0.0);
 }
 `;
 
-function slopeTexture(heights: Float32Array, size: number, spacing: number): DataTexture {
-  const data = new Uint16Array(size * size * 2);
-  for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
-    const left = heights[row * size + Math.max(0, column - 1)]!, right = heights[row * size + Math.min(size - 1, column + 1)]!;
-    const up = heights[Math.max(0, row - 1) * size + column]!, down = heights[Math.min(size - 1, row + 1) * size + column]!;
-    const i = (row * size + column) * 2;
-    data[i] = DataUtils.toHalfFloat((right - left) / (2 * spacing)); data[i + 1] = DataUtils.toHalfFloat((down - up) / (2 * spacing));
-  }
-  const texture = new DataTexture(data, size, size, RGFormat, HalfFloatType);
-  texture.minFilter = LinearMipmapLinearFilter; texture.magFilter = LinearFilter; texture.generateMipmaps = true; texture.needsUpdate = true;
-  return texture;
-}
 function heightTexture(heights: Float32Array, size: number): DataTexture {
   const texture = new DataTexture(heights as Float32Array<ArrayBuffer>, size, size, RedFormat, FloatType);
   texture.minFilter = texture.magFilter = LinearFilter; texture.wrapS = texture.wrapT = ClampToEdgeWrapping; texture.needsUpdate = true;
   return texture;
 }
 
-function ringGeometry(level: number, cell: number): BufferGeometry {
-  const half = 64, positions: number[] = [], indices: number[] = [], lookup = new Map<number, number>();
+function ringGeometry(level: number, cell: number, half: number, inner: number, sideX: number, sideZ: number): BufferGeometry {
+  const positions: number[] = [], indices: number[] = [], lookup = new Map<number, number>();
   const vertex = (x: number, z: number) => {
-    const key = (x + 256) * 1024 + (z + 256);
+    const key = (x + 512) * 2048 + (z + 512);
     let index = lookup.get(key);
     if (index === undefined) { index = positions.length / 3; positions.push(x, cell, z); lookup.set(key, index); }
     return index;
   };
-  for (let z = -half; z < half; z++) for (let x = -half; x < half; x++) {
-    // The inner half is covered by the finer level; overlap two cells to hide snapping differences.
-    if (level > 0 && x >= -half / 2 + 2 && x < half / 2 - 2 && z >= -half / 2 + 2 && z < half / 2 - 2) continue;
+  for (let z = sideZ < 0 ? -half : 0; z < (sideZ < 0 ? 0 : half); z++) for (let x = sideX < 0 ? -half : 0; x < (sideX < 0 ? 0 : half); x++) {
+    // The middle is covered by the finer level; overlap two cells to hide snapping differences.
+    if (x >= -inner && x < inner && z >= -inner && z < inner) continue;
     const a = vertex(x, z), b = vertex(x + 1, z), c = vertex(x + 1, z + 1), d = vertex(x, z + 1);
     if ((x + z) & 1) indices.push(a, d, b, b, d, c); else indices.push(a, d, c, a, c, b);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(positions.length), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(positions.length).fill(half), 3));
   geometry.setIndex(indices);
   geometry.boundingSphere = new Sphere(new Vector3(), 1e6);
   return geometry;
@@ -115,28 +148,43 @@ export class TerrainView {
   readonly shadowObject = new Object3D();
   readonly material: GameMaterial;
   readonly meshes: Mesh[] = [];
+  /** Middle and radius of each quarter ring, relative to the camera. */
+  private readonly quarters: { x: number; z: number; radius: number }[] = [];
   readonly uniforms;
 
-  constructor(fields: TerrainFields) {
-    globals.uHeightCore.value = heightTexture(fields.coreHeights, fields.coreSize) as Texture;
-    globals.uHeightFar.value = heightTexture(fields.farHeights, fields.farSize) as Texture;
+  constructor(renderer: WebGLRenderer, fields: TerrainFields) {
+    const core = heightTexture(fields.coreHeights, fields.coreSize), farSpacing = (2 * fields.farExtent) / (FAR_RELIEF_SIZE - 1);
+    globals.uHeightCore.value = core;
+    globals.uHeightFar.value = carveFarRelief(renderer, heightTexture(fields.farHeights, fields.farSize), fields.farSize, fields.farExtent);
+    const detail = createGroundDetail(renderer);
     const splat = new DataTexture(fields.splat as Uint8Array<ArrayBuffer>, fields.coreSize, fields.coreSize, RGBAFormat, UnsignedByteType);
     splat.minFilter = LinearMipmapLinearFilter; splat.magFilter = LinearFilter; splat.generateMipmaps = true; splat.anisotropy = 8; splat.needsUpdate = true;
     globals.uSplat.value = splat;
     this.uniforms = {
-      uNormalCore: { value: slopeTexture(fields.coreHeights, fields.coreSize, (2 * fields.coreExtent) / (fields.coreSize - 1)) },
-      uNormalFar: { value: slopeTexture(fields.farHeights, fields.farSize, (2 * fields.farExtent) / (fields.farSize - 1)) },
-      uTerrainSize: { value: [fields.coreExtent, fields.coreSize, fields.farExtent, fields.farSize] },
+      uNormalCore: { value: slopeMap(renderer, core, fields.coreSize, (2 * fields.coreExtent) / (fields.coreSize - 1), [5, 18]) },
+      uNormalFar: { value: slopeMap(renderer, globals.uHeightFar.value, FAR_RELIEF_SIZE, farSpacing, [30, 120]) },
+      uTerrainSize: { value: [fields.coreExtent, fields.coreSize, fields.farExtent, FAR_RELIEF_SIZE] },
+      uCliff: { value: detail.cliff }, uSoil: { value: detail.soil }, uSoilParts: { value: detail.soilParts },
       uClipCentre: { value: [0, 0] as [number, number] },
     };
     this.material = createMaterial({ name: 'terrain', shared: TERRAIN_GLSL, deform: DEFORM, surface: SURFACE, uniforms: this.uniforms });
-    for (let level = 0; level < 9; level++) {
-      const geometry = ringGeometry(level, 0.5 * 2 ** level);
+    for (let level = 0; level < RING_HALF.length; level++) for (const sideX of [-1, 1]) for (const sideZ of [-1, 1]) {
+      const cell = 0.5 * 2 ** level, half = RING_HALF[level]!, geometry = ringGeometry(level, cell, half, level > 0 ? RING_HALF[level - 1]! / 2 - 2 : 0, sideX, sideZ);
       const mesh = new Mesh(geometry, this.material.color);
       mesh.frustumCulled = false; mesh.renderOrder = 5 + level; trackMotion(mesh);
-      this.meshes.push(mesh); this.object.add(mesh);
-      if (level < 5) { const shadow = new Mesh(geometry, this.material.shadow); shadow.frustumCulled = false; this.shadowObject.add(shadow); }
+      this.meshes.push(mesh); this.object.add(mesh); this.quarters.push({ x: sideX * half * cell * 0.5, z: sideZ * half * cell * 0.5, radius: half * cell * 0.75 + cell * 4 });
+      // The fifth ring starts beyond the reach of the two near cascades, which are drawn every frame.
+      if (level < 5) { const shadow = new Mesh(geometry, this.material.shadow); shadow.frustumCulled = false; if (level === 4) shadow.layers.set(FAR_LAYER); this.shadowObject.add(shadow); }
     }
   }
-  update(cameraX: number, cameraZ: number): void { this.uniforms.uClipCentre.value = [cameraX, cameraZ]; }
+  /** Recentres the rings and hides the quarters to the side and behind. The mirror image shares the camera's heading, so it needs the same ones. */
+  update(camera: PerspectiveCamera): void {
+    const e = camera.matrixWorld.elements; this.uniforms.uClipCentre.value = [e[12]!, e[14]!];
+    const level = Math.hypot(e[8]!, e[10]!), up = Math.tan((camera.fov * Math.PI) / 360), ahead = level - up * Math.abs(e[9]!), everything = ahead < 0.15;
+    const forwardX = -e[8]! / Math.max(level, 1e-6), forwardZ = -e[10]! / Math.max(level, 1e-6), spread = Math.atan((up * camera.aspect) / Math.max(ahead, 0.15));
+    this.quarters.forEach(({ x, z, radius }, i) => {
+      const distance = Math.hypot(x, z), angle = Math.acos(Math.max(-1, Math.min(1, (x * forwardX + z * forwardZ) / distance)));
+      this.meshes[i]!.visible = everything || distance <= radius || angle < spread + Math.asin(radius / distance);
+    });
+  }
 }

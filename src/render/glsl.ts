@@ -27,11 +27,11 @@ vec2 octEncode(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); return n.z >= 0.0 
 vec3 octDecode(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.x += n.x >= 0.0 ? -t : t; n.y += n.y >= 0.0 ? -t : t; return normalize(n); }
 `;
 
-/** Sky dome storage: longitude by square-root latitude, so the horizon gets most of the texels. */
+/** Sky dome storage: longitude by square-root latitude, so the horizon gets most of the texels. Only a tenth of the rows lie below it. */
 export const SKY_SAMPLE = /* glsl */ `
 uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyBlend; uniform sampler2D uSkyClear;
-vec2 skyUv(vec3 d) { float e = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI); return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 0.5 + 0.5 * sign(e) * sqrt(abs(e))); }
-vec3 skyDirection(vec2 uv) { float v = uv.y * 2.0 - 1.0; float e = sign(v) * v * v * 0.5 * PI; float a = (uv.x - 0.5) * 2.0 * PI; return vec3(cos(e) * cos(a), sin(e), cos(e) * sin(a)); }
+vec2 skyUv(vec3 d) { float e = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI); return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 0.1 + (e < 0.0 ? -0.1 : 0.9) * sqrt(abs(e))); }
+vec3 skyDirection(vec2 uv) { float v = (uv.y - 0.1) / (uv.y < 0.1 ? 0.1 : 0.9); float e = sign(v) * v * v * 0.5 * PI; float a = (uv.x - 0.5) * 2.0 * PI; return vec3(cos(e) * cos(a), sin(e), cos(e) * sin(a)); }
 /** Sky with clouds; alpha is cloud transmittance. */
 vec4 sampleSky(vec3 d, float lod) { vec2 uv = skyUv(d); return mix(textureLod(uSkyA, uv, lod), textureLod(uSkyB, uv, lod), uSkyBlend); }
 /** Cloudless atmosphere, used for haze. */

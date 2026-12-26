@@ -410,6 +410,84 @@ def core_field(far):
     return h, road, flow, broad, mid, z
 
 
+def joints(x, z, size, seed):
+    """Jittered blocks: distance to the nearest joint in metres and a random value per block."""
+    u, v = x / size, z / size
+    i, j = np.floor(u).astype("i4"), np.floor(v).astype("i4")
+    rng = np.random.default_rng(seed)
+    table = rng.random((3, 256, 256), dtype="f")
+    first, second = np.full_like(u, 9), np.full_like(u, 9)
+    value = np.zeros_like(u)
+    for di in (-1, 0, 1):
+        for dj in (-1, 0, 1):
+            a, b = (i + di) & 255, (j + dj) & 255
+            away = np.hypot(i + di + 0.12 + 0.76 * table[0, a, b] - u, j + dj + 0.12 + 0.76 * table[1, a, b] - v)
+            closer = away < first
+            second = np.where(closer, first, np.minimum(second, away))
+            value = np.where(closer, table[2, a, b], value)
+            first = np.where(closer, away, first)
+    return (second - first) * size * 0.5, value
+
+
+def fracture(h, x, z, props):
+    """Break steep rock along dipping beds and vertical joints, so that cliffs have ledges in the mesh and in the
+    collision alike. Everything built, walked on by the creature or used as a running line keeps its ground."""
+    n = len(h)
+    slope = np.hypot(*np.gradient(blur(h, 3), 0.5))
+    cliff = blur(ramp(0.56, 1.0, slope) * ramp(4, 10, h), 2)
+    keep = ramp(378, 352, np.maximum(abs(x), abs(z)))
+    keep *= 1 - ramp(-150, -126, x) * ramp(170, 146, x) * ramp(28, 48, z) * ramp(262, 246, z)
+    circuit = np.full_like(h, 500)
+    for (a, b), (c, d) in zip(CIRCUIT, CIRCUIT[1:] + CIRCUIT[:1]):
+        u = np.clip(((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1)
+        circuit = np.minimum(circuit, np.hypot(x - a - u * (c - a), z - b - u * (d - b)))
+    keep *= ramp(17, 30, circuit) * ramp(11, 22, abs(x - road_x(z)))
+    large = {"dead_ribs": 25, "amphitheatre_terrace": 12, "tower_base": 15}
+    for prop in props:
+        px, _, pz = prop["position"]
+        if max(abs(px), abs(pz)) > 380:
+            continue
+        nature = "/nature/" in prop["asset"]
+        radius = 2.5 if nature else large.get(prop["part"], 15 if prop["part"].startswith("pylon") else 9)
+        fade = 3 if nature else 9
+        i, j, r = round(768 + 2 * px), round(768 + 2 * pz), 2 * int(radius + fade) + 2
+        window = slice(max(0, j - r), j + r + 1), slice(max(0, i - r), i + r + 1)
+        keep[window] *= ramp(radius, radius + fade, np.hypot(x[window] - px, z[window] - pz))
+
+    bend = 2.2 * noise(n, 150, 701) + 0.7 * noise(n, 38, 702)
+    wander_x, wander_z = x + 1.3 * noise(n, 14, 703), z + 1.3 * noise(n, 14, 704)
+    # Joints run across and along the strike, so blocks are longer than they are deep.
+    along, across = 0.83 * wander_x + 0.56 * wander_z, -0.56 * wander_x + 0.83 * wander_z
+    edge, block = joints(along * 0.72, across, 8.5, 705)
+    chip_edge, chip = joints(along, across * 0.8, 3.1, 706)
+    bedding = h + 0.10 * x - 0.06 * z + bend + 2.6 * (block - 0.5) + 0.7 * (chip - 0.5)
+    rng = np.random.default_rng(707)
+    beds = np.cumsum(rng.uniform(1.5, 5.6, 90)) - 90
+    tread = rng.uniform(0.34, 0.62, 90)
+    index = np.clip(np.searchsorted(beds, bedding.ravel(), "right") - 1, 0, 88).reshape(h.shape)
+    thickness = (beds[index + 1] - beds[index]).astype("f")
+    t = ((bedding - beds[index]) / thickness).astype("f")
+    flat = tread[index].astype("f")
+    # A gently sloping tread, then a riser that leans back only at its top.
+    step = np.where(t < flat, 0.14 * t / flat, 0.14 + 0.86 * np.sin(np.clip((t - flat) / (1 - flat), 0, 1) * np.pi / 2) ** 0.9)
+    relief = thickness * (step - t)
+    relief -= 0.85 * hill(edge / 0.55) + 0.30 * hill(chip_edge / 0.4)
+    # On a wall a shift in height barely shows. Set whole beds and blocks back into the face instead, metres deep.
+    strike = 0.83 * wander_x + 0.56 * wander_z + (0.7 * wander_x - 0.6 * wander_z) * 0.4
+    span = 3.5 + 6.5 * rng.random(90)[index]
+    chunk = rng.random((90, 512))[index, np.floor(strike / span + 9 * index).astype("i4") & 511]
+    wall = np.minimum(slope, 3.2) * ramp(0.9, 1.5, slope)
+    relief -= wall * (1.5 * rng.random(90)[index] + 1.3 * chunk + 0.9 * (chip > 0.8) - 1.2).astype("f")
+    relief += 0.9 * (block - 0.5) + 0.16 * noise(n, 2.2, 708)
+    relief = blur(relief, 0.55)
+    # Blocks shed by the face lie on the slope below it.
+    foot = ramp(0.02, 0.35, blur(cliff, 13)) * ramp(0.75, 0.45, slope) * ramp(0.16, 0.34, slope)
+    stone_edge, stone = joints(wander_x, wander_z, 1.9, 709)
+    scree = foot * ramp(0.48, 0.8, stone) * ramp(0.02, 0.5, stone_edge) * (0.25 + 0.8 * stone)
+    result = h + keep * (cliff * relief + scree)
+    return result.astype("f")
+
+
 def splat(h, road, flow, broad, mid, z, props):
     slope = np.hypot(*np.gradient(h, 0.5))
     curvature = laplace(blur(h, 3)) * 4
@@ -505,6 +583,8 @@ if __name__ == "__main__":
     h, *fields = core_field(far)
     h = encode("core", h, -12, 110)
     layout = compose(h, far, CIRCUIT, road_x)
+    grid = np.linspace(-384, 384, len(h), dtype="f")
+    h = encode("core", fracture(h, *np.meshgrid(grid, grid), layout["props"]), -12, 110)
     save("core.splat.rgba.gz", splat(h, *fields, layout["props"]))
     (OUT / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     (OUT.parent / "layout.json").write_text(json.dumps(layout, indent=2) + "\n")
