@@ -64,7 +64,7 @@ export class Game {
     this.input = createInput(renderer.domElement, { settings: this.settings });
     const ringer = createRingerMaterials();
     this.player = createPlayer({ world: physics, events: this.events, scene, materials: ringer.color });
-    this.playerVisual = new PlayerVisual(this.player, ringer, pipeline.shadows);
+    this.playerVisual = new PlayerVisual(this.player, ringer, pipeline.shadows, renderer, options.capture);
     this.creature = createCreature({ world: physics, events: this.events, scene, circuit: options.circuit, obstacles: options.obstacles, player: () => this.player.view });
     this.player.setCreature(this.creature.view);
     this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows);
@@ -164,7 +164,7 @@ export class Game {
     this.particles.update(dt, camera.position); this.motes.uDrift.value += dt * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
     this.updateAudio(dt, camera);
-    this.playerVisual.beforeRender(); this.stage.render(camera, dt); this.playerVisual.afterRender();
+    this.playerVisual.beforeRender(dt); this.stage.render(camera, dt); this.playerVisual.afterRender();
     if (this.encounter.finished && !this.leaving) { this.leaving = true; location.reload(); }
   }
 

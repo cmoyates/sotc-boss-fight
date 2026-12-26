@@ -1,5 +1,6 @@
 /** Dresses the Ringer in the game's own materials: woven cloth that glows when backlit, shadows, and motion vectors. */
-import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, type BufferGeometry, type Material, type Mesh } from 'three';
+import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, RGBAFormat, SkinnedMesh, type BufferGeometry, type Material, type Mesh, type WebGLRenderer } from 'three';
+import { loadFigure, loadFibres, textileUniforms } from './ringer/figure';
 import type { Player } from '../player';
 import { FINE_COLUMNS, FINE_ROWS } from '../player/cloth';
 import type { PlayerMaterials } from '../player/materials';
@@ -60,8 +61,11 @@ function addClothCoordinates(geometry: BufferGeometry, columns: number, rows: nu
 export class PlayerVisual {
   private readonly previousBones: DataTexture;
   private readonly clothes: Mesh[];
+  private readonly textiles = textileUniforms();
+  private figure?: Awaited<ReturnType<typeof loadFigure>>;
+  private breathing = 0;
 
-  constructor(private readonly player: Player, private readonly materials: RingerMaterials, private readonly shadows: Shadows) {
+  constructor(private readonly player: Player, private readonly materials: RingerMaterials, private readonly shadows: Shadows, private readonly renderer: WebGLRenderer, private readonly capture: boolean) {
     const { skeleton, cloth } = player;
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     const { width, height } = skeleton.boneTexture!.image as { width: number; height: number };
@@ -80,6 +84,10 @@ export class PlayerVisual {
   }
 
   async load(): Promise<void> {
+    const dressing = loadFigure(this.renderer, this.textiles).catch(error => {
+      console.warn('Keeping the travelling clothes', error);
+    });
+    const fibres = loadFibres(this.textiles).catch(error => console.warn('Missing cloth scans', error));
     await this.player.ready;
     const { body, key } = this.player.model!;
     body.castShadow = body.receiveShadow = false; body.renderOrder = -1; trackMotion(body);
@@ -87,9 +95,27 @@ export class PlayerVisual {
     caster.bindMode = 'detached'; caster.bind(this.player.skeleton, body.matrixWorld); caster.matrixAutoUpdate = false; caster.matrixWorld = body.matrixWorld; caster.frustumCulled = false;
     this.shadows.scene.add(caster);
     this.register(key, this.materials.metal.shadow);
+    // Keep the simpler silhouettes as shadow proxies. The animator can keep
+    // writing to the same key matrix, even when the new geometry arrives late.
+    const ready = dressing.then(figure => {
+      if (!figure) return;
+      figure.suit.color.uniforms.uPreviousBones.value = this.previousBones;
+      body.geometry = figure.body; body.material = figure.suit.color;
+      key.geometry = figure.key; key.material = figure.bronze.color;
+      this.figure = figure;
+    });
+    if (this.capture) await Promise.all([ready, fibres]);
   }
 
-  beforeRender(): void { this.player.view.object.updateMatrixWorld(true); }
+  beforeRender(dt: number): void {
+    this.player.view.object.updateMatrixWorld(true);
+    const strain = this.player.controller.strain;
+    this.breathing += dt * (1.7 + 2.5 * strain);
+    if (this.figure) {
+      this.figure.previousBreath.value = this.figure.breath.value;
+      this.figure.breath.value = (.002 + .003 * strain) * Math.sin(this.breathing);
+    }
+  }
 
   /** Remembers this frame's pose for the next frame's motion vectors. */
   afterRender(): void {
