@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { EventBus, MovingFrame } from '../contracts';
 import type { Creature } from '../creature';
 import type { Player } from '../player';
@@ -50,7 +50,7 @@ export class Wildlife {
     for (const spec of createCreatureStrands(frame, 2400, random).sort(() => random.next() - 0.5)) {
       if (left[spec.kind] > 0 && snapStrands([spec], physics) === 1 && spec.normal.y < STEEPEST[spec.kind]) { this.specs.push(spec); left[spec.kind]--; }
     }
-    this.dressGate(random);
+    this.dressGate(random); this.dressKneelers(random);
 
     this.birds = new Birds(physics, createCreatureCapsules(frame), this.roosts, { seed: 7 }); this.critters = new Critters(physics); this.strands = new Strands(this.specs, { terrain: physics });
     this.view = new WildlifeView(this.birds, this.critters, pipeline.shadows); this.strandsView = new StrandsView(this.strands, pipeline.shadows); pipeline.scene.add(this.view.object, this.strandsView.object);
@@ -79,6 +79,24 @@ export class Wildlife {
       origin.set(x, physics.terrainHeight(x, z) + random.range(...height), z).addScaledVector(direction, -26); origin.x += random.range(-4, 4);
       if (!physics.raycast(origin, direction, 30, hit) || hit.frame || hit.normal.y > 0.7 || hit.point.y - physics.terrainHeight(hit.point.x, hit.point.z) < 2) continue;
       this.specs.push({ kind, frame: null, point: hit.point.clone(), normal: hit.normal.clone(), length: random.range(...length), width: random.range(...width) }); placed++;
+    }
+  }
+
+  /** Everyone who knelt here before wears a scrap of the red cloth, tied at the neck and hanging down the back. */
+  private dressKneelers(random: Random): void {
+    const { physics, data } = this.stage;
+    for (const { part, position, quaternion } of data.placements) {
+      if (!part.startsWith('kneeler')) continue;
+      const [x, y, z] = position as [number, number, number], turn = new Quaternion().fromArray(quaternion);
+      // The head is bowed forward of the middle, so its crown is looked for.
+      const crown = new Vector3(x, y, z);
+      for (let i = 0; i < 49; i++) if (physics.raycast(origin.set(x + ((i % 7) - 3) * 0.11, y + 3, z + (Math.floor(i / 7) - 3) * 0.11), direction.set(0, -1, 0), 3, hit) && !hit.frame && hit.point.y > crown.y) crown.copy(hit.point);
+      if (crown.y < y + 0.5) continue;
+      for (const side of [-0.75, 0.15, 0.8]) {
+        const back = new Vector3(Math.sin(side), 0, -Math.cos(side)).applyQuaternion(turn); // figures face +z in their own space
+        origin.copy(crown).setY(crown.y - 0.42).addScaledVector(back, 1.2);
+        if (physics.raycast(origin, direction.copy(back).negate(), 1.6, hit) && !hit.frame) this.specs.push({ kind: 'ribbon', frame: null, point: hit.point.clone(), normal: hit.normal.clone(), length: random.range(0.32, 0.62), width: random.range(0.045, 0.075) });
+      }
     }
   }
 
