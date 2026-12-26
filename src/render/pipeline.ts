@@ -13,9 +13,21 @@ uniform sampler2D uDepth; uniform sampler2D uColor; uniform sampler2D uNormalVel
 vec3 worldFromDepth(vec2 uv, float depth) { vec4 p = uInverseViewProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 `;
 
+/** How many of the creature's bones shade the ambient light. */
+export const BODY_COUNT = 16;
+
 /** Horizon-based ambient occlusion in two radii: contact detail and architectural mass. */
 const OCCLUSION = /* glsl */ `${HEADER}${COMMON}${RECONSTRUCT}
-in vec2 vUv; out vec4 outColor; uniform vec2 uProjectionScale;
+in vec2 vUv; out vec4 outColor; uniform vec2 uProjectionScale; uniform vec4 uBodyFrom[${BODY_COUNT}]; uniform vec4 uBodyTo[${BODY_COUNT}]; // xyz and radius, xyz and half length
+/** The share of the sky that the creature's large bones leave open. Inside one of them, faces that look at its middle see none. */
+float underBody(vec3 p, vec3 n) {
+  float open = 1.0;
+  for (int i = 0; i < ${BODY_COUNT}; i++) {
+    vec3 a = uBodyFrom[i].xyz, along = uBodyTo[i].xyz - a; vec3 v = a + along * saturate(dot(p - a, along) / max(dot(along, along), 0.01)) - p; float r = uBodyFrom[i].w, d = max(length(v), 0.05);
+    open *= 1.0 - 0.9 * saturate(dot(n, v) / d) * min(1.0, r / d) * min(1.0, (r + uBodyTo[i].w) / d);
+  }
+  return mix(0.16, 1.0, open);
+}
 // The cascades miss thin ledges and the final centimetres under a boot.
 // Reject deep crossings so a foreground silhouette cannot shadow the valley.
 float contactLight(vec3 origin, float eye, float jitter) {
@@ -51,6 +63,7 @@ void main() {
       sum += best0 + best1; }
     result *= 1.0 - saturate(sum / float(2 * DIRECTIONS) - 0.03) * (scale == 0 ? 0.95 : 0.85);
   }
+  result *= underBody(p, n);
   outColor = vec4(result, contactLight(p, eye, dither), 0.0, 1.0);
 }`;
 
@@ -217,6 +230,8 @@ export class Pipeline {
   private history!: WebGLRenderTarget[]; private bloomDown!: WebGLRenderTarget[]; private bloomUp!: WebGLRenderTarget[];
   private readonly exposure: WebGLRenderTarget[];
   private readonly passes;
+  /** The creature's large bones as capsules: from and radius, to and half length. */
+  readonly bodyFrom = new Float32Array(BODY_COUNT * 4).fill(-1e4); readonly bodyTo = new Float32Array(BODY_COUNT * 4).fill(-1e4);
   private frame = 0; private reset = true;
   private readonly unjittered = new Matrix4(); private readonly jittered = new Matrix4();
   private readonly mirrorCamera = new PerspectiveCamera();
@@ -228,7 +243,7 @@ export class Pipeline {
     const shared = { ...globals, ...this.frameUniforms };
     const pass = (code: string, extra: Record<string, { value: unknown }> = {}) => new Pass(code, { ...shared, ...extra } as never);
     this.passes = {
-      occlusion: pass(OCCLUSION, { uProjectionScale: { value: [1, 1] } }),
+      occlusion: pass(OCCLUSION, { uBodyFrom: { value: this.bodyFrom }, uBodyTo: { value: this.bodyTo }, uProjectionScale: { value: [1, 1] } }),
       blur: pass(OCCLUSION_BLUR, { uSource: { value: null }, uDirection: { value: [0, 0] } }),
       volume: pass(VOLUME, { uNoise: this.sky.uniforms.uNoise, uValleyScale: this.uValleyScale, uValleyRelief: this.uValleyRelief }),
       composite: pass(COMPOSITE, { uOcclusion: { value: null }, uVolume: { value: null }, uHalfTexel: { value: [0, 0] }, uStreaks: this.uStreaks }),

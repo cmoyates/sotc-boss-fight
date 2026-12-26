@@ -21,6 +21,7 @@ import { Encounter, type Places } from './encounter';
 import { remember } from './memory';
 import { PracticeStay } from './practice';
 import { AdaptiveResolution } from './resolution';
+import { BodyShade } from '../world/bodyShade';
 import { Ruin } from './ruin';
 import { Sifting } from './sifting';
 import { Wildlife } from './wildlife';
@@ -45,7 +46,7 @@ export class Game {
   readonly haptics;
   readonly menu;
   readonly effects: WorldEffects;
-  readonly particles: Particles;
+  readonly particles: Particles; private readonly bodyShade: BodyShade;
   readonly motes;
   readonly rain: Rain;
   readonly encounter: Encounter;
@@ -73,6 +74,7 @@ export class Game {
     this.creatureVisual = new CreatureVisual(this.creature, physics, pipeline.shadows); this.stage.onDetail.push((mirrored) => this.creatureVisual.showDetail(mirrored));
     this.rig = createCameraRig({ world: physics, events: this.events, settings: this.settings, getDevice: () => this.input.device, near: 0.2, far: 16000 });
     this.haptics = createHaptics({ events: this.events, settings: this.settings, getGamepad: () => this.input.getActiveGamepad() as never });
+    this.bodyShade = new BodyShade(pipeline);
     this.particles = new Particles(pipeline.frameUniforms, (x, z) => physics.terrainHeight(x, z)); this.motes = createMotes(pipeline.frameUniforms);
     this.rain = new Rain(pipeline.frameUniforms); pipeline.uStreaks.value = this.rain.uStreaks.value; pipeline.afterDepth = (target) => this.rain.update(target);
     pipeline.effectScene.add(this.particles.mesh, this.motes.mesh, this.rain.drops, this.rain.splashes);
@@ -167,6 +169,7 @@ export class Game {
     this.wildlife.render(alpha, camera.position);
     globals.uPlayerPosition.value.copy(this.player.view.renderPosition); globals.uSeeThrough.value = this.freeCamera || this.rig.photoMode ? 0 : this.rig.seeThrough;
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
+    this.bodyShade.update((bone) => this.creature.view.boneRenderMatrix(bone), camera.position);
     this.shelter(dt, camera.position);
     this.particles.update(weatherDelta, camera.position); this.motes.uDrift.value += weatherDelta * windState.strength;
     this.haptics.update(realDelta, { player: this.player.view, paused: this.paused });
