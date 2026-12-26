@@ -35,20 +35,35 @@ handed from mode to mode.
    first, one hand and one foot at a time; both hands only when thrown or caught in flight.
 4. **A new hold is found where the body will be at landing.** About a dozen places round the ideal one are tested by ray on the drawn
    mesh, scored by distance, reach, edges and spacing, and seated by a plane through four points. Uneven places are refused; fingers
-   curl until they touch.
+   curl until they touch. A hand that finds nothing feels around from the shoulder (`grope`), and may lean on polished bronze while the
+   other one holds.
 5. **Flight** is peel, arc, press, 0.2 to 0.25 s, passing over bulges. If the landing drifts out of reach another is chosen.
 6. **Knees stay where a hip lets them be**: forward and out, further out only when the rock leaves no room, and the hips back off when
-   there is none on either side. A knee behind the pelvis wrings the thigh.
+   there is none on either side. A knee behind the pelvis wrings the thigh. A foothold that still buries the knee is let go.
 7. **The body bends with the rock** (`leanToRock`): chest and hips keep their own distance, because the simulated climber is one point
    with one normal. `keepRootContinuous` carries any jump between modes as an offset that dies away.
 8. IK comes last and nothing is smoothed after it.
+9. **Nothing jumps** (`continuity.ts`). `LimbMemory` knows how each limb was last drawn; a limb that changes owner (pose, planner, air)
+   starts from there with the speed it had, and an elbow or knee turns round its limb at a limited rate. `RotationCarry` and
+   `keepRootContinuous` do the same for the body. Planted hands and feet are never part of this: they are exact.
+10. **Fingers** hook over an edge, and on flat stone the hand is cupped, so heel and fingertips touch and the knuckles stand off.
 
-Under a ceiling, and in a violent shake, feet leave the rock and swing on purpose.
+In a hang the feet look for footing (`footingInHang`): a face within a leg's reach gets a toe on it, the knees bend, and the swing is
+damped by `footing`. They dangle only where nothing is in reach, or in a violent shake.
+
+**The body goes round the rock.** A hang needs room below the hold (`roomToHang`), otherwise the climb goes on; a body that ends up
+lying beside its hold is swung under it. Mantles and lips test the way first (`clearWay`), and `keepVaultClear` bends it outwards while
+it happens. `keepBodyClear` does the same for the drawn hood, chest and hips under roofs and in cracks. Who pushes against a refused way
+for most of a second is let through if it is less than half a metre deep, so that nobody is stuck: this is the one place that may clip.
+Limbs that no hold guides (scrambles, swings, hurdles) are pushed out of the rock at end and joint by `keepLimbOut`, never faster than 4 m/s,
+because the nearest way out can change sides from one frame to the next.
 
 **Checks.** `tests/player/contacts.ts` climbs the real creature from many places and measures the drawn bones against the drawn rock:
-way per hold, gap, sinking, stretched bones, limbs in the air. `contacts.test.ts` holds it to 1 mm, 2 cm and turns that alternate, and
+way per hold, gap, sinking, stretched bones, limbs in the air, slow drifts (`creeps`), joints that leave their path (`jumps`), body and
+knees inside the rock. `contacts.test.ts` holds it to 1 mm, 2 cm and turns that alternate, and
 draws single steps in forty slow slices to catch anything out of order. `tools/scenarios/player-close.ts` runs the same meter in the
-game, from three metres away.
+game, from three metres away. `course.test.ts` runs wall runs, mantles, low walls and steps on the playground: nothing in the wall, the
+hand held while the body goes over, no drawn drift from the simulated body, and the key beside the head.
 
 ## The rest
 
@@ -57,4 +72,7 @@ game, from three metres away.
 - **Drawing**: both hands on the key, feet braced; each heave comes from the legs and back. On a floor the feet stand instead.
 - **Crawler** (`crawl.ts`): the climb rolls a small ball over the surface, so edges, creases and joints between parts need no special
   cases.
+- **Over things**: a vault's movement comes from its path alone, so nothing adds the body's own speed on top. Low walls taken at a run are
+  hurdled (`HURDLE_*`): the leading leg goes over, the trailing one follows, no hand down. Slower or higher, a hand takes the edge.
+- **Key**: it hangs across the back and turns about its ring so that the shaft passes the hood on the right, however the head turns.
 - **Run**: the body is upright, arms swing from the shoulder with soft elbows, and the crouch spring takes every landing.
