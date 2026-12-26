@@ -59,6 +59,8 @@ export interface TollCameraRig extends CameraRig {
   readonly playerFade: number;
   /** Moving creature bone/frame IDs currently sweeping between camera and player. */
   readonly fadedCreatureParts: ReadonlyArray<string>;
+  /** 1 while the climber can only be seen through a part of the creature. */
+  readonly seeThrough: number;
   readonly photoMode: boolean;
   setPhotoMode(enabled: boolean): void;
   updatePhoto(dt: number, input: InputFrame, aux?: PhotoAuxInput): void;
@@ -156,6 +158,8 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     handR: new Vector3(),
   };
   let limbPosPrimed = false;
+  let throughTime = 0;
+  let seeThrough = 0;
 
   // Pre-allocated vectors & scratch objects (zero per-frame allocations)
   const pivot = new Vector3();
@@ -262,6 +266,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
     fadedPartsMap.clear();
     fadedCreatureParts.length = 0;
     limbPosPrimed = false;
+    throughTime = seeThrough = 0;
     shake.reset();
     standpoint.reset();
     outward.set(0, 0, 1);
@@ -748,7 +753,21 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       targetSafeDist = Math.min(targetSafeDist, Math.max(occ.safeMovingDistance, occDistSpring.value - 6.5 * dt));
     }
 
-    if (targetSafeDist < occDistSpring.value) {
+    // In front of a limb or beyond it, never inside. Beyond may be farther out than wanted, as long as nothing solid stands there.
+    let reach = effectiveDesiredDist, buried = false, through = false;
+    if (onCreature || occ.occludingFrameIds.length > 0) {
+      const beyond = occ.safeStaticDistance < effectiveDesiredDist - 0.01 ? occ.safeStaticDistance : effectiveDesiredDist + 4;
+      const open = occlusion.openDistance(world, pivot, camBack, targetSafeDist, beyond);
+      through = occlusion.through;
+      if (Math.abs(open - targetSafeDist) > 0.01) { targetSafeDist = open; reach = Math.max(reach, open); buried = true; }
+    }
+    // A limb that only sweeps past gets the small window; one that stays is taken away.
+    throughTime = through ? Math.min(0.6, throughTime + dt) : Math.max(0, throughTime - dt * 1.5);
+    seeThrough = smoothstep(0.2, 0.6, throughTime);
+    reach = Math.max(reach, Math.min(occDistSpring.value, effectiveDesiredDist + 4));
+
+    if (buried) occDistSpring.step(targetSafeDist, 0.11, dt);
+    else if (targetSafeDist < occDistSpring.value) {
       const pullTime = occ.safeStaticDistance < occDistSpring.value ? 0.03 : 0.16;
       occDistSpring.step(targetSafeDist, pullTime, dt);
       if (occDistSpring.value > occ.safeStaticDistance) {
@@ -759,7 +778,7 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
       occDistSpring.step(targetSafeDist, 0.52, dt);
     }
 
-    const actualDist = clamp(occDistSpring.value, occlusion.minDistance, effectiveDesiredDist);
+    const actualDist = clamp(occDistSpring.value, occlusion.minDistance, reach);
     resolvedPos.copy(pivot).addScaledVector(camBack, actualDist);
 
     // Final penetration guarantee (terrain + static meshes + moving 12 m/s creature colliders)
@@ -833,6 +852,11 @@ export function createCameraRig(options: CreateCameraRigOptions): TollCameraRig 
 
     get fadedCreatureParts(): ReadonlyArray<string> {
       return fadedCreatureParts;
+    },
+
+    /** 1 while the climber can only be seen through a part of the creature. */
+    get seeThrough(): number {
+      return seeThrough;
     },
 
     get photoMode(): boolean {

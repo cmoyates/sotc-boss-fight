@@ -165,7 +165,7 @@ export class Game {
     this.ruin.render(alpha);
     const camera = this.camera; camera.updateMatrixWorld();
     this.wildlife.render(alpha, camera.position);
-    globals.uPlayerPosition.value.copy(this.player.view.renderPosition);
+    globals.uPlayerPosition.value.copy(this.player.view.renderPosition); globals.uSeeThrough.value = this.freeCamera || this.rig.photoMode ? 0 : this.rig.seeThrough;
     this.creatureVisual.update(camera.position, this.freeCamera || this.rig.photoMode ? [] : this.rig.fadedCreatureParts, dt);
     this.shelter(dt, camera.position);
     this.particles.update(weatherDelta, camera.position); this.motes.uDrift.value += weatherDelta * windState.strength;

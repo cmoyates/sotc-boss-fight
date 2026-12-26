@@ -65,5 +65,7 @@ export const globals = {
   /** xy = centre of the near trample map, z = its half extent, w = half extent of the far map. */
   uTrampleArea: uniform(new Vector4(0, 0, 64, 384)),
   uPlayerPosition: uniform(new Vector3(0, -1000, 0)),
+  /** 1 while the camera has to look at the Ringer through a part of the creature. */
+  uSeeThrough: uniform(0),
 };
 export type Globals = typeof globals;

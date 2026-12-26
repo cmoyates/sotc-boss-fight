@@ -293,6 +293,48 @@ export class OcclusionSolver {
     return res;
   }
 
+  /** True when the last distance chosen has a part of the creature between it and the climber. */
+  through = false;
+  private readonly enters: number[] = [];
+  private readonly leaves: number[] = [];
+
+  /** Distances along `direction` at which a ray goes into the creature. Faces are one-sided, so the same walked backwards gives where it comes out. */
+  private crossings(world: PhysicsWorld, from: Vector3, direction: Vector3, length: number, found: number[]): void {
+    found.length = 0; let gone = 0;
+    for (let k = 0; k < 6 && gone < length; k++) {
+      this.probeOrigin.copy(from).addScaledVector(direction, gone);
+      if (!world.raycast(this.probeOrigin, direction, length - gone, this.hit)) return;
+      gone += this.hit.distance; if (this.hit.frame) found.push(gone); gone += 0.04;
+    }
+  }
+
+  /**
+   * The distance nearest to `wanted` at which the lens stands in the open: in front of a limb that is in the way or beyond it, where the
+   * picture opens a window, but never inside. Only the creature counts here. `farthest` is as far as walls and ground leave room.
+   */
+  openDistance(world: PhysicsWorld, pivot: Vector3, direction: Vector3, wanted: number, farthest: number): number {
+    this.crossings(world, pivot, direction, farthest, this.enters);
+    this.probeTarget.copy(pivot).addScaledVector(direction, farthest); this.candDir.copy(direction).multiplyScalar(-1);
+    this.crossings(world, this.probeTarget, this.candDir, farthest, this.leaves);
+    for (let i = 0; i < this.leaves.length; i++) this.leaves[i] = farthest - this.leaves[i]!;
+    this.through = false; if (this.enters.length + this.leaves.length === 0) return wanted;
+    let best = wanted, cost = Infinity;
+    const consider = (distance: number) => {
+      if (distance < 1.1 || distance > farthest) return;
+      let depth = 0; for (const at of this.enters) if (at < distance) depth++; for (const at of this.leaves) if (at < distance) depth--;
+      if (depth > 0) return;
+      // Nearer than two metres the climber fills the picture; past the wanted distance they grow small. Either is better than stone.
+      const price = Math.abs(distance - wanted) + (distance < 2.2 ? 2.5 * (2.2 - distance) : 0); if (price < cost) { cost = price; best = distance; }
+    };
+    consider(wanted);
+    if (cost > 0) {
+      for (const at of this.enters) consider(at - 0.4);
+      for (const at of this.leaves) consider(at + 0.5);
+    }
+    const between = (at: number) => at > 0.35 && at < best; this.through = this.enters.some(between) || this.leaves.some(between);
+    return best;
+  }
+
   /**
    * Final hard penetration guarantee: iteratively projects `pos` out of every intersecting
    * static collider, moving creature collider, and terrain surface so the camera NEVER enters geometry.

@@ -35,6 +35,6 @@ export default async ({ page, shot, out }: CaptureContext) => {
   const views = await page.evaluate(() => (window as any).__sight.tables) as Record<string, Record<string, number>>;
   for (const [kind, row] of Object.entries(views)) {
     const share = (name: string) => `${(100 * row[name]! / row.time!).toFixed(1)}%`;
-    console.log(`view ${kind.padEnd(6)} ${row.time!.toFixed(0).padStart(4)} s  off screen ${share('offScreen')}  hidden ${share('hidden')}  covered ${share('cover')}  crowded ${share('crowded')}  distance ${(row.distance! / row.time!).toFixed(1)} m  turning ${(57.3 * row.turning! / row.time!).toFixed(0)} deg/s  unseen ${share('unseen')}`);
+    console.log(`view ${kind.padEnd(6)} ${row.time!.toFixed(0).padStart(4)} s  off screen ${share('offScreen')}  hidden ${share('hidden')}  covered ${share('cover')}  crowded ${share('crowded')}  buried ${share('buried')}  distance ${(row.distance! / row.time!).toFixed(1)} m  turning ${(57.3 * row.turning! / row.time!).toFixed(0)} deg/s  unseen ${share('unseen')}`);
   }
 };

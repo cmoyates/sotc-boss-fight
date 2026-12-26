@@ -114,7 +114,7 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
     rig.update(dt, lookInput, player.view, creature.view); lookInput.lookX = lookInput.lookY = 0; rig.camera.updateMatrixWorld();
   };
   // What the player can see: is the Ringer in the frame, and how much of the picture is filled by things between the camera and the Ringer?
-  const sight = { why: '', bad: 0, cooldown: 0, yaw: 0, tables: {} as Record<string, { time: number; offScreen: number; hidden: number; unseen: number; cover: number; crowded: number; distance: number; turning: number }> };
+  const sight = { why: '', bad: 0, cooldown: 0, yaw: 0, tables: {} as Record<string, { time: number; offScreen: number; hidden: number; unseen: number; cover: number; crowded: number; buried: number; distance: number; turning: number }> };
   (window as any).__sight = sight;
   const eye = new V(), ray = new V(), chest = new V(), hit = { point: new V(), normal: new V(), distance: 0, material: 'stone', grip: 0, frame: null as any };
   /** What the rig believes about the view, to compare with what is really there. */
@@ -126,7 +126,7 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
   const watch = (dt: number): boolean => {
     const { camera } = rig, view = player.view, { physics } = game.stage; eye.copy(camera.position); chest.copy(view.position); chest.y += 1;
     const kind = view.mode === 'climb' || view.mode === 'hang' ? 'climb' : view.mode === 'draw' ? 'draw' : view.support?.frame ? 'ride' : view.mode === 'ground' ? 'ground' : 'air';
-    const row = (sight.tables[kind] ??= { time: 0, offScreen: 0, hidden: 0, unseen: 0, cover: 0, crowded: 0, distance: 0, turning: 0 }), far = eye.distanceTo(chest);
+    const row = (sight.tables[kind] ??= { time: 0, offScreen: 0, hidden: 0, unseen: 0, cover: 0, crowded: 0, buried: 0, distance: 0, turning: 0 }), far = eye.distanceTo(chest);
     ray.copy(chest).project(camera); const offScreen = Math.abs(ray.x) > 0.9 || Math.abs(ray.y) > 0.92 || ray.z > 1;
     // Hidden: something is in the way. Unseen: and it is not one of the parts the picture opens a window through.
     let hidden = 0, unseen = 0;
@@ -139,11 +139,17 @@ export function installBot({ order, ending, from, brace, seed = 0 }: BotOptions)
       }
     }
     let cover = 0; for (let i = 0; i < 28; i++) { ray.set(((i % 7) + 0.5) / 3.5 - 1, (Math.floor(i / 7) + 0.5) / 2 - 1, 0.5).unproject(camera).sub(eye).normalize(); if (physics.raycast(eye, ray, Math.max(0.1, far - 1.2), hit) && hit.frame) cover += 1 / 28; }
+    // Buried: the lens is inside a part. Faces are one-sided, so from inside most ways out cross a face that can only be hit on the way back.
+    let ways = 0; for (let i = 0; i < 12; i++) {
+      const up = 1 - (2 * i + 1) / 12, flat = Math.sqrt(1 - up * up), angle = i * 2.39996; ray.set(Math.cos(angle) * flat, up, Math.sin(angle) * flat); const free = physics.raycast(eye, ray, 25, hit) ? hit.distance - 0.02 : 25;
+      before.copy(eye).addScaledVector(ray, free); if (free > 0.05 && physics.raycast(before, ray.multiplyScalar(-1), free, hit) && hit.frame) ways++;
+    }
+    const buried = ways >= 7;
     const turning = Math.abs(turned(sight.yaw)) / dt; sight.yaw = rig.yaw;
-    row.time += dt; row.offScreen += +offScreen * dt; row.hidden += hidden * dt; row.unseen += unseen * dt; row.cover += cover * dt; row.crowded += +(cover > 0.4) * dt; row.distance += far * dt; row.turning += turning * dt;
-    sight.bad = offScreen || unseen > 0.6 || cover > 0.4 ? sight.bad + dt : 0; sight.cooldown -= dt;
+    row.time += dt; row.offScreen += +offScreen * dt; row.hidden += hidden * dt; row.unseen += unseen * dt; row.cover += cover * dt; row.crowded += +(cover > 0.4) * dt; row.buried += +buried * dt; row.distance += far * dt; row.turning += turning * dt;
+    sight.bad = offScreen || unseen > 0.6 || cover > 0.4 || buried ? sight.bad + dt : 0; sight.cooldown -= dt;
     if (sight.bad < 1 || sight.cooldown > 0 || !(window as any).__stopAtBadViews) return false;
-    sight.cooldown = 20; sight.why = `${kind} ${offScreen ? 'off screen ' : ''}hidden ${hidden.toFixed(1)} unseen ${unseen.toFixed(1)} cover ${cover.toFixed(2)} at ${far.toFixed(1)} m, faded ${rig.fadedCreatureParts.join('+')}; ${solver()}`; return true;
+    sight.cooldown = 20; sight.why = `${kind} ${offScreen ? 'off screen ' : ''}hidden ${hidden.toFixed(1)} unseen ${unseen.toFixed(1)} cover ${cover.toFixed(2)} buried ${ways}/12 at ${far.toFixed(1)} m, faded ${rig.fadedCreatureParts.join('+')}; ${solver()}`; return true;
   };
   (window as any).__advance = (seconds: number) => {
     const started = performance.now(), steps = Math.round(seconds * 120); let moment = '';

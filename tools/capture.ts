@@ -27,6 +27,8 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
 page.on('console', (m) => { if (m.type() !== 'debug') console.log(`[${m.type()}] ${m.text().slice(0, 1500)}`); });
 page.on('pageerror', (e) => console.log('[pageerror]', e.stack ?? e.message));
+// A mistake in a file that is being edited must not cover a film that has been running since before it.
+await page.addInitScript(() => addEventListener('DOMContentLoaded', () => { const style = document.createElement('style'); style.textContent = 'vite-error-overlay { display: none }'; document.head.append(style); }));
 await page.goto(url);
 // A script that does not even start would otherwise be waited for until the time is up.
 const broken = new Promise<never>((_, reject) => page.once('pageerror', reject)); broken.catch(() => {});

@@ -1,6 +1,7 @@
 import { BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, RGBAFormat, Sphere, Vector3, type IUniform } from 'three';
 import { FIBRES, textiles } from './ringer/figure';
 import { PALETTE } from '../player/materials';
+import { CUTAWAY } from '../render/cutaway';
 import { createMaterial, trackMotion } from '../render/materials';
 import { NEAR_LAYER, type Shadows } from '../render/shadows';
 import { DEFORM_PASS } from './movingInstances';
@@ -194,7 +195,7 @@ export class StrandsView {
     for (const [kind, look] of Object.entries(LOOKS) as [StrandKind, Look][]) {
       const strips: number[] = [], first = new Int32Array(strands.count + 1);
       for (let s = 0; s < strands.count; s++) { first[s] = strips.length / 8; if (strands.type[s] === StrandType[kind]) dress(strands, s, random, strips); } first[strands.count] = strips.length / 8;
-      const material = createMaterial({ name: kind, side: look.round ? undefined : DoubleSide, vertexPars: VERTEX, deform: look.deform, surface: look.surface, cutout: look.cutout, uniforms: { uStrands: this.uStrands, uStrandsBefore: this.uStrandsBefore, ...look.uniforms } });
+      const material = createMaterial({ name: kind, side: look.round ? undefined : DoubleSide, vertexPars: VERTEX, deform: look.deform, surface: CUTAWAY + look.surface.replace(/void surface\([^)]*\) \{/, (head) => `${head} if (cutAway(world, 1.0, 1.5)) discard;`), cutout: look.cutout, uniforms: { uStrands: this.uStrands, uStrandsBefore: this.uStrandsBefore, ...look.uniforms } });
       const tier = ([rows, columns]: [number, number]): Tier => {
         const mesh = new Mesh(stripGeometry(rows, columns, look.round, strips.length / 8), material.color); mesh.frustumCulled = false; mesh.renderOrder = 1; trackMotion(mesh); this.object.add(mesh);
         const shadow = shadows.addCaster(mesh, mesh.geometry, material.shadow, NEAR_LAYER); shadow.frustumCulled = false; return { mesh, shadow };
