@@ -91,16 +91,19 @@ def boot_parts(p, fine=True):
     # Worn-in creases: across the instep where it bends, and rings where the shaft has sagged. Sharp valleys, soft backs.
     bend = noise(p, .03, 14); wave = lambda x: 1 - np.abs(np.sin(x)) ** .6; shaft = wave((y - .1) * 74 + 1.7 * np.sin(turn + .6) + 1.2 * noise(p, .05, 14)) * smoothstep(.066, .09, y) * smoothstep(.172, .15, y)
     instep = wave((p[:, 2] - .10 + .22 * (y - .05)) * 150 + 1.6 * bend + 1.2 * np.abs(p[:, 0] - c[0]) * 40) * smoothstep(.055, .075, p[:, 2]) * smoothstep(.135, .115, p[:, 2]) * smoothstep(.030, .048, y)
+    # The straps pull the shaft taut. Space their stitches by arc length.
+    clearance = np.minimum(np.abs(y - .092 - (p[:, 2] - .01) * .10), np.abs(y - .131 - (p[:, 2] - .01) * .02))
+    shaft *= smoothstep(.009, .022, clearance)
     upper = upper - .0070 * shaft - .0022 * instep + .0014 * noise(p, .035, 16)
     top = BOOT_HIGH + .008 * np.sin(turn * 2 + 1) + .0035 * np.sin(turn * 5 + .4); fold = y - top + .017; upper = upper - .0065 * (1 - smoothstep(.0145, .0195, np.abs(fold))) - .0018 * noise(p, .03, 19) * smoothstep(.16, .18, y); upper = smax(upper, y - top, .004); upper = smax(upper, outline(.004) - 1.1 * np.clip(y - .040, 0, 1), .012); upper = smax(upper, .013 + .010 * smoothstep(.10, .20, p[:, 2]) - y, .004)
     # Pieces of leather: toe cap, heel counter; both overlap the vamp by their own thickness.
     side = p[:, 0] - c[0]; cap_line = p[:, 2] - .134 + 7 * side ** 2; heel_line = -(p[:, 2] + .012) - .30 * (y - .03) * -1; height_line = y - .098; heel_line = np.minimum(heel_line, -height_line)
     capped = smoothstep(-.0006, .0006, cap_line); heeled = smoothstep(-.0006, .0006, heel_line); upper = upper - .0014 * np.maximum(capped, heeled)
     straps = []
-    for base, lean in ((.092, .10), (.131, .02)): s = (y - base) - (p[:, 2] - .01) * lean; on = (1 - smoothstep(.0088, .0098, np.abs(s))); straps.append((s, on)); upper = upper - .0030 * on * smoothstep(-.075, -.06, p[:, 2])
+    for base, lean in ((.092, .10), (.131, .02)): s = (y - base) - (p[:, 2] - .01) * lean; on = (1 - smoothstep(.0088, .0098, np.abs(s))); straps.append((s, on)); upper = upper - .0030 * on * 1.0
     pale = np.zeros(len(p)); mark = np.zeros(len(p)); strap_on = np.maximum(straps[0][1], straps[1][1])
     if fine:
-        for line, along_, on in ((cap_line - .0036, side, 1 - strap_on), (heel_line - .0036, np.where(height_line > -.012, p[:, 2], y), 1 - strap_on), (straps[0][0] - .0066, p[:, 2] + side, strap_on), (straps[0][0] + .0066, p[:, 2] + side, strap_on), (straps[1][0] - .0066, p[:, 2] + side, strap_on), (straps[1][0] + .0066, p[:, 2] + side, strap_on), (fold + .013, turn * .055, np.ones(len(p)))):
+        for line, along_, on in ((cap_line - .0036, side, 1 - strap_on), (heel_line - .0036, np.where(-height_line < heel_line + .0001, p[:, 2], y), 1 - strap_on), (straps[0][0] - .0066, turn * .048, strap_on), (straps[0][0] + .0066, turn * .048, strap_on), (straps[1][0] - .0066, turn * .048, strap_on), (straps[1][0] + .0066, turn * .048, strap_on), (fold + .013, turn * .055, np.ones(len(p)))):
             up, hole = dashes(along_, line); upper = upper - (.0005 * up - .0005 * hole) * on; pale = np.maximum(pale, up * on); mark = np.maximum(mark, hole * on)
         upper = upper + .0009 * groove(np.where(p[:, 2] < -.02, side, 1), .0009)          # back seam
         upper = upper + .00035 * noise(p, .005, 21) + .0006 * np.clip(noise(p * [1, 2.2, 1], .010, 22), 0, 1)

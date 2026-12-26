@@ -67,7 +67,9 @@ from scipy.ndimage import gaussian_filter, distance_transform_edt
 
 def sheet(name, points, wrap, metres, grid, material, region, detail, density=1., hem=None, lining=None, spread=.02, from_points=None, keep_open=()):
     """points: fine sheet; metres: size of the pattern; grid: columns, rows of the game mesh; detail(u, v, wander, ridge) -> height, colour, roughness."""
-    if float((outward(points, wrap) * (points - points.mean((0, 1)))).sum(-1).mean()) < 0: points = points[::-1]
+    normals = outward(points, wrap)
+    facing = normals[..., 2] if name.startswith("tail") else (normals * (points - points.mean((0, 1)))).sum(-1)
+    if facing.mean() < 0: points = points[::-1]
     wide, long = metres; columns, rows = grid; U, V = np.meshgrid(np.linspace(0, 1, columns + 1), np.linspace(0, 1, rows + 1), indexing="ij"); low = lookup(points, wrap, U, V)
     if wrap: low[-1] = low[0]
     index = np.arange((columns + 1) * (rows + 1)).reshape(columns + 1, rows + 1); a, b, c, d = index[:-1, :-1].ravel(), index[1:, :-1].ravel(), index[1:, 1:].ravel(), index[:-1, 1:].ravel(); flat = low.reshape(-1, 3)
@@ -193,7 +195,10 @@ def solid_low(field, low, high, voxel, tris):
     for _ in range(3): v = v - gradient(rough, v, voxel * .4) * np.clip(rough(v), -voxel, voxel)[:, None] * .7
     n = vertex_normals(v, t); return (v, t) if (n * gradient(rough, v, voxel * .5)).sum() > 0 else (v, t[:, ::-1])
 def solid(name, field, paint, low, high, voxel, tris, density, regions, mirror=False, rigid=None, spread=.01):
-    v, t = solid_low(field, low, high, voxel, tris); n = vertex_normals(v, t); atlas = xatlas.Atlas(); atlas.add_mesh(v.astype(np.float32), t.astype(np.uint32), n.astype(np.float32)); chart, pack = xatlas.ChartOptions(), xatlas.PackOptions(); chart.max_iterations = 3; chart.normal_deviation_weight = 1.2; pack.padding = 5; pack.resolution = 512; pack.bruteForce = True; atlas.generate(chart, pack); split, index, uv = atlas[0]; index = index.astype(np.int64); v0, n0 = v[split], n[split]
+    v, t = solid_low(field, low, high, voxel, tris); n = vertex_normals(v, t)
+    flat = np.linalg.norm(n, axis=1) < .01
+    if flat.any(): n[flat] = gradient(lambda points: field(points, False), v[flat], voxel * .5)
+    atlas = xatlas.Atlas(); atlas.add_mesh(v.astype(np.float32), t.astype(np.uint32), n.astype(np.float32)); chart, pack = xatlas.ChartOptions(), xatlas.PackOptions(); chart.max_iterations = 3; chart.normal_deviation_weight = 1.2; pack.padding = 5; pack.resolution = 512; pack.bruteForce = True; atlas.generate(chart, pack); split, index, uv = atlas[0]; index = index.astype(np.int64); v0, n0 = v[split], n[split]
     e = np.linalg.norm(v0[index[:, 0]] - v0[index[:, 1]], axis=1).sum() / np.linalg.norm((uv[index[:, 0]] - uv[index[:, 1]]) * [atlas.width, atlas.height], axis=1).sum(); wide, long = atlas.width * e, atlas.height * e; tile = Tile(name, wide, long, density, None); uv = uv.astype(D)
     material = paint(v0, n0)[2]
     def fill(w, h):
@@ -210,18 +215,18 @@ def solid(name, field, paint, low, high, voxel, tris, density, regions, mirror=F
 
 # ---------------------------------------------------------------- the whole figure
 def build():
-    from ringer import leg_joints, arm_joints, shin, forearm; tiles = []; add = tiles.append; half = .6 if DRAFT else 1.; g = lambda c, r: (int(c * half), int(r * half)); ticking = time.time()
-    tunic_sheet = garment("tunic"); add(sheet("tunic", tunic_sheet, True, (1.02, TUNIC_LENGTH), g(150, 104), LINEN, TORSO, tunic_detail, .95, hem=(.0026, "end", 26, 2), spread=.032)); body = tiles[0].meshes[0]
+    from ringer import leg_joints, arm_joints, shin, forearm; tiles = []; add = tiles.append; half = .6 if DRAFT else .76; g = lambda c, r: (int(c * half), int(r * half)); ticking = time.time()
+    tunic_sheet = garment("tunic"); add(sheet("tunic", tunic_sheet, True, (1.02, TUNIC_LENGTH), g(150, 104), LINEN, TORSO, tunic_detail, .95, hem=(.0026, "end", 16, 2), spread=.032)); body = tiles[0].meshes[0]
     from scipy.spatial import cKDTree
     tree = cKDTree(body.v); near = lambda v: body.weights[tree.query(v)[1]]; one = lambda point: (lambda v: np.repeat(near(np.asarray(point)[None]), len(v), 0)); fixed = lambda name: (lambda v: np.repeat(np.eye(len(BONES))[bone[name]][None], len(v), 0))
     for s, k in SIDES.items():
         add(sheet("sleeve" + s, garment("sleeve" + s), True, (.43, .365), g(54, 44), LINEN, ARM_L if k > 0 else ARM_R, sleeve_detail, .8)); add(sheet("trousers" + s, pull_in(garment("trousers" + s), "trousers" + s), True, (.56, .725), g(80, 92), TWILL, LEG_L if k > 0 else LEG_R, trousers_detail(23 + k * 3, k > 0), .95, spread=.026)); add(sheet("cuff" + s, cuff_sheet(s)[0], True, (.31, .058), g(52, 14), LINEN, ARM_L if k > 0 else ARM_R, sleeve_detail, .8))
-    add(sheet("hood", garment("hood"), False, (HOOD_FRONT, HOOD_DEPTH), g(96, 44), WOOL, HEAD, hood_detail, 1.15, lining=(.0048, "start", int(44 * half), 2))); add(sheet("scarf", scarf_sheet()[0], False, (1.30, .150), g(150, 26), WOOL, COWL, scarf_detail, 1.))
+    add(sheet("hood", pull_in(garment("hood"), "hood"), False, (HOOD_FRONT, HOOD_DEPTH), g(96, 44), WOOL, HEAD, hood_detail, 1.15, lining=(.0048, "start", int(44 * half), 3))); add(sheet("scarf", scarf_sheet()[0], False, (1.30, .150), g(150, 26), WOOL, COWL, scarf_detail, 1.))
     sash_points = sash_sheet()[0]; add(sheet("sash", sash_points, True, (.80, .075), g(120, 14), SASH, TORSO, sash_detail, 1., from_points=near)); add(sheet("belt", belt_sheet()[0], True, (.86, .030), g(84, 7), LEATHER, TORSO, leather_detail(.86, .030, 70, [.36 + .024 * i for i in range(5)]), 1.4, from_points=near)); add(sheet("strap", strap_sheet()[0], True, (1.05, .038), g(110, 6), LEATHER, TORSO, leather_detail(1.05, .038, 76), 1.3, from_points=near))
     for i, long in enumerate((.190, .145)): add(sheet(f"tail{i}", tail_sheet(i)[0], False, (.046, long), g(12, 34), SASH, TORSO, tail_detail(long), 1.2, lining=(.0018, "end", int(34 * half), 2), from_points=near))
     tiles.append(Tile("bandages", WIND_WIDE, WIND_LONG, 1.7, bandage_fill(WIND_WIDE, WIND_LONG)))
     for s, k in SIDES.items():
-        _, knee, ankle, *_ = leg_joints(s); _, elbow, wrist, *_ = arm_joints(s); bandage(tiles[-1], "shin" + s, lambda q, s=s: shin(q.astype(np.float32), s), between(knee, ankle, .13), between(knee, ankle, .80), LEG_L if k > 0 else LEG_R, 40 + k, .036, .0235, 14 if DRAFT else 22, .10); bandage(tiles[-1], "wrist" + s, lambda q, s=s: forearm(q.astype(np.float32), s), between(elbow, wrist, -.02), between(elbow, wrist, 1.02), ARM_L if k > 0 else ARM_R, 60 + k, .032, .021, 12 if DRAFT else 20, .07 if k < 0 else 0)
+        _, knee, ankle, *_ = leg_joints(s); _, elbow, wrist, *_ = arm_joints(s); bandage(tiles[-1], "shin" + s, lambda q, s=s: shin(q.astype(np.float32), s), between(knee, ankle, .13), between(knee, ankle, .80), LEG_L if k > 0 else LEG_R, 40 + k, .036, .0235, 14 if DRAFT else 19, .10); bandage(tiles[-1], "wrist" + s, lambda q, s=s: forearm(q.astype(np.float32), s), between(elbow, wrist, -.02), between(elbow, wrist, 1.02), ARM_L if k > 0 else ARM_R, 60 + k, .032, .021, 12 if DRAFT else 17, .07 if k < 0 else 0)
     knuckles = np.minimum(J["handL"], J["fingerTipsL"]); add(solid("hand", hand_field, hand_paint, WRIST + [-.06, -.15, -.06], WRIST + [.13, .035, .08], .0021, 6400 * half, 2.3, (ARM_L, ARM_R), True)); add(solid("boot", boot_field, boot_paint, [.09, -.01, -.10], [.24, .225, .23], .0036, 6800 * half, 1.35, (LEG_L, LEG_R), True))
     add(solid("mask", mask_field, mask_paint, FACE + [-.08, -.125, -.01], FACE + [.08, .125, .09], .0034, 1700 * half, 1.3, (HEAD,), rigid=fixed("head"))); add(solid("clasp", clasp_field, metal_paint, CLASP - .028, CLASP + .028, .0014, 900 * half, 2., (COWL,), rigid=fixed("spine3")))
     add(solid("buckle", buckle_field, metal_paint, BUCKLE - .030, BUCKLE + .030, .0016, 700 * half, 2., (TORSO,), rigid=one(BUCKLE))); add(solid("pouch", pouch_field, pouch_paint, POUCH - .062, POUCH + .062, .0027, 1500 * half, 1.4, (TORSO,), rigid=one(POUCH + [0, .06, 0]))); add(solid("knot", knot_field, sash_paint, KNOT - .042, KNOT + .042, .0024, 1300 * half, 1.4, (TORSO,), rigid=one(KNOT)))
@@ -263,7 +268,7 @@ def write(tiles, places, occluder):
         open_ = (occluder.openness(v + n * .0008, n) if name == "figure" else np.full(len(v), .9)) * np.concatenate([m.shade for m, _ in group]); breath = np.exp(-(((v - [0, 1.33, .02]) / [.17, .12, .20]) ** 2).sum(1)) if name == "figure" else np.zeros(len(v)); surface = np.stack([open_ * 255, breath * 255, np.concatenate([m.baked for m, _ in group]) * 255, np.concatenate([m.material for m, _ in group])], 1).round().astype(np.uint8)
         t = optimise(t, len(v)); parts.append(dict(name=name, vertices=len(v), indices=int(t.size), min=low.tolist(), max=high.tolist(), position=put(q), normal=put(nn), uv=put(np.round(uv * 65535).astype(np.uint16)), grain=put(grain.astype(np.float32)), surface=put(surface), skinIndex=put(order.astype(np.uint8)), skinWeight=put(eight.astype(np.uint8)), index=put(t.astype(np.uint32)))); print(name, len(v), "vertices", len(t), "triangles")
         for m, _ in group: print(f"   {m.name:10s} {len(m.v):6d} {len(m.t):6d}")
-    head = json.dumps(dict(version=1, atlas=SIZE, parts=parts)).encode(); head += b" " * (-len(head) % 4); path = ROOT / "public/assets/player/figure.bin.gz"; path.write_bytes(gzip.compress(b"RNGR" + struct.pack("<I", len(head)) + head + b"".join(blobs), 9)); print(path.name, f"{path.stat().st_size / 1e6:.2f} MB")
+    head = json.dumps(dict(version=1, atlas=SIZE, parts=parts)).encode(); head += b" " * (-len(head) % 4); path = ROOT / "public/assets/player/figure.bin.gz"; path.write_bytes(gzip.compress(b"RNGR" + struct.pack("<I", len(head)) + head + b"".join(blobs), 9, mtime=0)); print(path.name, f"{path.stat().st_size / 1e6:.2f} MB")
 def optimise(t, count):
     """Triangles in the order of their vertices along the sheet: kind to the vertex cache."""
     return t[np.argsort(t.min(1), kind="stable")]
@@ -271,9 +276,13 @@ def optimise(t, count):
 if __name__ == "__main__":
     started = time.time(); tiles = build(); places = pack(tiles); everything = [m for t in tiles for m in t.meshes if m.name != "key"]; first = np.cumsum([0] + [len(m.v) for m in everything]); occluder = Occluder(np.concatenate([m.v for m in everything]), np.concatenate([m.t + f for m, f in zip(everything, first)])); write(tiles, places, occluder); print(f"mesh written after {time.time() - started:.0f} s", flush=True)
     relief, colour = np.zeros((SIZE, SIZE, 4), np.float32), np.zeros((SIZE, SIZE, 3), np.float32); relief[...] = [.5, .5, 1, .9]; filled = np.zeros((SIZE, SIZE), bool)
-    order = sorted(tiles, key=lambda t: -t.metres[0] * t.metres[1]); results = dict(zip([t.name for t in order], parallel(lambda t: tuple(None if r is None else np.asarray(r, np.float32) if r.dtype != bool else r for r in t.fill(*places[t.name][2:])), order))); print(f"texels after {time.time() - started:.0f} s", flush=True)
+    # Accelerate can deadlock in forked workers after the skin solve. Bake one
+    # tile at a time so the large temporary point grids can also be released.
     for tile in tiles:
-        x, y, w, h = places[tile.name]; top, normal, tint, rough, cavity, mask, world = results[tile.name]; open_ = np.ones(mask.shape)
+        x, y, w, h = places[tile.name]
+        print(f"{tile.name} {w}x{h} at {time.time() - started:.1f}s", flush=True)
+        top, normal, tint, rough, cavity, mask, world = tile.fill(w, h)
+        open_ = np.ones(mask.shape)
         if world is not None and tile.name != "key": s = (slice(None, None, 2),) * 2; small = np.ones(top[s].shape[:2]); inside = mask[s]; small[inside] = occluder.openness(top[s][inside], world[s][inside]); small = np.where(inside, small, small[tuple(distance_transform_edt(~inside, return_indices=True)[1])]) if not inside.all() else small; open_ = map_coordinates(gaussian_filter(small, .7), np.meshgrid(np.arange(mask.shape[0]) / 2, np.arange(mask.shape[1]) / 2, indexing="ij"), order=1, mode="nearest")
         # x runs along the first axis of a tile; the picture wants rows first.
         block = np.concatenate([normal[..., :2] * .5 + .5, (np.clip(open_ * 1.12, 0, 1) * cavity)[..., None], rough[..., None]], -1)

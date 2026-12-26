@@ -14,6 +14,10 @@ def outward(points, wrap):
 def pull_in(points, name):
     """Hides the top of the trousers and sleeves under the tunic."""
     p = points.copy()
+    if name == "hood":
+        tuck = smoothstep(1.53, 1.41, p[..., 1])
+        p[..., 2] += .045 * tuck * smoothstep(-.04, -.10, p[..., 2])
+        p[..., 1] += .055 * tuck ** 2
     if name.startswith("trousers"):
         side = name[-1]; hip, ankle = J["thigh" + side].astype(D), J["foot" + side].astype(D); y = p[..., 1]; t = np.clip((hip[1] - y) / (hip[1] - ankle[1]), -.1, 1)[..., None]; axis = hip + (ankle - hip) * t; k = 1 - .20 * smoothstep(.835, .90, y); p[..., 0] = axis[..., 0] + (p[..., 0] - axis[..., 0]) * k; p[..., 2] = axis[..., 2] + (p[..., 2] - axis[..., 2]) * k
     return p
@@ -35,18 +39,21 @@ def cloud():
     return np.concatenate([garment("tunic").reshape(-1, 3), sash_sheet()[0].reshape(-1, 3)])
 def strap_sheet():
     """From the right shoulder across the chest to the left hip and up over the back: pulled tight, so it spans the hollows between folds."""
-    points = cloud(); centre = J["spine2"].astype(D); across = np.array([.72, .69, 0]) / np.hypot(.72, .69); up = np.array([-across[1], across[0], 0]); ahead = np.array([0, 0, 1.]); q = points - centre; near = np.abs(q @ across) < .020; q = q[near]; angle, radius = np.arctan2(q @ up, q @ ahead), np.hypot(q @ up, q @ ahead)
+    points = cloud(); points = points[points[:, 1] > WAIST]; centre = J["spine2"].astype(D) + [.016, 0, 0]; across = np.array([.86, .51, 0]) / np.hypot(.86, .51); up = np.array([-across[1], across[0], 0]); ahead = np.array([0, 0, 1.]); q = points - centre; near = np.abs(q @ across) < .020; q = q[near]; angle, radius = np.arctan2(q @ up, q @ ahead), np.hypot(q @ up, q @ ahead)
     bins = 180; index = ((angle / (2 * np.pi)) % 1 * bins).astype(int); reach = np.zeros(bins); np.maximum.at(reach, index, radius); reach = np.where(reach == 0, np.nan, reach); reach = np.interp(np.arange(bins), np.flatnonzero(~np.isnan(reach)), reach[~np.isnan(reach)], period=bins)
     # The convex outline of what is underneath.
     t = np.arange(bins) / bins * 2 * np.pi; outline = np.stack([np.sin(t) * reach, np.cos(t) * reach], 1); from scipy.spatial import ConvexHull
-    hull = ConvexHull(outline); n, o = hull.equations[:, :2], hull.equations[:, 2]; columns, rows = 520, 34; fine = np.arange(columns) / columns * 2 * np.pi; direction = np.stack([np.sin(fine), np.cos(fine)], 1); r = np.min(np.where(direction @ n.T > 1e-6, -o / np.maximum(direction @ n.T, 1e-6), 9), 1); r = gaussian_filter1d(r, 5, mode="wrap"); low = centre[1] + direction[:, 0] * up[1] * r; r = r - .034 * smoothstep(WAIST + .012, WAIST - .02, low)  # it ends under the sash
-    s = np.linspace(-1, 1, rows); lift = .0016 + .0026 * np.sqrt(np.clip(1 - s ** 8, 0, 1)); base = centre + direction[:, :1] * up * r[:, None] + direction[:, 1:] * ahead * r[:, None]; out = direction[:, :1] * up + direction[:, 1:] * ahead; p = base[:, None] + out[:, None] * lift[None, :, None] + across * (s * .0165)[None, :, None]; return p[:, ::-1], {}
+    hull = ConvexHull(outline); n, o = hull.equations[:, :2], hull.equations[:, 2]; columns, rows = 520, 34; fine = np.arange(columns) / columns * 2 * np.pi; direction = np.stack([np.sin(fine), np.cos(fine)], 1); r = np.min(np.where(direction @ n.T > 1e-6, -o / np.maximum(direction @ n.T, 1e-6), 9), 1); r = gaussian_filter1d(r, 7, mode="wrap"); low = centre[1] + direction[:, 0] * up[1] * r; r = r - .013 * smoothstep(WAIST + .035, WAIST, low)  # it ends under the sash
+    s = np.linspace(-1, 1, rows); lift = .0016 + .0026 * np.sqrt(np.clip(1 - s ** 8, 0, 1)); base = centre + direction[:, :1] * up * r[:, None] + direction[:, 1:] * ahead * r[:, None]; out = direction[:, :1] * up + direction[:, 1:] * ahead; p = base[:, None] + out[:, None] * lift[None, :, None] + across * (s * .0165)[None, :, None]; tuck = smoothstep(WAIST + .032, WAIST + .007, p[..., 1])
+    p[..., 2] *= 1 - .30 * tuck
+    p[..., 0] *= 1 - .18 * tuck
+    return p[:, ::-1], {}
 def tail_sheet(which):
     """An end of the sash, hanging from the knot over the skirt."""
     x0, lean, half, long = ((.050, .10, .021, .190), (.072, .26, .018, .145))[which]; skirt = garment("tunic").reshape(-1, 3); columns, rows = 72, 240; s = np.linspace(-1, 1, columns); t = np.linspace(0, 1, rows); S, T = np.meshgrid(s, t, indexing="ij"); y = WAIST - .010 - T * long + .012 * S * T ** 6 * (1 if which else -1); x = x0 + lean * (WAIST - y) + S * half * (.55 + .5 * smoothstep(0, .35, T))
     front = skirt[(skirt[:, 2] > 0)]; from scipy.interpolate import griddata; from scipy.spatial import cKDTree
-    tree = cKDTree(front[:, :2]); near = tree.query(np.stack([x[columns // 2], y[columns // 2]], 1), k=60)[1]; z = np.maximum.accumulate(gaussian_filter1d(front[near, 2].max(1), 10)) * 1.; z = np.maximum(z, WAIST * 0 + np.linspace(.118, .0, rows)); depth = z[None] + .006 + .004 * which + .0055 * np.sin(S * 3.4 + 1.2 * which + 1.5 * T) * (.35 + .65 * T) * (1 - .3 * T) + .010 * np.sin(T * 5 + which * 2) * T
-    ripples = .0014 * (1 - np.abs(np.sin(S * 6 + 1.5 * np.sin(T * 4 + which))) ** .8) * (1 - T * .6); return np.stack([x, y, depth + ripples], -1)[:, :], {}
+    tree = cKDTree(front[:, :2]); near = tree.query(np.stack([x[columns // 2], y[columns // 2]], 1), k=60)[1]; z = np.maximum.accumulate(gaussian_filter1d(front[near, 2].max(1), 10)) * 1.; z = gaussian_filter1d(np.maximum(z, .119 - .045 * t), 14); depth = z[None] + .006 + .004 * which + .0055 * np.sin(S * 3.4 + 1.2 * which + 1.5 * T) * (.95 + .45 * np.cos(6 * T)) * (1 - .3 * T) + .010 * np.sin(T * 5 + which * 2) * T
+    ripples = .0014 * (1 - np.abs(np.sin(S * 6 + 1.5 * np.sin(T * 4 + which))) ** .8) * (1 - T * .6); return np.stack([x, y, depth + ripples + .007 * np.sin(11 * T) * (1 - T)], -1)[:, :], {}
 def scarf_sheet():
     """A length of the same wool wound twice round the neck, closing the hood below. Long folds run round it and slowly turn."""
     columns, rows = 900, 130; turns = 2.12; u = np.linspace(0, 1, columns); a = u * turns * 2 * np.pi - .5; v = np.linspace(0, 1, rows); A, V = np.meshgrid(a, v, indexing="ij"); c = J["neck"].astype(D) + [0, .006, -.002]
