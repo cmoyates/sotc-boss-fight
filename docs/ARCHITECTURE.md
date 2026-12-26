@@ -50,6 +50,27 @@ buffers. Per part: uint16x4 position (quantised in min..max), int8x4 normal, uin
 material id**), u32 index. `<name>#c` is the coarse collision/shadow mesh. Creature parts are named after the bone
 (`shinL`) and stored relative to the bone head.
 
+**Ringer** (`src/world/ringer/`) keeps the playground skeleton and controller. The original sculpture supplies the
+stand-in and near shadow proxies. The game swaps in `figure.bin.gz` after both KTX2 atlases arrive. Its RNGR header
+addresses the figure and crook separately. Positions and normals follow TMSH, with UVs, grain in metres, four bone
+indices and byte weights summing to 255. Surface bytes hold openness, breathing weight, atlas coverage and material.
+The two atlases and one repeating array of fibre samples add three fragment samplers. The Tenor's ribbons share
+the fibre array. The shared `createMaterial` hook applies rain when the weather pass is present.
+
+Only the game replaces the cloth instance's update. A 64 by 14 grid and two 96-node tails step at 120 Hz with
+the shared wind. Body and staff capsules and 24 local planes constrain the cloth. The vertex shader reads the
+last two rendered grids for velocity, interpolates the wool between nodes and turns its edges around a cord.
+This view never writes back to the controller. To bake from the root, run these commands in order with the
+sculpt environment and the credited 4K textile sources available.
+
+```sh
+sh tools/sculpt/player/wardrobe/drapeAll.sh
+.venv/bin/python tools/sculpt/player/wardrobe/figure.py
+bun tools/sculpt/player/wardrobe/figureMaps.ts
+.venv/bin/python tools/sculpt/player/wardrobe/fibres.py
+.venv/bin/python tools/sculpt/player/wardrobe/mantle.py
+```
+
 **Terrain** (`public/assets/terrain/`): `core.height.u16.gz` 1537x1537 over +-384 m (0.5 m), `far.height.u16.gz` 1025x1025
 over +-6144 m, `core.splat.rgba.gz` 1537x1537 RGBA8 = grass height, rock, paving/path, wet sand; `meta.json` with min/max
 per file. Rows go north to south (z ascending), columns west to east.
