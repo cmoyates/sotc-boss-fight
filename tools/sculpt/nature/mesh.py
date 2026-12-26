@@ -12,13 +12,18 @@ class Mesh:
     def __init__(self,coarse):
         self.coarse=coarse
         self.groups=[]
-    def grid(self,p,mat,shade=1,moss=0,closed=False):
+    def grid(self,p,mat,shade=1,moss=0,closed=False,caps=False):
         rows,cols=p.shape[:2]
         ring=np.arange(rows*cols).reshape(rows,cols)
+        if caps:
+            ring[0]=ring[0,0]
+            ring[-1]=ring[-1,0]
         nxt=np.roll(ring,-1,axis=1)
         q=np.stack([ring,nxt,np.roll(nxt,-1,axis=0),np.roll(ring,-1,axis=0)],2)
         if not closed: q=q[:-1]
         tri=q[:,:,[0,1,2,0,2,3]].reshape(-1,3)
+        if caps:
+            tri=tri[(tri[:,0]!=tri[:,1]) & (tri[:,1]!=tri[:,2])]
         v=p.reshape(-1,3)
         a,b,c=v[tri].transpose(1,0,2)
         n=np.zeros_like(v)
@@ -29,7 +34,11 @@ class Mesh:
         attributes[:,:,1]=128
         attributes[:,:,2]=np.clip(moss*255,0,255)
         attributes[:,:,3]=mat
-        self.groups.append((v,unit(n),attributes.reshape(-1,4),tri))
+        if caps:
+            used,tri=np.unique(tri,return_inverse=True)
+            self.groups.append((v[used],unit(n[used]),attributes.reshape(-1,4)[used],tri.reshape(-1,3)))
+        else:
+            self.groups.append((v,unit(n),attributes.reshape(-1,4),tri))
     def tube(self,points,radius,mat=WOOD,segments=24,sides=12,bark=0,twist=0):
         if self.coarse: segments,sides=max(4,segments//4),max(5,sides//3)
         path=spline(points,segments)
@@ -49,7 +58,7 @@ class Mesh:
         radial=np.cos(a)[:,:,None]*np.array(frame)[:,None]+np.sin(a)[:,:,None]*np.cross(tangent,frame)[:,None]
         surface=path[:,None]+radial*(r*(1+bark*furrow))[:,:,None]
         caps=np.vstack([surface[:1]*.001+path[0]*.999,surface,surface[-1:]*.001+path[-1]*.999])
-        self.grid(caps,mat,np.pad(.87+bark*furrow*1.6,((1,1),(0,0)),mode='edge'))
+        self.grid(caps,mat,np.pad(.87+bark*furrow*1.6,((1,1),(0,0)),mode='edge'),caps=True)
     def encode(self):
         vertices,normals,attributes,triangles=zip(*self.groups)
         offsets=np.cumsum([0]+list(map(len,vertices)))
@@ -69,6 +78,9 @@ def save(file,models):
             low,high=v.min(0),v.max(0)
             q=np.zeros((len(v),4),'<u2')
             q[:,:3]=np.rint((v-low)/(high-low)*65535)
+            # Sub-quantum edges can collapse at twig tips or small turnings.
+            a,b,c=q[tris,:3].astype(np.int64).transpose(1,0,2)
+            tris=tris[np.any(np.cross(b-a,c-a),axis=1)]
             normal=np.zeros_like(q,dtype='i1')
             normal[:,:3]=np.rint(n*127)
             parts.append(dict(name=name+('#c' if coarse else ''),origin=[0]*3,

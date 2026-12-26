@@ -62,8 +62,23 @@ def card(kind):
         for j in range(4):
             start=root+(top-root)*j*.24
             line(start,start+(top-root)*.28,straw,5.5-j*.7)
-            blade(start,start+[(-1)**j*rand(45,138),-rand(68,153)],rand(4,9),color(straw,.81))
-        if kind in (4,5):
+            tip=start+[(-1)**j*rand(45,138),-rand(68,153)]
+            blade(start,tip,rand(4,9),color(straw,.81))
+            if kind>=6:
+                for f in np.arange(.14,.92,.075):
+                    p=start+f*(tip-start)
+                    for sign in (-1,1):
+                        end=p+(tip-start)*.145+sign*unit((tip-start)[::-1]*[-1,1])*(1-f)*rand(18,42)
+                        blade(p,end,1.8 if kind==6 else 6,color(straw,rand(.66,.98)))
+        if kind==5:
+            # Compact, bearded ear. Alternate spikelets overlap the rachis.
+            for j in range(34):
+                p=top-np.array([.044*j*j,4.3*j])
+                line(p,p-[3,5],straw,2.4)
+                tip=p+[(-1)**j*rand(12,25)-8,-rand(21,33)]
+                blade(p,tip,rand(4,8),color((209,177,107),rand(.71,1.23)),True)
+                line(tip,tip+[(-1)**j*24-13,-rand(34,59)],straw,1.04)
+        elif kind==4:
             for j in range(24):
                 start=top-np.array([j,j*5.])
                 line(start,start-[1,5],straw,2.6)
